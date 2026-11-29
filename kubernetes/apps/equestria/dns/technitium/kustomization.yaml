@@ -10,3 +10,41 @@ resources:
   - ./netbird-setup-key.yaml
   - ./definition.yaml
   - ./macvlan-nad.yaml
+  - ./query-logs-sync.yaml
+configMapGenerator:
+  # Flux substitution is OFF for this ConfigMap: the script is Python and
+  # envsubst would rewrite its `$`-strings. Everything estate-specific reaches
+  # it through the CronJob's environment instead.
+  - name: technitium-query-logs-sync
+    files:
+      - sync.py=./resources/query-logs-sync.py
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+patches:
+  # Query logs are not backed up. They are high-churn log rows the app trims to
+  # 30 days by itself, so the nightly pg_dump would spend most of its time on
+  # them for data nobody restores. Same reasoning as the Servarr `<app>-log`
+  # databases (kubernetes/components/postgres/AGENTS.md, "Extra databases").
+  # Applied to the nested `technitium-postgres` Kustomization's own patch list,
+  # the two-level append AGENTS.md describes for extensions.
+  - target:
+      group: kustomize.toolkit.fluxcd.io
+      kind: Kustomization
+      name: .*-postgres$
+    patch: |-
+      - op: add
+        path: /spec/patches/-
+        value:
+          target:
+            group: postgresql.cnpg.io
+            kind: Database
+          patch: |-
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Database
+            metadata:
+              name: not-used
+              annotations:
+                driscoll.dev/backup: "false"
+                driscoll.dev/backup-reason: Technitium DNS query logs; the app trims them to 30 days itself

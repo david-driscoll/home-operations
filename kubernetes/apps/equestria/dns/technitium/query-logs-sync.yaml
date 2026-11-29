@@ -1,0 +1,140 @@
+---
+# Query logging for the whole Technitium cluster, into the shared CNPG cluster.
+#
+# The "Query Logs (PostgreSQL)" DNS app is installed and configured on the
+# cluster PRIMARY, and Technitium's cluster sync copies the app and its
+# dnsApp.config to every node (Apps is a cluster-wide section, with no node
+# selector). So all five nodes share ONE connection string, which is why the
+# database is the shared CNPG cluster reached through its LAN TCPRoute
+# (`postgres.${CLUSTER_DOMAIN}`, the credential's `public-hostname`) rather
+# than each Dockge host's own Postgres. Rows carry the logging node in
+# `dns_logs.server`.
+#
+# The provider (darkhonor/technitium) has no app resource, and the role's
+# password rotates every 30 days (components/postgres), so this CronJob does
+# the reconcile instead: install the app if it is missing, and rewrite its
+# config whenever it differs from the desired one -- which is what carries a
+# rotated password into Technitium within one interval. The DNS pod never
+# reads the database credential.
+#
+# Query-logger apps are fed by StatsManager, independently of the server's
+# `logQueries` setting, so `logQueries: false` (stacks/unifi-network/
+# technitium-settings.ts) stays as it is: that only governs the file log.
+#
+# Sizing: about 1M queries/day across the estate (2026-11-29), so 30 days is
+# roughly 10-15 GB on the shared cluster, with ten indexes. Watch
+# kubelet_volume_stats_used_bytes for database/postgres-* after it fills.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ${APP}-query-logs
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  refreshPolicy: Periodic
+  refreshInterval: 4m
+  target:
+    name: ${APP}-query-logs
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      data:
+        PG_HOST: "{{ .pg_public_hostname }}"
+        PG_PORT: "{{ .pg_port }}"
+        PG_DATABASE: "{{ .pg_database }}"
+        PG_USERNAME: "{{ .pg_username }}"
+        PG_PASSWORD: "{{ .pg_password }}"
+        # The cluster primary's admin endpoint, host:port, with its own
+        # Let's Encrypt certificate -- the same item stacks/unifi-network's
+        # provider validates TLS against.
+        TECHNITIUM_HOST: "{{ .api_hostname }}"
+        TECHNITIUM_TOKEN: "{{ .api_credential }}"
+  data:
+    - secretKey: api_hostname
+      remoteRef:
+        key: apps/technitium/api-key
+        property: hostname
+    - secretKey: api_credential
+      remoteRef:
+        key: apps/technitium/api-key
+        property: credential
+  dataFrom:
+    # Errors until stacks/system has created database/static-roles/${APP} --
+    # the new-app race in kubernetes/components/postgres/ks.yaml. Until then
+    # the CronJob simply has no Secret and its runs fail; DNS is unaffected.
+    - extract:
+        key: ${APP}-postgres
+      sourceRef:
+        storeRef:
+          kind: ClusterSecretStore
+          name: database
+      rewrite:
+        - regexp:
+            source: "[\\W]"
+            target: _
+        - regexp:
+            source: "(.*)"
+            target: "pg_$1"
+---
+# The credential's keys after the rewrite above: pg_username, pg_password,
+# pg_database, pg_port, and pg_public_hostname (not pg_hostname, which is the
+# in-cluster Service and unreachable from the Dockge hosts).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ${APP}-query-logs-sync
+spec:
+  schedule: "*/15 * * * *"
+  timeZone: America/New_York
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: sync
+              image: docker.io/library/python:3.14-alpine@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+              command: ["python3", "-I", "/script/sync.py"]
+              env:
+                - name: APP_NAME
+                  value: Query Logs (PostgreSQL)
+                - name: MAX_LOG_DAYS
+                  value: "30"
+              envFrom:
+                - secretRef:
+                    name: ${APP}-query-logs
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /script
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: technitium-query-logs-sync
