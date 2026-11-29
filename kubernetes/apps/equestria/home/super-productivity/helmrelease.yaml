@@ -44,7 +44,7 @@ spec:
           *app :
             image:
               repository: johannesjo/super-productivity
-              tag: v20.1.0@sha256:6592ab5929bad174260cdc07b30c9c9b8943c7dba82596eddcb6a75d439d1756
+              tag: v20.2.0@sha256:9e44c1e278b2f03f5f59d08694d75ff4131020866727c13c797f5cbd5d5d18df
               pullPolicy: IfNotPresent
             env:
               TZ: "${TIMEZONE}"
