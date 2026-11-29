@@ -32,6 +32,10 @@ spec:
     namespace: flux-system
   components:
     - ../../../../components/volsync
+    # The `technitium` database the Query Logs (PostgreSQL) app writes to.
+    # Only the query-logs-sync CronJob reads the credential, never the DNS pod,
+    # so DNS on this node cannot be held up by the database or its rotation.
+    - ../../../../components/postgres
   healthChecks:
     - apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
