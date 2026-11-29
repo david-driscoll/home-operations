@@ -392,6 +392,26 @@
       allowedVersions: "!/^v?1\\./",
     },
     {
+      // intel-device-plugins 0.37.2 registers no GPUs. Its operator now adds
+      // `-prefix=/host` to the plugin DaemonSet but keeps mounting /dev/dri and
+      // /sys/class/drm at their normal paths, so the plugin scans an empty
+      // /host and never registers with kubelet. gpu.intel.com/i915 went to 0 on
+      // all four Intel nodes on 2026-11-28 and Plex sat in
+      // CreateContainerConfigError (intel/intel-device-plugins-for-kubernetes#2416).
+      // Skip just that release for both charts. Before merging any later bump,
+      // check that #2416 is fixed in it. Drop this rule once a fixed release
+      // has landed.
+      description: "intel-device-plugins: skip 0.37.2 (plugin registers no GPUs)",
+      matchDatasources: [
+        "docker"
+      ],
+      matchPackageNames: [
+        "ghcr.io/intel/helm-charts/intel-device-plugins-operator",
+        "ghcr.io/intel/helm-charts/intel-device-plugins-gpu"
+      ],
+      allowedVersions: "!/^0\\.37\\.2$/",
+    },
+    {
       // prometheus-config-reloader v0.95.1's image index is amd64-only on both
       // ghcr.io and quay.io (five linux/amd64 entries, no arm64), while
       // v0.94.2 is multi-arch. docker/_common/prometheus runs on an arm64
