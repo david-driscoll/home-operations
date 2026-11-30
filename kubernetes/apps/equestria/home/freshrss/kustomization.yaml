@@ -17,5 +17,16 @@ configMapGenerator:
   - name: freshrss-config-tpl
     files:
       - ./resources/config.php
+  # The initContainers' scripts: the extension installer and the per-user
+  # enabler. Flux substitution is off for this one ConfigMap so the shell and
+  # PHP variables in them survive postBuild envsubst unescaped. The pod mounts
+  # it, so reloader restarts the pod when a script changes.
+  - name: freshrss-scripts
+    files:
+      - ./resources/install-extensions.sh
+      - ./resources/enable-extensions.php
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
 generatorOptions:
   disableNameSuffixHash: true
