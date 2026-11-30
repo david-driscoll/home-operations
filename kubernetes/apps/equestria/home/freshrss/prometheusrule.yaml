@@ -14,29 +14,35 @@ spec:
   groups:
     - name: freshrss.rules
       rules:
-        # FreshRSS exports no metrics, so this watches the sidecar instead: its
-        # liveness probe fails when actualize_script.php has not completed for
-        # 90 minutes, and the kubelet restarts it. Any restart means no feed
-        # was refreshed for at least that long.
+        # FreshRSS exports no metrics, so this watches the `refresh` CronJob
+        # (./helmrelease.yaml) instead: the time of its last successful run. It
+        # runs every 2h, so this fires once 5h have passed without a success
+        # (over 2h, held for 3h): two runs in a row failed or never started. The
+        # job is pinned to the app pod's node, so with the app pod unscheduled
+        # it stays Pending and that counts as not running. KubeJobFailed
+        # already reports a single failed run.
         #
         # None of the rules listed above can see this. When it was noticed on
         # 2026-10-10 no feed had been refreshed since 2026-04-03 -- a reader
         # that shows old articles is not an error to anything that watches
         # readiness or HTTP status.
         #
-        # The window is 2h because a container that stays broken restarts about
-        # every 93 minutes (90 of stale heartbeat, then three failed probes); a
-        # 1h window would let the alert clear and re-fire between restarts.
+        # The `absent` arm covers a CronJob that has never succeeded at all:
+        # kube-state-metrics has no last-success time to export until the first
+        # success, and a brand-new CronJob gets its first two runs before it
+        # fires.
         - alert: FreshRSSRefreshNotRunning
           annotations:
             description: >-
-              The freshrss `refresh` container restarted {{ $value }} times in
-              the last two hours. Its liveness probe only fails when
-              actualize_script.php has not finished for 90 minutes, so no feed
-              has been refreshed in at least that long; see `kubectl -n
-              equestria logs deploy/freshrss -c refresh --previous`.
+              The freshrss-refresh CronJob has not completed successfully in
+              over 5 hours (two scheduled runs), so no feed has been refreshed
+              in at least that long; see `kubectl -n equestria get jobs -l
+              app.kubernetes.io/controller=refresh` and the latest job's log.
             summary: FreshRSS is not refreshing its feeds.
           expr: |
-            increase(kube_pod_container_status_restarts_total{namespace="equestria", container="refresh", pod=~"freshrss-[a-z0-9]+-[a-z0-9]+"}[2h]) > 0
+            (time() - kube_cronjob_status_last_successful_time{namespace="equestria", cronjob="freshrss-refresh"}) > 2 * 3600
+            or
+            absent(kube_cronjob_status_last_successful_time{namespace="equestria", cronjob="freshrss-refresh"})
+          for: 3h
           labels:
             severity: warning

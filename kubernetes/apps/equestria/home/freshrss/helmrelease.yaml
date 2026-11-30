@@ -127,73 +127,6 @@ spec:
                 drop:
                   - ALL
 
-          # Feed refresh: app/actualize_script.php every 30 minutes.
-          #
-          # The image's own scheduler cannot work in this pod. With CRON_MIN set,
-          # its entrypoint installs a crontab whose one job is `su www-data -c
-          # 'php app/actualize_script.php'`. `su` needs CAP_SETUID and CAP_SETGID
-          # to become www-data, and `capabilities: drop: ALL` above removes both
-          # -- Apache logs the same refusal for itself when it forks workers
-          # (AH02156 "setgid: unable to set group id to Group 33", Operation not
-          # permitted). The job said nothing when it failed: cron reports to a
-          # syslog this container does not run.
-          #
-          # Found on 2026-10-10 with every feed's lastUpdate still at 2026-04-03,
-          # the day the OPML was imported, and not one actualize line in the pod
-          # log. Nothing flags that on its own: a reader showing old articles is
-          # Ready, passes both probes and answers Gatus exactly as a working one
-          # does.
-          #
-          # So this runs the same script directly, as the uid the container
-          # already has, which takes no capability at all. `command` replaces the
-          # image entrypoint, so none of its install or permission logic runs a
-          # second time. A sidecar rather than a CronJob because the volume is
-          # ReadWriteOnce -- the same reasoning as nextcloud's `cron` container.
-          #
-          # The heartbeat is written at start and after every run that exits 0.
-          # The liveness probe restarts the container once it is older than 90
-          # minutes, so one failed run is tolerated and two in a row are not, and
-          # FreshRSSRefreshNotRunning (./prometheusrule.yaml) alerts on the
-          # restart. That proves the script completes. It does not prove any one
-          # feed could be fetched: a feed that fails is still FreshRSS's to flag,
-          # per feed, in its own UI.
-          refresh:
-            image: *image
-            command: ["/bin/sh", "-c"]
-            args:
-              - |
-                date +%s > /tmp/heartbeat
-                while true; do
-                  if php -f /var/www/FreshRSS/app/actualize_script.php; then date +%s > /tmp/heartbeat; fi
-                  sleep 1800
-                done
-            env:
-              TZ: "${TIMEZONE}"
-            probes:
-              liveness:
-                enabled: true
-                custom: true
-                spec:
-                  exec:
-                    command:
-                      - /bin/sh
-                      - -c
-                      - test $(( $(date +%s) - $(cat /tmp/heartbeat 2>/dev/null || echo 0) )) -lt 5400
-                  periodSeconds: 60
-                  failureThreshold: 3
-            securityContext:
-              allowPrivilegeEscalation: false
-              readOnlyRootFilesystem: false
-              capabilities:
-                drop:
-                  - ALL
-            resources:
-              requests:
-                cpu: 10m
-                memory: 64Mi
-              limits:
-                memory: 512Mi
-
         # Copy the ESO-rendered system config onto the PVC before Apache starts.
         #
         # It is a COPY rather than a subPath mount on purpose. FreshRSS's
@@ -230,12 +163,103 @@ spec:
                 # fine because every process in this pod runs as root.
                 cat /config-src/config.php > /var/www/FreshRSS/data/config.php
                 echo "sync-config: config.php written from freshrss-env"
+                # Switch the pinned extensions on for every user, and for users
+                # created later (resources/enable-extensions.php). Never fatal:
+                # a reader without its extensions beats a pod stuck in Init.
+                php -f /scripts/enable-extensions.php || echo "sync-config: WARN enable-extensions failed"
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: false
               capabilities:
                 drop:
                   - ALL
+
+          # Downloads the pinned extensions onto the PVC
+          # (resources/install-extensions.sh). The app image has no curl binary,
+          # hence a second image here.
+          install-extensions:
+            image:
+              repository: curlimages/curl
+              tag: 8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+              pullPolicy: IfNotPresent
+            command: ["/bin/sh", "/scripts/install-extensions.sh"]
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+
+      # Feed refresh: app/actualize_script.php every 2 hours, as a CronJob.
+      #
+      # The image's own scheduler cannot work here. With CRON_MIN set, its
+      # entrypoint installs a crontab whose one job is `su www-data -c 'php
+      # app/actualize_script.php'`. `su` needs CAP_SETUID and CAP_SETGID, and
+      # `capabilities: drop: ALL` removes both. The job said nothing when it
+      # failed: cron reports to a syslog this container does not run. Found on
+      # 2026-10-10 with no feed refreshed since 2026-04-03.
+      #
+      # So this runs the same script directly, as the uid the pod already has,
+      # which takes no capability. `command` replaces the image entrypoint, so
+      # none of its install or permission logic runs.
+      #
+      # It replaces the `refresh` sidecar that ran the script every 30 minutes.
+      # The script needs the PVC (data/config.php and each user's config), and
+      # the PVC is ReadWriteOnce. RWO is per NODE, not per pod, so the job is
+      # pinned to whichever node runs the app pod (podAffinity below) and both
+      # mount the same Longhorn volume there. If the app pod is not scheduled,
+      # the job stays Pending until startingDeadlineSeconds and that run is
+      # skipped; FreshRSSRefreshNotRunning (./prometheusrule.yaml) fires once two
+      # runs in a row have not succeeded.
+      refresh:
+        type: cronjob
+        annotations:
+          downscaler/exclude: "true"
+        cronjob:
+          schedule: "0 */2 * * *"
+          timeZone: ${TIMEZONE}
+          concurrencyPolicy: Forbid
+          startingDeadlineSeconds: 1800
+          # actualize_script.php retries nothing itself, but a second attempt
+          # right after a failure rarely helps either; the next run is 2h away.
+          backoffLimit: 0
+          activeDeadlineSeconds: 3600
+          successfulJobsHistory: 1
+          failedJobsHistory: 3
+        pod:
+          restartPolicy: Never
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/instance: *app
+                      app.kubernetes.io/controller: *app
+                  topologyKey: kubernetes.io/hostname
+        containers:
+          refresh:
+            image: *image
+            command: ["php", "-f", "/var/www/FreshRSS/app/actualize_script.php"]
+            env:
+              TZ: "${TIMEZONE}"
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 512Mi
 
     defaultPodOptions:
       securityContext:
@@ -252,10 +276,25 @@ spec:
         existingClaim: ${APP}
         globalMounts:
           - path: /var/www/FreshRSS/data
-      extensions:
-        type: emptyDir
-        globalMounts:
+          # Third-party extensions (THIRDPARTY_EXTENSIONS_PATH is
+          # /var/www/FreshRSS/extensions in the image) live on the same PVC,
+          # so what Extension Manager installs from the settings page survives
+          # a restart, and VolSync backs it up with everything else. Was an
+          # emptyDir, with no extensions in it.
           - path: /var/www/FreshRSS/extensions
+            subPath: extensions
+      scripts:
+        type: configMap
+        name: ${APP}-scripts
+        defaultMode: 0555
+        advancedMounts:
+          *app :
+            sync-config:
+              - path: /scripts
+                readOnly: true
+            install-extensions:
+              - path: /scripts
+                readOnly: true
       # Mounted ONLY into the initContainer. The app container gets its
       # credentials through envFrom and must not also see the rendered config.
       config-src:
