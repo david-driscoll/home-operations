@@ -216,7 +216,7 @@ spec:
               # LB username (and token) in the plugin config, plus user and
               # library grants, all set in Settings > Plugins.
               # renovate: datasource=github-releases depName=kgarner7/navidrome-listenbrainz-daily-playlist
-              - https://github.com/kgarner7/navidrome-listenbrainz-daily-playlist/releases/download/v6.0.0/listenbrainz-daily-playlist.ndp
+              - https://github.com/kgarner7/navidrome-listenbrainz-daily-playlist/releases/download/v6.0.1/listenbrainz-daily-playlist.ndp
               # Lyrics. Its "write sidecar file" option cannot work here: the
               # library is mounted read-only below, on purpose. Its two
               # analytics toggles default ON and send failed lookups (artist,
