@@ -73,7 +73,7 @@ spec:
               # uses Sure's models, so it must run the release that owns the
               # schema. Renovate updates both in the same PR.
               repository: ghcr.io/we-promise/sure
-              tag: stable@sha256:08f4fb26cedd0e5743792178ee744c1ea8b3ccd8cd9da1941ffc3ba7ef16ae6c
+              tag: stable@sha256:028986bfc868cd3d3ba58a82b85aa741700ecf7d3a1da29e2592f3278c533913
               pullPolicy: IfNotPresent
             command: ["bin/rails", "runner", "/scripts/simplefin_health.rb"]
             env:
