@@ -5,7 +5,7 @@
 module "claude_code" {
   count   = data.coder_workspace.me.start_count
   source  = "registry.coder.com/coder/claude-code/coder"
-  version = "5.5.2"
+  version = "5.5.3"
 
   agent_id = coder_agent.main.id
   # Pre-creates the folder and pre-accepts the trust prompt for it.
@@ -78,7 +78,7 @@ module "dotfiles" {
 module "devcontainers_cli" {
   count   = local.docker && data.coder_parameter.image.value != "codercom/example-base:ubuntu" ? data.coder_workspace.me.start_count : 0
   source  = "registry.coder.com/coder/devcontainers-cli/coder"
-  version = "2.0.0"
+  version = "2.0.1"
 
   agent_id = coder_agent.main.id
 }
