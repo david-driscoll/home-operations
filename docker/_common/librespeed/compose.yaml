@@ -1,7 +1,7 @@
 services:
   traefik:
     container_name: speedtest
-    image: ghcr.io/librespeed/speedtest:latest@sha256:8f834aba81665a587a709e6a9d078f64f92f145b03b4db72f08c720a62a6a196
+    image: ghcr.io/librespeed/speedtest:latest@sha256:9e58291599b33eb2b2f7984d35e55e22fa0b256e09e0d1ed754353495d79f4af
     restart: unless-stopped
     dns:
       - 100.100.100.100
