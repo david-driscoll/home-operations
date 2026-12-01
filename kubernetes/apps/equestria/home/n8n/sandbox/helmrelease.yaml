@@ -75,7 +75,7 @@ spec:
       # Pulled by the runner's inner dockerd on first use, not by kubelet.
       sandboxImage:
         repository: ghcr.io/n8n-io/n8n-sandbox-service-sandbox
-        tag: 1.16.0@sha256:4b48ced73cc65df87bffcfde7a5a36a8739989d39afe6859eb5a12442ff18535
+        tag: 1.17.0@sha256:16ba27f1eaa95d7646f945c14b1cbec3e8046713c3818ea31244b6f23e453985
       dockerDataRoot:
         emptyDir:
           sizeLimit: 20Gi
