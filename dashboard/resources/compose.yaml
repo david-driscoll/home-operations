@@ -59,7 +59,7 @@ services:
     volumes:
       - .:/app/config/
   extensions:
-    image: mcr.microsoft.com/dotnet/sdk:10.0@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d
+    image: mcr.microsoft.com/dotnet/sdk:10.0@sha256:046c6df62a10abcd536338aeefa0aba0faa63d028f35250e50ef62feb2a034db
     develop:
       watch:
         - action: restart
