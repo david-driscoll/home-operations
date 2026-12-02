@@ -56,7 +56,7 @@ spec:
               repository: ghcr.io/actualbudget/actual
               # Upstream tags releases without the `v` (26.10.0, not v26.10.0).
               # The plain tag is the Debian image; `-alpine` is the other one.
-              tag: 26.11.0@sha256:06cf186569cf58d93e12659ff1a517b65b5b0ebee7050a3991d4bd8a1d398da6
+              tag: 26.12.0@sha256:8d54b6672b0f006b24280899baa16feb84f68b4e79b14040aaaed4227ebe3316
               pullPolicy: IfNotPresent
             envFrom:
               # ACTUAL_OPENID_DISCOVERY_URL, ACTUAL_OPENID_CLIENT_ID,
