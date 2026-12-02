@@ -44,7 +44,7 @@ spec:
           app:
             image: &image
               repository: ghcr.io/navidrome/navidrome
-              tag: 0.64.2@sha256:38dc2727bfcfd5ede290f8ada114fc90368146f265ae4701ddddbcbe2a44ee52
+              tag: 0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4
               pullPolicy: IfNotPresent
             # Every key is Navidrome's config name upper-cased, dots to
             # underscores, prefixed `ND_`. https://www.navidrome.org/docs/usage/configuration-options/
