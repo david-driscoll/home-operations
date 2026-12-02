@@ -10,8 +10,8 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.37.1
-    digest: sha256:211a2aa5b9b16d598ed0067bc4aceda1090eabbb52aaac2fdb32ce3dd0946c0c
+    tag: 0.37.3
+    digest: sha256:1f5236fc94efa86c3f01ccb5be01760d04ef21ebb935b882e4185c191042468d
   # REPOINTED off ghcr.io/home-operations/charts-mirror, which no longer carries
   # this chart. home-operations deprecated and DELETED both intel-device-plugins
   # charts on 2025-12-11 (charts-mirror PRs #358/#359) with the reason "Official
