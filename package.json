@@ -53,7 +53,7 @@
     "jsonc-morph": "^0.4.2",
     "jsonc-parser": "^3.3.1",
     "jsondiffpatch": "^0.7.7",
-    "moderndash": "^4.0.2",
+    "moderndash": "^6.0.2",
     "private-ip": "^3.0.2"
   },
   "allowScripts": {
