@@ -11,8 +11,8 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 1.4.3
-    digest: sha256:4c9e38c93487c45effbcfb93c2ce66c202d709d46774ec908910eae0accf7773
+    tag: 1.4.4
+    digest: sha256:3b83804bfcff7706827ed7006a8e85aceae0e5b509f7bda5c136477e5d5931ca
   url: oci://ghcr.io/caas-team/charts/go-kube-downscaler
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/helmrelease-helm-v2.json
