@@ -56,7 +56,7 @@ spec:
               # prefix: without a regex-versioning packageRule for this package
               # in .github/renovate.json5 it will only ever re-pin the digest.
               repository: ghcr.io/listenarrs/listenarr
-              tag: canary-1.10.17@sha256:fcc460b6a92bfe56267a6c258878eea2726a32a1ac5f284e6421ca3ce4bd5740
+              tag: canary-1.11.0@sha256:6850437ddf1445e5ff851a4b82cc33f639ba763bbb5a2dcf4a88c6ab78ec6700
               pullPolicy: IfNotPresent
             env:
               # docker-entrypoint.sh only acts on PUID/PGID when started as
