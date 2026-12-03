@@ -72,7 +72,7 @@ spec:
               # this one runs as an arbitrary non-root UID, with no s6/chown
               # step that needs root.
               repository: docker.io/library/mariadb
-              tag: 12.3.4@sha256:7a6c5d2070f93bb2b233ca818e46dc5ae2f25dd655f794e5216e36dba2d114a3
+              tag: 13.1.2@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c
               pullPolicy: IfNotPresent
             restartPolicy: Always
             args:
@@ -160,7 +160,7 @@ spec:
             dependsOn: mariadb
             image:
               repository: docker.io/library/mariadb
-              tag: 12.3.4@sha256:7a6c5d2070f93bb2b233ca818e46dc5ae2f25dd655f794e5216e36dba2d114a3
+              tag: 13.1.2@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c
               pullPolicy: IfNotPresent
             command:
               - bash
