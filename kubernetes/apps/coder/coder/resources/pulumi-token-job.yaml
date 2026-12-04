@@ -37,7 +37,12 @@ spec:
         app.kubernetes.io/name: coder-pulumi-token
         app.kubernetes.io/part-of: coder
     spec:
-      restartPolicy: Never
+      # OnFailure, not Never: create-user fails until the Coder server has
+      # migrated the database (2026-12-03: three attempts hit "database needs
+      # migration" during the v2.40.0 upgrade). Under Never each retry is a new
+      # pod and the Failed ones linger, firing KubeContainerWaiting on the
+      # never-started insert-token container; OnFailure retries in place.
+      restartPolicy: OnFailure
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
