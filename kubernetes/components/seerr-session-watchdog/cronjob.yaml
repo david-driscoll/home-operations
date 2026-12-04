@@ -1,0 +1,100 @@
+---
+# See ./kustomization.yaml for why this exists.
+#
+# `$$` is Flux's escape for a literal dollar: this file goes through postBuild
+# substitution, so every shell `$` below is doubled. Only `${APP}` in `env` is
+# meant to be substituted.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ${APP}-session-watchdog
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 240
+      ttlSecondsAfterFinished: 3600
+      template:
+        spec:
+          serviceAccountName: ${APP}-session-watchdog
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: session-watchdog
+              image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
+              env:
+                - name: APP
+                  value: "${APP}"
+                # kubectl's discovery cache; the image's HOME is not writable as 65534.
+                - name: HOME
+                  value: /tmp
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  loki=http://loki.observability.svc.cluster.local:3100
+                  # Look back at most this far.
+                  max_window=1800
+                  # A login younger than this may not have had its /auth/me yet.
+                  settle=120
+                  now=$$(date +%s)
+
+                  # Only count traffic since the CURRENT app container started.
+                  # Right after a restart the last 30 minutes still hold the
+                  # failed logins and no /auth/me 200 until someone signs in
+                  # again; counting them would restart the app in a loop.
+                  started=$$(kubectl get pods \
+                    -l "app.kubernetes.io/instance=$$APP,app.kubernetes.io/controller=app" -o json \
+                    | jq -r '[.items[].status.containerStatuses[]?
+                              | select(.name == "app") | .state.running.startedAt // empty
+                              | fromdateiso8601] | max // empty')
+                  if [ -z "$$started" ]; then
+                    echo "$$APP: no running app container, nothing to check"
+                    exit 0
+                  fi
+                  since=$$started
+                  if [ "$$since" -lt "$$((now - max_window))" ]; then since=$$((now - max_window)); fi
+                  end=$$((now - settle))
+                  if [ "$$((end - since))" -lt 60 ]; then
+                    echo "$$APP: app container started $$((now - started))s ago, too soon to judge"
+                    exit 0
+                  fi
+
+                  # Traefik access log lines for this app's HTTPRoute. The
+                  # route name is "httproute-<namespace>-<app>-...", which keeps
+                  # seerr and jellyseerr apart.
+                  sel='{namespace="network", container="traefik"} |= "/api/v1/auth/" |= "httproute-equestria-'"$$APP"'-" | json'
+                  count() {
+                    curl -fsS --max-time 30 -G "$$loki/loki/api/v1/query" \
+                      --data-urlencode "query=$$1" --data-urlencode "time=$$2" \
+                      | jq -r '[.data.result[].value[1] | tonumber] | add // 0'
+                  }
+                  # Successful sign-ins, old enough to have been followed up.
+                  logins=$$(count "sum(count_over_time($$sel | RequestMethod=\"POST\" | RequestPath=~\"/api/v1/auth/(plex|jellyfin|local|jellyfin/quickconnect/authenticate)\" | DownstreamStatus=\"200\" [$$((end - since))s]))" "$$end")
+                  # Any request carrying a live session. While the store is
+                  # latched there are none, not even from existing cookies.
+                  me=$$(count "sum(count_over_time($$sel | RequestPath=\"/api/v1/auth/me\" | DownstreamStatus=\"200\" [$$((now - since))s]))" "$$now")
+
+                  echo "$$APP: last $$((now - since))s: $$logins successful sign-in(s), $$me /api/v1/auth/me 200(s)"
+                  if [ "$$logins" -gt 0 ] && [ "$$me" -eq 0 ]; then
+                    # Matched by ./loki-rules.yaml. Keep the wording in step.
+                    echo "SEERR_SESSION_WATCHDOG_RESTART app=$$APP logins=$$logins"
+                    kubectl rollout restart "deployment/$$APP"
+                  fi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: ["ALL"] }
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi

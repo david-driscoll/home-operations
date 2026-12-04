@@ -1,0 +1,38 @@
+---
+# Tells a human that ./cronjob.yaml restarted a Seerr. The restart fixes the
+# symptom; the alert is so a recurring cause (a flapping Postgres, a pooler
+# dropping connections) does not hide behind it. The loki-sc-rules sidecar
+# picks up `loki_rule` ConfigMaps from any namespace; see
+# observability/loki/rules/credential-drift-rules.yaml for the plumbing.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ${APP}-session-watchdog-loki-rules
+  labels:
+    loki_rule: "true"
+data:
+  ${APP}-session-watchdog.yaml: |
+    groups:
+      - name: ${APP}-session-watchdog
+        rules:
+          - alert: SeerrSessionStoreRestarted
+            expr: |
+              sum(
+                count_over_time(
+                  {namespace="equestria", container="session-watchdog"}
+                    |= "SEERR_SESSION_WATCHDOG_RESTART app=${APP} "
+                  [6h]
+                )
+              ) > 0
+            labels:
+              severity: warning
+              seerr: ${APP}
+            annotations:
+              summary: ${APP} had stopped keeping logins and was restarted.
+              description: >-
+                Sign-ins to ${APP} were returning 200 but no request afterwards
+                carried a session, which is Seerr's session store latched off
+                after a database error (components/seerr-session-watchdog). The
+                watchdog restarted the Deployment. Once is a blip; repeats mean
+                something keeps failing between Seerr and Postgres -- check the
+                CNPG cluster and pooler around the restart time.
