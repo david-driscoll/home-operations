@@ -49,7 +49,7 @@ typos = "1.53.0"
 # a `fatal error` if shellcheck is on PATH as an unpinned shim -- which is the
 # second, independent reason shellcheck is pinned rather than assumed.
 actionlint = "1.7.12"
-shellcheck = "0.11.0"
+shellcheck = "0.12.0"
 # Same rule, third instance. hk's `eso-values-lint` step runs
 # `go -C scripts/eso-values-lint run .`, and `go` was never pinned -- it worked
 # only where Go happened to be installed system-wide, exactly like `pipx` below.
