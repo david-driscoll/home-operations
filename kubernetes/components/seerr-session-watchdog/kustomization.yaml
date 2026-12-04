@@ -1,0 +1,30 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# Restarts a Seerr instance whose login sessions have silently stopped working.
+#
+# Seerr builds its session store as `new TypeormStore({...}).connect(repo)` with
+# no `onError` (server/index.ts). In connect-typeorm, a store error without
+# `onError` emits `disconnect`; express-session answers that by skipping the
+# session middleware for every later request ("store is disconnected") and only
+# resumes on a `connect` event, which this store fires once, at startup. So one
+# failed session query -- a Postgres blip, a switchover -- latches logins off
+# until the process restarts. Sign-ins still return 200 and log success, the pod
+# stays Ready, and nothing is logged; users just land back on /login.
+#
+# Seen 2026-12-04 on equestria/seerr: no session row written after 2026-12-02
+# 13:28Z while sign-ins kept "succeeding". A pod restart cleared it.
+#
+# The tell is in Traefik's access log: a successful login POST is always
+# followed by GET /api/v1/auth/me -> 200 from the frontend, and while latched
+# that call is a 401 every time. The CronJob counts both since the current pod
+# started and restarts the Deployment when there are logins and no 200s.
+# Backtested over 2026-11-25..12-04: it matched only the incident.
+#
+# Usage: add to an app's ks.yaml `components:`; needs `APP` in postBuild.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - ./rbac.yaml
+  - ./cronjob.yaml
+  - ./loki-rules.yaml

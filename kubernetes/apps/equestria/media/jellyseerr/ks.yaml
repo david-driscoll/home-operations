@@ -45,6 +45,8 @@ spec:
     - ../../../../components/postgres
     - ../../../../components/tailscale
     - ../../../../components/volsync
+    # Restarts the app if its login sessions latch off (Seerr bug, see the component).
+    - ../../../../components/seerr-session-watchdog
   postBuild:
     substitute:
       APP: *app
