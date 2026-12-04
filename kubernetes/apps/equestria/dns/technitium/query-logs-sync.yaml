@@ -33,7 +33,7 @@ spec:
     kind: ClusterSecretStore
     name: openbao
   refreshPolicy: Periodic
-  refreshInterval: 4m
+  refreshInterval: 10m
   target:
     name: ${APP}-query-logs
     creationPolicy: Owner
