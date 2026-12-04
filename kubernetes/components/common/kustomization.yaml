@@ -36,7 +36,7 @@ patches:
       metadata:
         name: not-used
       spec:
-        maxHistory: 3
+        maxHistory: 2
         interval: 15m
         timeout: 10m
         install:

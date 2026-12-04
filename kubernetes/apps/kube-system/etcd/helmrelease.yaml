@@ -5,6 +5,7 @@ kind: HelmRelease
 metadata:
   name: &app etcd-tasks
 spec:
+  maxHistory: 2
   interval: 1h
   chartRef:
     kind: OCIRepository

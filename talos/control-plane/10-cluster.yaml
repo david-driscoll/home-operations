@@ -51,12 +51,21 @@ extraArgs:
   # reconnect, and rebalance across the VIP, within minutes. 0.001 is the
   # upstream-recommended value; it only applies to HTTP/2 and skips watches.
   goaway-chance: "0.001"
+# The limit is also the Go heap ceiling: Talos sets GOMEMLIMIT to 95% of it on
+# the static pod, and the runtime lets the heap grow to that before collecting
+# harder. At 4Gi the two busy apiservers sat at 3.6 GiB RSS (GC target 2.9 GiB)
+# with GC cost near zero, on control planes that have little to spare --
+# milky-way is an 8 GiB VM on a 15 GiB host (2026-12-04). 3Gi puts GOMEMLIMIT
+# at ~2.85 GiB. If kube-apiserver starts OOM-killing or its CPU climbs, the
+# limit is too tight for the live heap: raise it, do not remove it.
+#
+# Reaches a node only when its config is applied; the static pod restarts.
 resources:
   requests:
     cpu: 200m
     memory: 2Gi
   limits:
-    memory: 4Gi
+    memory: 3Gi
 ---
 # Was `.cluster.apiServer.admissionControl: {$patch: delete}`.
 #

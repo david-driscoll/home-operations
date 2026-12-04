@@ -109,7 +109,7 @@ spec:
     kind: ClusterSecretStore
     name: openbao
   refreshPolicy: Periodic
-  refreshInterval: 4m
+  refreshInterval: 1h
   target:
     name: toolhive-context7
     creationPolicy: Owner

@@ -211,8 +211,9 @@ crash-loop until this lands, because `forgejo-oauth` has no data yet and the
 Nothing to run: `pulumi/system` resyncs every 300s, reads the
 `ApplicationDefinition` CR out of the live cluster, creates the authentik
 application and provider, and writes `clusters/equestria/apps/forgejo/oidc`. ESO
-picks it up within its 4m refresh and the pod settles — so allow up to ~10
-minutes end to end.
+retries a missing key with backoff and the pod settles — so allow ~10-20
+minutes end to end. A later change to the key waits for the 1h refresh;
+annotate the ExternalSecret with `force-sync=$(date +%s)` to pull it now.
 
 Verify:
 

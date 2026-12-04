@@ -23,6 +23,7 @@ kind: HelmRelease
 metadata:
   name: silence-operator
 spec:
+  maxHistory: 2
   interval: 1h
   chartRef:
     kind: OCIRepository

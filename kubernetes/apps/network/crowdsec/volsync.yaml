@@ -26,7 +26,7 @@ kind: ExternalSecret
 metadata:
   name: crowdsec-config-volsync
 spec:
-  refreshInterval: 4m
+  refreshInterval: 1h
   secretStoreRef:
     kind: ClusterSecretStore
     name: openbao
@@ -65,7 +65,7 @@ kind: ExternalSecret
 metadata:
   name: crowdsec-db-volsync
 spec:
-  refreshInterval: 4m
+  refreshInterval: 1h
   secretStoreRef:
     kind: ClusterSecretStore
     name: openbao

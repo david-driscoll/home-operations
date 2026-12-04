@@ -20,6 +20,7 @@ kind: HelmRelease
 metadata:
   name: pulumi-operator
 spec:
+  maxHistory: 2
   interval: 1h
   timeout: 10m
   chartRef:

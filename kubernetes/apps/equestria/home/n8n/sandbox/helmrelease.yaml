@@ -20,6 +20,7 @@ kind: HelmRelease
 metadata:
   name: ${APP}-sandbox
 spec:
+  maxHistory: 2
   chartRef:
     kind: OCIRepository
     name: ${APP}-sandbox

@@ -22,7 +22,7 @@ spec:
   # risk -- upstream growing the definitions is. If an upgrade ever fails with a
   # "too long"/"request entity too large" error on a `sh.helm.release.v1.*`
   # Secret, that is this, not a cluster problem.
-  maxHistory: 3
+  maxHistory: 2
   interval: 1h
   timeout: 10m
   install:

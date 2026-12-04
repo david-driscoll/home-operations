@@ -20,6 +20,7 @@ kind: HelmRelease
 metadata:
   name: &app smartctl-exporter
 spec:
+  maxHistory: 2
   interval: 1h
   chartRef:
     kind: OCIRepository

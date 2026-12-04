@@ -23,7 +23,7 @@ spec:
         kind: HelmRepository
         name: jetstack
         namespace: *namespace
-  maxHistory: 3
+  maxHistory: 2
   interval: 1h
   timeout: 10m
   install:

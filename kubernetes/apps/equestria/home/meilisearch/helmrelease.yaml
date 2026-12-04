@@ -21,7 +21,7 @@ spec:
       sourceRef:
         kind: HelmRepository
         name: meilisearch
-  maxHistory: 3
+  maxHistory: 2
   interval: 1h
   timeout: 10m
   install:

@@ -15,6 +15,7 @@ kind: HelmRelease
 metadata:
   name: authentik-remote-cluster
 spec:
+  maxHistory: 2
   chart:
     spec:
       chart: authentik-remote-cluster

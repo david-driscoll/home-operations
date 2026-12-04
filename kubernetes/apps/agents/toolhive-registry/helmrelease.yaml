@@ -33,7 +33,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: toolhive-registry-server
-  maxHistory: 3
+  maxHistory: 2
   interval: 1h
   timeout: 10m
   install:

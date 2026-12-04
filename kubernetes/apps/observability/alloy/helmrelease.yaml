@@ -19,6 +19,7 @@ kind: HelmRelease
 metadata:
   name: alloy
 spec:
+  maxHistory: 2
   interval: 1h
   # Not the 5m default. A DaemonSet rolls one node at a time (maxUnavailable 1)
   # and each pod costs an image pull plus readiness plus minReadySeconds, so

@@ -9,6 +9,7 @@ kind: HelmRelease
 metadata:
   name: &app talos-logs
 spec:
+  maxHistory: 2
   interval: 1h
   chartRef:
     kind: OCIRepository

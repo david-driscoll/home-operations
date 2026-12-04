@@ -16,7 +16,7 @@ spec:
         kind: HelmRepository
         name: cloudnative-pg
         namespace: cloudnative-pg
-  maxHistory: 3
+  maxHistory: 2
   install:
     createNamespace: true
     remediation:
