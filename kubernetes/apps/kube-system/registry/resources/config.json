@@ -16,8 +16,8 @@
           "keepTags": [
             {
               "patterns": [".*"],
-              "pulledWithin": "720h",
-              "pushedWithin": "720h"
+              "pulledWithin": "168h",
+              "pushedWithin": "168h"
             }
           ]
         }
