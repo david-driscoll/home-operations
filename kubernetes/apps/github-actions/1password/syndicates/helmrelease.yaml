@@ -5,6 +5,7 @@ kind: HelmRelease
 metadata:
   name: onepassword-syndicates
 spec:
+  maxHistory: 2
   interval: 30m
   chart:
     spec:

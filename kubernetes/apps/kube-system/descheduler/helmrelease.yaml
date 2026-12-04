@@ -24,7 +24,7 @@ spec:
         kind: HelmRepository
         name: descheduler
         namespace: kube-system
-  maxHistory: 3
+  maxHistory: 2
   interval: 1h
   timeout: 10m
   install:

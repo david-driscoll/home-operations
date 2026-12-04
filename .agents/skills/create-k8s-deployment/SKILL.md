@@ -377,7 +377,7 @@ spec:
     kind: ClusterSecretStore
     name: onepassword-connect
   refreshPolicy: Periodic
-  refreshInterval: 4m
+  refreshInterval: 1h
   target:
     name: ${APP}-env
     creationPolicy: Owner
@@ -471,7 +471,7 @@ spec:
   chartRef:
     kind: OCIRepository              # Modern Flux approach (vs HelmRepository)
     name: app-template              # or other chart repo
-  maxHistory: 3                      # Keep 3 revisions for rollback
+  maxHistory: 2                      # Current + previous revision, enough for rollback
   interval: 15m                      # Update check frequency
   driftDetection:
     mode: enabled                    # Detect config drift

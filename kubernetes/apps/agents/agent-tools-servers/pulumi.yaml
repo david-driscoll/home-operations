@@ -159,7 +159,7 @@ spec:
     kind: ClusterSecretStore
     name: openbao
   refreshPolicy: Periodic
-  refreshInterval: 4m
+  refreshInterval: 1h
   target:
     name: toolhive-pulumi
     creationPolicy: Owner

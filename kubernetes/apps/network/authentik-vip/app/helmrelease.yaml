@@ -5,6 +5,7 @@ kind: HelmRelease
 metadata:
   name: &app authentik-vip
 spec:
+  maxHistory: 2
   interval: 1h
   chartRef:
     kind: OCIRepository

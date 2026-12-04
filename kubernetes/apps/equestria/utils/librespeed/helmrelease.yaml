@@ -5,6 +5,7 @@ kind: HelmRelease
 metadata:
   name: &app librespeed
 spec:
+  maxHistory: 2
   chartRef:
     kind: OCIRepository
     name: app-template

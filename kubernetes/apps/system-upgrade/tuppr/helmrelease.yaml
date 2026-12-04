@@ -18,6 +18,7 @@ kind: HelmRelease
 metadata:
   name: tuppr
 spec:
+  maxHistory: 2
   chartRef:
     kind: OCIRepository
     name: tuppr

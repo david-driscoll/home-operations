@@ -5,6 +5,7 @@ kind: HelmRelease
 metadata:
   name: &app authentik
 spec:
+  maxHistory: 2
   interval: 1h
   timeout: 15m
   # The database first. Helm-level, so a fresh namespace installs the CNPG

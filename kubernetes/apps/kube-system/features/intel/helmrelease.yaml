@@ -64,7 +64,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: intel-device-plugins-operator
-  maxHistory: 3
+  maxHistory: 2
   interval: 1h
   timeout: 10m
   install:

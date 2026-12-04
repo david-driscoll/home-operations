@@ -4,6 +4,7 @@ kind: HelmRelease
 metadata:
   name: &app speedtest-exporter
 spec:
+  maxHistory: 2
   interval: 24h
   chartRef:
     kind: OCIRepository

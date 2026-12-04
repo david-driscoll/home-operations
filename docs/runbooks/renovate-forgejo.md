@@ -197,7 +197,8 @@ itself in one pass:
    lists every `ApplicationDefinition` in the cluster, finds the new one,
    creates the authentik application and provider, and writes the credential to
    `secrets/clusters/equestria/apps/renovate-operator/oidc`.
-3. The ExternalSecrets pick it up within their 4m refresh, the HelmRelease
+3. The ExternalSecrets pick it up (a missing key retries with backoff; a changed
+   one waits for the 1h refresh unless you `force-sync` it), the HelmRelease
    renders, and `renovate` unblocks behind it.
 
 `forgejo` and `coder` both bootstrapped this way.

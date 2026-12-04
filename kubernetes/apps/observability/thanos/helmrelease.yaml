@@ -18,6 +18,7 @@ metadata:
   name: thanos
   namespace: observability
 spec:
+  maxHistory: 2
   releaseName: thanos
   chartRef:
     kind: OCIRepository

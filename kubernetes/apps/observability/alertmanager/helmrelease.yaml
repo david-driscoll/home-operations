@@ -5,6 +5,7 @@ kind: HelmRelease
 metadata:
   name: &name alertmanager
 spec:
+  maxHistory: 2
   interval: 1h
   driftDetection:
     mode: enabled

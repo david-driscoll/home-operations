@@ -4,6 +4,7 @@ kind: HelmRelease
 metadata:
   name: &app intel-gpu-exporter
 spec:
+  maxHistory: 2
   interval: 1h
   chartRef:
     kind: OCIRepository
