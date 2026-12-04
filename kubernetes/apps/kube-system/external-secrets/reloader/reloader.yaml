@@ -9,6 +9,19 @@ spec:
       kubernetesSecret:
         ## Watch secrets internal to the cluster
         serverURL: https://kubernetes.default.svc
+    # OpenBao's audit log, streamed over TCP by the `eso-reloader` socket audit
+    # device in ../../openbao/helmrelease.yaml. An `update` on a KV path
+    # annotates the ExternalSecrets that reference that path, so a change in
+    # OpenBao reaches its consumers at once instead of on their
+    # `refreshInterval`. The listener is the pod's :8000, behind the
+    # `reloader-controller-manager-socket` Service; no LoadBalancer is needed
+    # because OpenBao runs in this cluster.
+    #
+    # Read the warning on that audit stanza before changing either side.
+    - type: HashicorpVault
+      hashicorpVault:
+        host: 0.0.0.0
+        port: 8000
   destinationsToWatch:
   ## Trigger rollout to any deployments using them
   - type: Deployment
