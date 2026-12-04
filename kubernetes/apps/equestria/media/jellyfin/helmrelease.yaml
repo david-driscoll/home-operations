@@ -126,6 +126,35 @@ spec:
               # is volsync-backed, and it updates the way any other Jellyfin
               # plugin does. Only its configuration is declared here.
               #
+              # WHAT KEEPS THE INDEX CURRENT IS ALSO OUT OF BAND. The plugin
+              # (1.12.1.7) rebuilds its index only as a post-scan step of the
+              # full "Scan Media Library" task, which runs every 12 hours, and
+              # it listens for removals but not additions. Radarr and Sonarr
+              # do not cause a full scan: they report a path, Jellyfin
+              # refreshes that one folder, and no post-scan step runs. So a
+              # new title was in the library within a minute and unsearchable
+              # for up to twelve hours.
+              #
+              # Two settings on the config volume close that, both made
+              # through Jellyfin's API on 2026-12-04:
+              #
+              #   - `LibraryMonitorDelay` in system.xml is 5, not the default
+              #     60. That is how long Jellyfin waits after an *arr reports a
+              #     path before refreshing it; the *arrs only report once the
+              #     import has finished, so the wait bought nothing.
+              #   - The Webhook plugin has a generic destination, "Meilisearch
+              #     reindex on item added", that POSTs to this server's own
+              #     /ScheduledTasks/Running/<id of the plugin's "Update
+              #     Meilisearch index for all documents" task> on ItemAdded,
+              #     authenticated with the API key named
+              #     `meilisearch-reindex-webhook`. A full rebuild takes about a
+              #     minute and only runs when something was actually added.
+              #
+              # The task id is a hash of the plugin's task class name. If a
+              # plugin update renames that class the webhook starts getting
+              # 404s and search silently goes back to lagging by up to 12
+              # hours -- re-read the id from /ScheduledTasks and fix the URL.
+              #
               # 127.0.0.1 because the sidecar binds loopback only. The plugin's
               # other settings -- index name, matching strategy -- are not
               # environment-driven and their defaults are what we want: the
