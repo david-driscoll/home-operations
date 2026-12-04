@@ -16,7 +16,7 @@ metadata:
   name: &name postgres-user
 spec:
   refreshPolicy: Periodic
-  refreshInterval: 4m
+  refreshInterval: 10m
   secretStoreRef:
     kind: ClusterSecretStore
     name: database
@@ -80,7 +80,7 @@ metadata:
   name: &name postgres-superuser
 spec:
   refreshPolicy: Periodic
-  refreshInterval: 4m
+  refreshInterval: 10m
   secretStoreRef:
     kind: ClusterSecretStore
     name: database
