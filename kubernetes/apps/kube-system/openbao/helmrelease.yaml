@@ -165,6 +165,44 @@ spec:
           // Lets OpenBao label its own pods active/standby so the chart's
           // -active and -standby Services route correctly.
           service_registration "kubernetes" {}
+
+          // Audit devices. Declared here, not through the API: OpenBao has
+          // refused API-created audit devices since 2.3.2. They are applied on
+          // the active node at restart and on SIGHUP, and cannot be edited in
+          // place -- change one by renaming its path.
+          //
+          // ORDER AND PAIRING ARE LOAD-BEARING. OpenBao answers a request only
+          // if at least one audit device recorded it, and a device that BLOCKS
+          // hangs every request no matter how many others succeed. The socket
+          // device below points at a single-replica alpha controller, so:
+          //   * `stdout` exists so a refused or timed-out socket write is a
+          //     tolerated failure rather than an outage. Never leave the
+          //     socket device as the only one.
+          //   * `write_timeout` bounds a stuck write. Do not set it to 0,
+          //     which means "never time out".
+          //   * `skip_test` stops an unreachable reloader from failing the
+          //     device at mount, which can block unsealing.
+          // If OpenBao requests start hanging, delete the socket stanza and
+          // SIGHUP or roll the pods; nothing else depends on it.
+          audit "file" "stdout" {
+            description = "Audit log on standard output, shipped with the pod logs."
+            options {
+              file_path = "stdout"
+            }
+          }
+
+          // Feeds external-secrets' reloader, which turns an `update` on a KV
+          // path into an immediate refresh of the ExternalSecrets that read it
+          // (../external-secrets/reloader/reloader.yaml).
+          audit "socket" "eso-reloader" {
+            description = "Audit stream to the external-secrets reloader."
+            options {
+              address       = "reloader-controller-manager-socket.kube-system.svc.cluster.local:8000"
+              socket_type   = "tcp"
+              write_timeout = "2s"
+              skip_test     = "true"
+            }
+          }
       # Two different sources, on purpose.
       #
       # The connection URL comes from externalsecret.yaml, which reads the
