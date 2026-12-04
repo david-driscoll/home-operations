@@ -53,7 +53,7 @@ spec:
             nameOverride: *app
             image:
               repository: ghcr.io/italypaleale/tsiam
-              tag: v1.0.1@sha256:eed6a13276d820f5798d945c0fff8b41ffb7b25de2a3e87f67d0fbc54110d1da
+              tag: v1.1.0@sha256:eaa85d5198778fd4c6cf680a4b83a1c57e6d2b5f1fdb110fea3ec9edfe479005
             env:
               # tsiam has no env-var config surface of its own; everything lives in
               # /etc/tsiam/config.yaml. TS_AUTHKEY is read by the embedded tsnet
