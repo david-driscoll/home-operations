@@ -84,6 +84,56 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"], add: ["CHOWN"] }
 
+          # For the BORNIOS PostgreSQL Database Provider plugin; the same init
+          # container ../jellyfin-pg has run since 2026-10-31, minus that
+          # clone's hostname fix-ups. ./resources/prepare.sh carries the full
+          # account. In short: a PostgreSQL client for the provider's
+          # pre-migration pg_dump, and the rotating password written into
+          # database.xml.
+          #
+          # ⚠️ ADDING THIS DOES NOT MOVE JELLYFIN OFF SQLITE. The script only
+          # rewrites a connection string that is already there, and only once
+          # database.xml names the plugin provider. The switch itself is the
+          # plugin's Migration tab, by hand:
+          # docs/runbooks/jellyfin-postgres-migration.md.
+          #
+          # The image's major must be >= the CNPG cluster's (18), or pg_dump
+          # refuses the server -- and Renovate never proposes a Postgres major,
+          # so this moves by hand, with the cluster. Its Debian release must
+          # match the Jellyfin image's (trixie): the copied binaries run against
+          # Jellyfin's glibc. Keep tag and digest equal to ../jellyfin-pg's.
+          #
+          # Runs as the pod's 568 with no fsGroup: /config is already 568's,
+          # and an emptyDir is world-writable until something narrows it.
+          prepare:
+            image:
+              repository: docker.io/library/postgres
+              tag: 18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+              pullPolicy: IfNotPresent
+            command: ["/bin/sh", "/scripts/prepare.sh"]
+            # POSTGRES_CONNECTION_STRING, from ./externalsecret.yaml.
+            #
+            # `optional: true`, unlike ../jellyfin-pg's copy of this ref. The
+            # credential behind it is brand new: it exists only after CNPG has
+            # created the role AND the Pulumi `system` stack has created the
+            # OpenBao static role, and those two converge minutes apart at
+            # best (components/postgres/ks.yaml, ORDER OF OPERATIONS). A
+            # required ref would hold production Jellyfin in
+            # CreateContainerConfigError for that whole window, on a server
+            # that is still on SQLite and needs none of it.
+            #
+            # It is not a soft failure once it matters: the script exits
+            # non-zero if database.xml names the plugin provider and this
+            # variable is unset.
+            envFrom:
+              - secretRef:
+                  name: ${APP}-env
+                  optional: true
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+
         containers:
           jellyfin:
             image:
@@ -208,6 +258,26 @@ spec:
                   timeoutSeconds: 10
                   failureThreshold: 5
               readiness: *probes
+              # For PostgreSQL. A boot can then carry far more than a normal
+              # start: a version bump's migrations run after a full pg_dump of
+              # the database, and the first start after activation applies the
+              # provider's own EF migrations. Liveness alone allows under two
+              # minutes and would kill the server mid-migration. Ten minutes
+              # here, and nothing on a normal boot -- the first success ends it.
+              # exec for the same reason as the two above.
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - bash
+                      - -c
+                      - curl -fsS --max-time 8 http://127.0.0.1:8096/health >/dev/null
+                  initialDelaySeconds: 10
+                  periodSeconds: 10
+                  timeoutSeconds: 10
+                  failureThreshold: 60
             # securityContext:
             #   allowPrivilegeEscalation: false
             #   readOnlyRootFilesystem: false
@@ -468,6 +538,28 @@ spec:
               - path: /meili_data
             meilisearch-chown:
               - path: /meili_data
+
+      # Written by ./resources/prepare.sh, read by the PostgreSQL provider
+      # plugin as /usr/lib/postgresql/<major>/bin. Rebuilt on every start.
+      pgclient:
+        type: emptyDir
+        advancedMounts:
+          jellyfin:
+            prepare:
+              - path: /pgclient
+            jellyfin:
+              - path: /usr/lib/postgresql
+                readOnly: true
+
+      scripts:
+        type: configMap
+        name: ${APP}-scripts
+        defaultMode: 0555
+        advancedMounts:
+          jellyfin:
+            prepare:
+              - path: /scripts
+                readOnly: true
 
       transcode:
         enabled: true

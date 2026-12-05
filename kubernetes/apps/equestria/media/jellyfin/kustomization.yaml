@@ -7,4 +7,17 @@ resources:
   - ./lan-nad.yaml
   - ./meilisearch-pvc.yaml
   - ./meilisearch-secret.yaml
+  - ./externalsecret.yaml
   - ./definition.yaml
+configMapGenerator:
+  # The init container's script, kept in a real file so shellcheck sees it.
+  # Same two options as ../jellyfin-pg and volsync-system/lock-canceller, for
+  # the same reasons: the HelmRelease mounts it by literal name, and the
+  # script's shell `${...}` must not go through Flux's strict-mode envsubst.
+  - name: jellyfin-scripts
+    files:
+      - ./resources/prepare.sh
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
