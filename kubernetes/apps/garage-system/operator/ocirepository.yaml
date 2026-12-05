@@ -10,8 +10,8 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.9.5
-    digest: sha256:ed2f75dbe8e978e6674b3cd29b55b10fe642009a93a9537ab3ce7c4a63a46f5d
+    tag: 0.9.9
+    digest: sha256:6be403ffdfc88e408da324f7dc550bc73a2c25a436e8597f482b5cd4de8d0ccd
   url: oci://ghcr.io/rajsinghtech/charts/garage-operator
   # NO `verify:` BLOCK, and do not add one back. There is nothing to verify.
   #
