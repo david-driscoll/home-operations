@@ -81,6 +81,12 @@ resources:
   # Teamarr's API as tools. No secret (Teamarr has no auth), destructive tools
   # off, and the tool set is fixed at pod start -- see the file's header.
   - ./teamarr.yaml
+  # Maintainerr's rule groups and collections as tools (GauranshMathur/ARR_MCP
+  # with only Maintainerr configured). No secret -- Maintainerr has no auth --
+  # so the file carries a NetworkPolicy admitting only toolport. Reads and
+  # rule edits run; the four tools that change what gets deleted need a
+  # confirmation toolport cannot give. See the file's header.
+  - ./maintainerr.yaml
   # Tdarr's API as tools, run from a pinned upstream commit under Bun (no
   # image exists). 65 of 105 tools via an MCPToolConfig allow-list -- nothing
   # that deletes media, edits the DB raw, or touches users/plugin code. See

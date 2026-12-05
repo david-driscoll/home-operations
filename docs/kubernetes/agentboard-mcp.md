@@ -120,7 +120,7 @@ profile lists its servers and their tool counts.
 | `infrastructure` | `kubernetes`, `proxmox-{twilight-sparkle,celestia,luna,skystar,alpha-site}`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` |
 | `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map), `cloudflare` (read-only token, hosted) |
 | `home` | `home-assistant`, `ha-mcp` |
-| `media` | `arr-plex`, `arr-jellyfin`, `ecm`, `teamarr`, `tdarr` |
+| `media` | `arr-plex`, `arr-jellyfin`, `ecm`, `teamarr`, `tdarr`, `maintainerr` |
 | `postgres` | `postgres` — every database, tools per database |
 | `research` | `context7`, `microsoft-docs`, `nuget`, `degoog` |
 
@@ -139,9 +139,18 @@ tdarr-mcp's 105 tools, cut down by an `MCPToolConfig` allow-list in
 `agent-tools-servers/tdarr.yaml`: nothing that deletes media from disk or
 touches users or plugin code. The one raw DB tool, `tdarr_cruddb`, is allowed
 because it is the only way to manage flows, and it reaches every collection
-in every mode; see [tdarr.md](tdarr.md). `ecm` and `arr-*` front `equestria`
-apps that are shed 01:00-07:00 and fail in that window; `teamarr` and `tdarr`
-front apps excluded from the shed and stay up. `forgejo` is the in-cluster forge as the `claude-code` account (created
+in every mode; see [tdarr.md](tdarr.md). `maintainerr` is
+[GauranshMathur/ARR_MCP](https://github.com/GauranshMathur/ARR_MCP) with only
+Maintainerr configured (`agent-tools-servers/maintainerr.yaml`): 13 read tools
+and 8 write tools (rule create/update, re-evaluate, exclusions, postpone) run
+as called; the 4 that change what gets deleted (`set_deletion_policy`,
+`delete_rule`, `add_to_collection`, `remove_exclusion`) ask for an MCP
+elicitation confirmation and are refused without one. Maintainerr's API and
+that server's `/mcp` both have no auth, so the NetworkPolicy in the same file
+admits only toolport; the `maintainerr` skill has the rule model and what the
+tools cannot do. `ecm` and `arr-*` front `equestria`
+apps that are shed 01:00-07:00 and fail in that window; `teamarr`, `tdarr` and
+`maintainerr` front apps excluded from the shed and stay up. `forgejo` is the in-cluster forge as the `claude-code` account (created
 by `stacks/system`): in every organization repository it can write code,
 issues, pull requests, Actions (logs, re-run, dispatch), releases and wiki, and
 read packages; it has nothing in user-owned repositories, no repository

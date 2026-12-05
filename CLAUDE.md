@@ -103,7 +103,7 @@ Inside the agentboard pod (`env | grep -q STAKATER_AGENTBOARD`) reach the estate
 through the **`toolport-*` MCP servers**, one per profile: `toolport-infrastructure`
 (Kubernetes, Proxmox x4, Docker x3, GitHub, Forgejo, Pulumi, OpenBao),
 `toolport-networking` (UniFi, Tailscale, NetBird, homelable, Technitium, Neo4j network map, Cloudflare), `toolport-home` (Home
-Assistant), `toolport-media` (the *arr stack, ECM, Teamarr, Tdarr — IPTV in
+Assistant), `toolport-media` (the *arr stack, ECM, Teamarr, Tdarr, Maintainerr — IPTV in
 `docs/kubernetes/iptv.md`), `toolport-postgres` (every database) and
 `toolport-research` (docs search, Context7, Microsoft Learn). Load the `toolport`
 skill first: discovery is lazy, so you search a profile's tools and then call them.
