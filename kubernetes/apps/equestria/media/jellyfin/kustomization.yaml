@@ -9,6 +9,45 @@ resources:
   - ./meilisearch-secret.yaml
   - ./externalsecret.yaml
   - ./definition.yaml
+patches:
+  # A CONNECTION LIMIT ON THE `jellyfin` ROLE, set on the CNPG DatabaseRole that
+  # components/postgres renders. Same two-level patch tracearr uses for its
+  # extensions, aimed at DatabaseRole instead of Database
+  # (kubernetes/components/postgres/AGENTS.md).
+  #
+  # On 2026-12-04, within an hour of moving to PostgreSQL, Jellyfin's library
+  # queries were running for two to ten minutes each. Its pool grew to the
+  # provider's default of 100, clients kept retrying, and the shared cluster
+  # reached 299 of 300 connections -- every other app in the estate was refused.
+  # Jellyfin is the one consumer here whose slow path is driven by people
+  # pressing buttons, so it gets a ceiling the rest of the cluster can rely on.
+  #
+  # 30 = the pool's 25 (Maximum Pool Size in ./externalsecret.yaml) plus room
+  # for the nightly pg_dump and the plugin's own pre-migration dump, which log
+  # in as this role too. Keep the pool BELOW this number: at the limit Npgsql
+  # queues a request, but past it PostgreSQL refuses the connection outright.
+  #
+  # It has to be here and not an `ALTER ROLE` by hand: the operator forces
+  # every attribute of an adopted role back to the manifest, so a manual limit
+  # is silently reset to unlimited on the next reconcile.
+  #
+  # NOT in git, because the DatabaseRole cannot carry it: the role also has
+  # `statement_timeout = 60s` (ALTER ROLE jellyfin SET ..., same night), so a
+  # runaway query is cancelled instead of holding a slot. pg_dump clears it for
+  # itself. A Jellyfin version bump whose migration runs longer than a minute
+  # will need it lifted for that start.
+  - target: {group: kustomize.toolkit.fluxcd.io, kind: Kustomization, name: .*-postgres$}
+    patch: |-
+      - op: add
+        path: /spec/patches/-
+        value:
+          target: {group: postgresql.cnpg.io, kind: DatabaseRole}
+          patch: |-
+            apiVersion: postgresql.cnpg.io/v1
+            kind: DatabaseRole
+            metadata: {name: not-used}
+            spec:
+              connectionLimit: 30
 configMapGenerator:
   # The init container's script, kept in a real file so shellcheck sees it.
   # Same two options as ../jellyfin-pg and volsync-system/lock-canceller, for

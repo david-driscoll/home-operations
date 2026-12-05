@@ -310,7 +310,22 @@ cluster:
     disableDefaultQueries: false
   postgresql:
     parameters:
-      max_connections: "300"
+      # 500, raised from 300 on 2026-12-04. That night production Jellyfin, newly
+      # on PostgreSQL, held 100 connections on minutes-long queries and took the
+      # cluster to 299 of 300; Forgejo, Temporal, Coder, the Pulumi operator and
+      # a dozen others were refused with 53300. Steady state is 180-200, so 300
+      # left one misbehaving app's worth of headroom and no more.
+      #
+      # This is headroom, NOT a licence for bigger pools. A backend costs memory
+      # whether or not it is doing anything, and the thing that actually stopped
+      # the incident was a per-role `connectionLimit` on the offender
+      # (equestria/media/jellyfin/kustomization.yaml). Give any app with a large
+      # or unbounded pool one of those before raising this again.
+      #
+      # Needs a restart; CNPG rolls it. A standby must never have a lower value
+      # than its primary, which is why an INCREASE is safe to roll and a
+      # decrease has to be done replicas-last.
+      max_connections: "500"
       shared_buffers: "${POSTGRES_SHARED_BUFFERS}"
       pg_stat_statements.max: "10000"
       pg_stat_statements.track: all
@@ -348,7 +363,7 @@ cluster:
       # Tracearr's own compose ships 4096 for large Tautulli imports over many
       # chunks. The lock table is sized max_locks_per_transaction x
       # (max_connections + max_prepared_transactions), so at 300 connections 4096
-      # would pin roughly 300MB of shared memory on every instance. 512 is ~8x the
+      # would pin roughly 300MB (500MB at today's 500) of shared memory on every instance. 512 is ~8x the
       # default; raise it only if an import actually fails with "out of shared
       # memory" / "Try increasing max_locks_per_transaction". Changing it needs a
       # restart, which CNPG performs as a rolling one (replicas, then switchover).
