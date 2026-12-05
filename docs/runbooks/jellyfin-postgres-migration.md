@@ -250,40 +250,52 @@ Also inherited from the copy, and worth a look after each re-clone:
 
 ## Production
 
-`kubernetes/apps/equestria/media/jellyfin/` carries the same wiring as the
-clone: the `postgres` component (database and role `jellyfin`, Secret
-`jellyfin-env`), the `prepare` init container and the ten-minute startup probe.
-**None of it switches the server.** Production stays on SQLite until §3 is run
-against it, and the init container rewrites nothing before then.
+`kubernetes/apps/equestria/media/jellyfin/` carries the clone's wiring: the
+`postgres` component (database and role `jellyfin`, Secret `jellyfin-env`), the
+`prepare` init container and the ten-minute startup probe.
 
-What differs from the clone's procedure:
+**It is activated differently from the clone.** On production `database.xml`
+is not a file the plugin writes: it is the `database.xml` key of the
+`jellyfin-env` Secret, mounted read-only over `/config/config/database.xml`
+(`database-xml` in the HelmRelease). The reason is that production's config
+volume is backed up by volsync, and a `database.xml` on the volume would put
+the database password in every snapshot.
 
-- **Skip §2.** The `jellyfin` database is new and empty. Confirm that before
-  migrating (`\dt` as the superuser shows no tables).
-- **§3 reads `jellyfin-env`**, not `jellyfin-pg-env`.
-- **The Secret is an optional ref on production.** A brand-new database needs
-  both CNPG and the Pulumi `system` stack to converge
-  (`kubernetes/components/postgres/ks.yaml`, ORDER OF OPERATIONS), and Jellyfin
-  must not wait on that while it is still on SQLite. After activation the init
-  container fails the pod if the Secret is missing, so check it exists before
-  §3: `kubectl -n equestria get secret jellyfin-env`.
+So the mount is the switch, and the order is:
+
+1. **Before the mount exists**, with the server still on SQLite: §3 steps 1 to
+   3 against production. Install the plugin, paste the connection string from
+   `jellyfin-env`, **Test connection**, **Save**, then migrate. Skip §2: the
+   `jellyfin` database is new and empty (confirm with `\dt` as the superuser).
+2. **Do not press "Activate PostgreSQL".** That writes the password onto the
+   volume, which is what the mount exists to avoid.
+3. **§4, verify the row counts.**
+4. **Merge the `database-xml` mount.** The pod restarts onto PostgreSQL. The
+   log line in §3 proves it.
+
+⚠️ **Never add the mount before step 1 has finished.** A server that starts on
+an empty PostgreSQL database has no users, so nobody can sign in to reach the
+plugin's Migration tab.
+
+Other things that differ from the clone:
+
 - **The copy runs inside production's Jellyfin process.** Do it in a quiet
   window.
-- **⚠️ Production's config volume IS backed up by volsync.** After activation
-  `database.xml`, `database.xml.bak` and the plugin's settings XML hold the
-  database password in clear text, and every snapshot from then on contains
-  it. The clone avoided that by having no backup at all. The password rotates
-  every 30 days, so an old snapshot's copy stops working -- but decide whether
-  that is acceptable before activating.
-- **A restore of the config volume restores an old password.** The init
-  container rewrites it from the Secret on the next start, so this fixes
-  itself; it does not need a manual step.
-- **Re-cloning `jellyfin-pg` afterwards** copies a `database.xml` that names
-  the plugin provider. The clone's own init container then points it at the
-  `jellyfin-pg` database, not production's -- which holds whatever the clone
-  last migrated, not a copy of production.
-
-Rollback is **Back to SQLite** above, on production's volume.
+- **Anything written between the migration and the mount is lost**: watch
+  state, new library items, settings. Keep that gap short.
+- **The password is still on the volume once.** The plugin's settings XML
+  (`plugins/configurations/Jellyfin.Database.Providers.Postgres.xml`) holds
+  the connection string, the init container keeps it current, and it is in
+  every volsync snapshot. The mount removes `database.xml` and
+  `database.xml.bak` from that list, not this file. The password rotates every
+  30 days.
+- **The file is read-only.** "Activate PostgreSQL" and anything else that
+  saves `database.xml` fails. Change it in `externalsecret.yaml`.
+- **Rollback is removing the mount**, not deleting a file. The volume's own
+  `database.xml` was never touched and still says SQLite, so Jellyfin comes
+  back on `data/jellyfin.db` as it stood at migration time.
+- **Re-cloning `jellyfin-pg` afterwards** copies that SQLite `database.xml`,
+  so the clone starts on SQLite again and needs §3 like any fresh clone.
 
 ## Teardown
 

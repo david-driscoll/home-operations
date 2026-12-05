@@ -22,10 +22,13 @@
 # fix-ups: those exist because that instance is a clone of this one. Keep the
 # two in step when changing either.
 #
-# ⚠️ THIS SCRIPT NEVER MOVES THE SERVER TO POSTGRESQL. That is done once, by
-# hand, in the plugin's own Migration tab
-# (docs/runbooks/jellyfin-postgres-migration.md). Until then database.xml does
-# not name the plugin provider and step 2 leaves every file alone.
+# ⚠️ THIS SCRIPT NEVER MOVES THE SERVER TO POSTGRESQL. What does is the
+# `database-xml` Secret mount in ../helmrelease.yaml, which lays a database.xml
+# naming the plugin provider over the one on this volume -- in the jellyfin
+# container only. This container sees the volume's own file, which stays the
+# SQLite one, so step 2 normally touches nothing but the plugin's settings XML.
+# The database.xml branch below is for a volume where someone pressed the
+# plugin's "Activate" anyway.
 #
 # No Flux substitution happens in this file (the ConfigMap is generated with
 # substitute: disabled). Anything cluster-specific arrives as an env var.

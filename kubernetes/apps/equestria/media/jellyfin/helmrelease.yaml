@@ -551,6 +551,37 @@ spec:
               - path: /usr/lib/postgresql
                 readOnly: true
 
+      # ⚠️ THIS MOUNT PUTS PRODUCTION ON POSTGRESQL. It is Jellyfin's whole
+      # database configuration, rendered by ./externalsecret.yaml and laid
+      # read-only over the file on the config volume, so the password never
+      # reaches that volume's volsync snapshots.
+      #
+      # Only the jellyfin container gets it. The init container still sees the
+      # volume's own database.xml underneath -- the SQLite one, as long as
+      # nobody presses the plugin's "Activate" -- and leaves it alone. Remove
+      # this block and Jellyfin is back on that file, i.e. on SQLite as it
+      # stood at migration time.
+      #
+      # Two consequences of it being a Secret mounted by subPath:
+      #   - It is REQUIRED. No Secret, no pod. That is deliberate here, where
+      #     the init container's own ref to the same Secret is optional: a
+      #     server on PostgreSQL must not start without its credential.
+      #   - A subPath mount never updates in place. A rotated password reaches
+      #     Jellyfin because Reloader restarts the pod, not because the file
+      #     changes.
+      #
+      # Read-only also means the plugin's "Activate" button and anything else
+      # that tries to save this file will fail. Change it in git.
+      database-xml:
+        type: secret
+        name: ${APP}-env
+        advancedMounts:
+          jellyfin:
+            jellyfin:
+              - path: /config/config/database.xml
+                subPath: database.xml
+                readOnly: true
+
       scripts:
         type: configMap
         name: ${APP}-scripts
