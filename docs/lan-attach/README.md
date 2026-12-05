@@ -1,6 +1,7 @@
 # LAN attachment (Multus ipvlan) — discovery without hostNetwork
 
-**Status:** complete. Stage 1 (Jellyfin, Plex) is live and verified. Stages 2
+**Status:** complete. Stage 1 is live on Plex; Jellyfin's attachment was
+removed on 2026-12-04 (see the constraints below). Stages 2
 and 3 (Matter, Home Assistant) were investigated and **rejected on evidence** —
 `hostNetwork` stays on both.
 
@@ -114,6 +115,16 @@ nodes" below.
   Technitium sits at `10.10.206.202`, inside the Cilium block — it survives only
   because Cilium allocates upward from `.100`. **Do not repeat that.** Pick from
   outside both and add a UniFi reservation.
+- **The pod's own calls to the gateway leave by net1, and most of them die.**
+  net1's connected `/16` covers the Traefik load-balancer address, so anything
+  the workload fetches by a public name skips the cluster network and goes out
+  the LAN side. Measured from the Jellyfin pod on 2026-12-04: 10 of 16
+  connections to the gateway got no answer over net1, and 16 of 16 succeeded
+  when bound to eth0. The gateway's ClusterIP and Service names are unaffected.
+  A LAN-attached workload must reach other apps by Service name, never by
+  public name. Jellyfin could not be held to that (plugins such as Moonfin take
+  whatever URL they are given), so **its attachment was removed** and clients
+  on the LAN no longer auto-discover it. Plex still carries one.
 - **Parent/child isolation breaks kubelet probes — use `exec` probes.** This is
   the sharpest edge here and it cost an outage. A node cannot reach its own
   ipvlan child, *and the reverse path bites too*: net1 carries a `/16`, whose
