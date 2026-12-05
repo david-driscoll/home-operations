@@ -70,7 +70,7 @@ spec:
           web:
             image:
               repository: tsaridas/stremio-docker
-              tag: v1.3.16@sha256:4e14aefecf87c5ecea8a1fb4adac2a57b248a5be8ce3948eea74bdcb6f454a43
+              tag: v1.3.17@sha256:be5da212776172e10b0680ba73f9198385f63b53949cdb3f949ab0f6d0d8a945
               pullPolicy: IfNotPresent
             env:
               TZ: ${TIMEZONE}
