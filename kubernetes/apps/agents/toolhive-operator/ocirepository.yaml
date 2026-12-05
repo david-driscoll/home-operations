@@ -10,8 +10,8 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.74.0
-    digest: sha256:d9cc6dc1c8e361082e1b9a44f4a88907487e7fb82dca3ae2fb4fbc3910bf601d
+    tag: 0.75.0
+    digest: sha256:da5d05edb4593020ddaa560b38a1ea1a836fea08a923888b85a8ec16c8f511f5
   url: oci://ghcr.io/stacklok/toolhive/toolhive-operator
   # Same two facts as ../toolhive-operator-crds/ocirepository.yaml: no cosign
   # signature exists for any chart digest, so there is no `verify:` block, and
