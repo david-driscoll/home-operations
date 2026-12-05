@@ -19,7 +19,13 @@ resources:
   # for the installed apps that still sync through it.
   # - ./super-productivity/ks.yaml
   # - ./supersync/ks.yaml
-  - ./windmill/ks.yaml
+  # Windmill is switched off, not retired: nobody is using it, and its workers
+  # held 55-65 idle connections on the shared PostgreSQL cluster -- about a
+  # third of everything connected -- which mattered the night Jellyfin filled
+  # the rest (2026-12-04). Unlisting it makes Flux prune the app. Its database
+  # and roles stay: components/postgres orphans them by design, so re-listing
+  # this line brings Windmill back with its data.
+  # - ./windmill/ks.yaml
   - ./rustdesk/ks.yaml
   # - ./tandoor/ks.yaml
   - ./freshrss/ks.yaml
