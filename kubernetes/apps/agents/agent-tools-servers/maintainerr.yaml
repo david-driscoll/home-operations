@@ -1,0 +1,110 @@
+---
+# No `yaml-language-server: $schema=` line -- see ./docs.yaml.
+#
+# arr-mcp (github.com/GauranshMathur/ARR_MCP, ghcr.io/gauranshmathur/arr-mcp)
+# with ONLY Maintainerr configured -- its rule groups, collections, exclusions
+# and rule dry-runs as MCP tools. A static Go binary that speaks Streamable
+# HTTP natively at /mcp, so like ./teamarr.yaml this needs no stdio-proxy
+# plumbing.
+#
+# NOT THE OTHER arr-mcp. `arr-plex` / `arr-jellyfin` in toolport are
+# bardesss/arr-mcp (kubernetes/apps/equestria/media/arr-mcp-*), a different
+# project that only reads Maintainerr as part of its health tools. This one is
+# here for the rule and collection surface, and nothing else is pointed at it:
+# a service with no `<SERVICE>_URL` registers no tools.
+#
+# NO SECRET. Maintainerr's API has no authentication at all (3.33.0), so there
+# is no ExternalSecret and no MCPExternalAuthConfig, and toolport calls this
+# proxy with no credential. The server's own /mcp has none either, which is
+# why the NetworkPolicy at the bottom admits only toolport -- the same pair
+# ./ha-mcp/networkpolicy.yaml has, for the same reason.
+#
+# PERMISSIONS ARE THE ENV-ONLY DEFAULTS, on purpose: mode `confirm`,
+# confirmScope `destructive`, fallback `deny` (pkg/config/loader.go). Anything
+# else needs a YAML config file, and the default is the posture wanted:
+#
+#   - 13 read tools and 8 write tools run as called: create_rule, update_rule,
+#     update_collection, execute_rules (re-evaluates membership, runs no
+#     action), add_exclusion, postpone_deletion, remove_from_collection,
+#     process_overlays.
+#   - 4 destructive tools ask the CLIENT to confirm through MCP elicitation:
+#     set_deletion_policy (arrAction, grace period, active), delete_rule,
+#     add_to_collection, remove_exclusion. A client that does not advertise
+#     the elicitation capability gets them refused under `fallback: deny`
+#     ("client does not support elicitation"). Through toolport that is the
+#     expected outcome and the gate, not a bug -- changing WHAT a collection
+#     deletes stays a human step in Maintainerr's UI. Check with one call
+#     before relying on it either way.
+#   - Upstream leaves out `/collections/handle` (run the deletions now) and
+#     every `/api/settings` write, in every mode.
+#
+# MAINTAINERR_URL is the in-cluster ClusterIP address, not the public
+# https://maintainerr.<root domain> -- that route sits behind the
+# `local-user` middleware. Maintainerr is excluded from the nightly shed
+# (`downscaler/exclude`), so this backend answers around the clock.
+#
+# THE IMAGE'S OWN CMD IS USED: `--transport http --addr 0.0.0.0:8080`. Setting
+# `args` here would replace it, and the binary's default transport is stdio.
+#
+# NO oidcConfigRef/authServerRef -- see ./kubernetes.yaml's
+# header. This server joins ../agent-tools-mcp's MCPGroup instead.
+#
+# `metadata.name` is the tool-name prefix; toolport shows
+# `maintainerr__maintainerr_<tool>` (upstream prefixes every tool itself).
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServer
+metadata:
+  name: toolhive-maintainerr
+spec:
+  image: ghcr.io/gauranshmathur/arr-mcp:1.18.1@sha256:1a5d0e805d8e4654066bb66bc7f1af20cd091da04663d3ff02059f6645ea9999
+  transport: streamable-http
+  proxyPort: 8080
+  mcpPort: 8080
+  groupRef:
+    name: agent-tools
+
+  env:
+    - name: MAINTAINERR_URL
+      value: http://maintainerr.equestria.svc.cluster.local:6246
+
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/master/networkpolicy-networking-k8s-io-v1.json
+#
+# Who may reach the Maintainerr MCP server: toolport, and its own proxy.
+# `toolhive-name` is on BOTH pods the operator runs for an MCPServer (proxy and
+# server), so one policy covers both doors, and the second `from` is the proxy
+# reaching the server. Both listen on 8080. See ./ha-mcp/networkpolicy.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toolhive-maintainerr-allow-toolport
+spec:
+  podSelector:
+    matchLabels:
+      toolhive-name: toolhive-maintainerr
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: toolport
+              app.kubernetes.io/controller: toolport
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchLabels:
+              toolhive-name: toolhive-maintainerr
+      ports:
+        - protocol: TCP
+          port: 8080

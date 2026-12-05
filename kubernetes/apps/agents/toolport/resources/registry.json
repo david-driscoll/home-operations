@@ -76,6 +76,7 @@
       "env": [{ "key": "ECM_TOKEN", "secret": true }]
     },
     { "id": "tdarr", "enabled": true, "name": "Tdarr", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-tdarr-proxy.agents.svc.cluster.local:8080/mcp" },
+    { "id": "maintainerr", "enabled": true, "name": "Maintainerr", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-maintainerr-proxy.agents.svc.cluster.local:8080/mcp" },
 
     { "id": "context7", "enabled": true, "name": "Context7", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-context7-proxy.agents.svc.cluster.local:8080/mcp" },
     { "id": "microsoft-docs", "enabled": true, "name": "Microsoft Learn", "transport": "http", "source": "manual", "url": "https://learn.microsoft.com/api/mcp" },
@@ -106,7 +107,7 @@
     },
     { "id": "networking", "name": "Networking", "enabledServerIds": ["unifi-network", "unifi-protect", "unifi-access", "tailscale", "netbird", "homelable", "technitium", "neo4j", "cloudflare"] },
     { "id": "home", "name": "Home", "enabledServerIds": ["home-assistant", "ha-mcp"] },
-    { "id": "media", "name": "Media", "enabledServerIds": ["arr-plex", "arr-jellyfin", "ecm", "teamarr", "tdarr"] },
+    { "id": "media", "name": "Media", "enabledServerIds": ["arr-plex", "arr-jellyfin", "ecm", "teamarr", "tdarr", "maintainerr"] },
     { "id": "research", "name": "Research", "enabledServerIds": ["context7", "microsoft-docs", "nuget", "degoog"] }
   ],
   "httpClients": [

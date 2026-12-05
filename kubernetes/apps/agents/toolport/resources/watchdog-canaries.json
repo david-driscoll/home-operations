@@ -33,6 +33,7 @@
   "teamarr": { "tool": "teamarr__get_cache_status", "args": {} },
   "ecm": { "tool": "ecm__get_activity", "args": { "limit": 1 } },
   "tdarr": { "tool": "tdarr__tdarr_status", "args": {} },
+  "maintainerr": { "tool": "maintainerr__maintainerr_system_status", "args": {} },
   "context7": { "tool": "context7__resolve_library_id", "args": { "libraryName": "react", "query": "hooks" }, "everyChecks": 6 },
   "microsoft-docs": { "tool": "microsoft_docs__microsoft_docs_search", "args": { "query": "kubernetes" }, "everyChecks": 6 },
   "nuget": { "tool": "nuget__get_latest_package_version", "args": { "packageId": "Newtonsoft.Json" }, "everyChecks": 6 },

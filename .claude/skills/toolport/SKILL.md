@@ -103,7 +103,9 @@ the only MCP front door: the old `agent-tools` aggregated server is retired. So:
     and `ha-mcp` (admin: integrations, registries, automations, history, logs)
   - `toolport-media`: `arr-plex`, `arr-jellyfin`, `ecm`, `teamarr`, `tdarr`
     (Tdarr's API; 65 of its 105 tools -- nothing that deletes media from
-    disk, writes the DB raw, or touches users or plugin code)
+    disk, writes the DB raw, or touches users or plugin code) and
+    `maintainerr` (cleanup rule groups and collections; load the
+    `maintainerr` skill first)
   - `toolport-postgres`: `postgres` -- every database in the estate, one
     DBHub source each. Its tools are per database:
     `postgres__execute_sql_<db>` and `postgres__search_objects_<db>`, with `-`
