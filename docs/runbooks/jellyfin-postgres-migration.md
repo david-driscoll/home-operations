@@ -248,6 +248,43 @@ Also inherited from the copy, and worth a look after each re-clone:
 - **Plugin SQLite databases** (`playback_reporting.db`, `infuse_sync.db`, …)
   stay SQLite files on the volume; the provider never sees them.
 
+## Production
+
+`kubernetes/apps/equestria/media/jellyfin/` carries the same wiring as the
+clone: the `postgres` component (database and role `jellyfin`, Secret
+`jellyfin-env`), the `prepare` init container and the ten-minute startup probe.
+**None of it switches the server.** Production stays on SQLite until §3 is run
+against it, and the init container rewrites nothing before then.
+
+What differs from the clone's procedure:
+
+- **Skip §2.** The `jellyfin` database is new and empty. Confirm that before
+  migrating (`\dt` as the superuser shows no tables).
+- **§3 reads `jellyfin-env`**, not `jellyfin-pg-env`.
+- **The Secret is an optional ref on production.** A brand-new database needs
+  both CNPG and the Pulumi `system` stack to converge
+  (`kubernetes/components/postgres/ks.yaml`, ORDER OF OPERATIONS), and Jellyfin
+  must not wait on that while it is still on SQLite. After activation the init
+  container fails the pod if the Secret is missing, so check it exists before
+  §3: `kubectl -n equestria get secret jellyfin-env`.
+- **The copy runs inside production's Jellyfin process.** Do it in a quiet
+  window.
+- **⚠️ Production's config volume IS backed up by volsync.** After activation
+  `database.xml`, `database.xml.bak` and the plugin's settings XML hold the
+  database password in clear text, and every snapshot from then on contains
+  it. The clone avoided that by having no backup at all. The password rotates
+  every 30 days, so an old snapshot's copy stops working -- but decide whether
+  that is acceptable before activating.
+- **A restore of the config volume restores an old password.** The init
+  container rewrites it from the Secret on the next start, so this fixes
+  itself; it does not need a manual step.
+- **Re-cloning `jellyfin-pg` afterwards** copies a `database.xml` that names
+  the plugin provider. The clone's own init container then points it at the
+  `jellyfin-pg` database, not production's -- which holds whatever the clone
+  last migrated, not a copy of production.
+
+Rollback is **Back to SQLite** above, on production's volume.
+
 ## Teardown
 
 In this order. Steps 3 and 4 are one unit: never leave a live database with no

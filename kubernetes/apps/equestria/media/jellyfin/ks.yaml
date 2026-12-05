@@ -28,6 +28,9 @@ spec:
     # have to exist before this Kustomization applies either object.
     - name: external-secrets
       namespace: kube-system
+    # The CNPG cluster the `postgres` component below creates a database in.
+    - name: postgres
+      namespace: database
   path: ./kubernetes/apps/equestria/media/jellyfin
   prune: true
   wait: true
@@ -41,6 +44,21 @@ spec:
     - ../../../../components/failover/fast-node-eviction
     - ../../../../components/tailscale
     - ../../../../components/volsync
+    # A `jellyfin` database, login role and OpenBao-owned rotating password,
+    # for the BORNIOS PostgreSQL Database Provider plugin. This only makes the
+    # database exist: the server stays on SQLite until the plugin's Migration
+    # tab moves it (docs/runbooks/jellyfin-postgres-migration.md).
+    #
+    # ⚠️ BRAND-NEW DATABASE. Production Jellyfin has never had a role, a
+    # database or an OpenBao static role -- `jellyfin-pg` is a different one of
+    # each. So the new-app ordering trap in components/postgres/ks.yaml applies
+    # in full: `stacks/system` discovers this component and creates
+    # `database/static-roles/jellyfin`, which issues `ALTER ROLE ... PASSWORD`
+    # immediately and fails if CNPG has not applied the DatabaseRole yet.
+    # Expect the `system` stack to go Stalled/UpdateFailed ONCE; recovery is
+    # the ORDER OF OPERATIONS block in that file. Jellyfin itself does not wait
+    # on any of it -- the init container's Secret ref is optional.
+    - ../../../../components/postgres
   postBuild:
     substitute:
       APP: *app
