@@ -14,7 +14,18 @@ resources:
   - ./jellyfin/ks.yaml
   # Clone of jellyfin on PostgreSQL -- see ./jellyfin-pg/ks.yaml and
   # docs/runbooks/jellyfin-postgres-migration.md (Teardown) before removing this.
-  - ./jellyfin-pg/ks.yaml
+  #
+  # DISABLED, not torn down. Production now carries its own PostgreSQL wiring
+  # (../jellyfin), so the clone has nothing left to prove. Flux prunes the app
+  # (HelmRelease, both PVCs, the seed ReplicationDestination, the ExternalSecrets);
+  # the `components/postgres` objects (Database, DatabaseRole, the rotation
+  # ExternalSecret) are Orphan/prune-disabled and stay. The OpenBao static role
+  # stays too: stacks/system/postgres-rotation.ts discovers apps by globbing
+  # every ks.yaml, and ./jellyfin-pg/ks.yaml is still on disk, so the
+  # `jellyfin-pg` role keeps rotating and nothing is left half-owned.
+  # Re-enabling re-seeds the config volume from production's latest snapshot.
+  # To remove it for good, follow the runbook's Teardown in full.
+  # - ./jellyfin-pg/ks.yaml
   - ./jellyseerr/ks.yaml
   - ./radarr/ks.yaml
   - ./sonarr/ks.yaml
