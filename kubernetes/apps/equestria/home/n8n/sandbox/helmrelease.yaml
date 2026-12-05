@@ -72,7 +72,7 @@ spec:
       acknowledgePrivileged: true
       image:
         repository: ghcr.io/n8n-io/n8n-sandbox-service-runner-dind
-        tag: 1.17.0@sha256:529655d68d9adc072d12c3b0d45ed5b171af515f49a6400d8cfbb9ca4872c8ed
+        tag: 1.18.0@sha256:64c5231857bcf08e9b9adfc716c9f5a462ab1622fa540e5a3d5fded0b3fb71bf
       # Pulled by the runner's inner dockerd on first use, not by kubelet.
       sandboxImage:
         repository: ghcr.io/n8n-io/n8n-sandbox-service-sandbox
