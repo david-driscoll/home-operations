@@ -525,51 +525,51 @@ url = "https://github.com/microsoft/apm/releases/download/v0.39.4/apm-windows-x8
 url_api = "https://api.github.com/repos/microsoft/apm/releases/assets/824032024"
 
 [[tools."github:stacklok/toolhive"]]
-version = "0.76.0"
+version = "0.77.0"
 backend = "github:stacklok/toolhive"
-specifiers = ["v0.76.0"]
+specifiers = ["v0.77.0"]
 
 [tools."github:stacklok/toolhive"."platforms.linux-arm64"]
-checksum = "sha256:c6380a9bdf339669c6f41bc5126eeeaf7c155fec38b9d215e537b21df6282610"
+checksum = "sha256:ac6125e65d8cc3b2e0410d4df41c2b8b491de2e0d7949b5ef6f053d4c0aaef20"
 checksum_source = "mise-versions"
-url = "https://github.com/stacklok/toolhive/releases/download/v0.76.0/toolhive_0.76.0_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/832179516"
+url = "https://github.com/stacklok/toolhive/releases/download/v0.77.0/toolhive_0.77.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/837487412"
 
 [tools."github:stacklok/toolhive"."platforms.linux-arm64-musl"]
-checksum = "sha256:c6380a9bdf339669c6f41bc5126eeeaf7c155fec38b9d215e537b21df6282610"
+checksum = "sha256:ac6125e65d8cc3b2e0410d4df41c2b8b491de2e0d7949b5ef6f053d4c0aaef20"
 checksum_source = "mise-versions"
-url = "https://github.com/stacklok/toolhive/releases/download/v0.76.0/toolhive_0.76.0_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/832179516"
+url = "https://github.com/stacklok/toolhive/releases/download/v0.77.0/toolhive_0.77.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/837487412"
 
 [tools."github:stacklok/toolhive"."platforms.linux-x64"]
-checksum = "sha256:f81e0a301647eeb5037320d164434181e631a9c93402cd0b7e20d60d1d2147f9"
+checksum = "sha256:00ca03501ccc087974b8eae8ef9ba14487dcf2dec3cad11f98bcd6dddccffc4f"
 checksum_source = "mise-versions"
-url = "https://github.com/stacklok/toolhive/releases/download/v0.76.0/toolhive_0.76.0_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/832179712"
+url = "https://github.com/stacklok/toolhive/releases/download/v0.77.0/toolhive_0.77.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/837487419"
 
 [tools."github:stacklok/toolhive"."platforms.linux-x64-musl"]
-checksum = "sha256:f81e0a301647eeb5037320d164434181e631a9c93402cd0b7e20d60d1d2147f9"
+checksum = "sha256:00ca03501ccc087974b8eae8ef9ba14487dcf2dec3cad11f98bcd6dddccffc4f"
 checksum_source = "mise-versions"
-url = "https://github.com/stacklok/toolhive/releases/download/v0.76.0/toolhive_0.76.0_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/832179712"
+url = "https://github.com/stacklok/toolhive/releases/download/v0.77.0/toolhive_0.77.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/837487419"
 
 [tools."github:stacklok/toolhive"."platforms.macos-arm64"]
-checksum = "sha256:9fc9cc52b37d5c88479befd71192781c1ebb0ba398716065cbf23457ebcffae7"
+checksum = "sha256:94c324a9b2d0ccd1e008038a57f66cdc0b7ba15ee7b38ddc225a6925b2c6ea20"
 checksum_source = "mise-versions"
-url = "https://github.com/stacklok/toolhive/releases/download/v0.76.0/toolhive_0.76.0_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/832179515"
+url = "https://github.com/stacklok/toolhive/releases/download/v0.77.0/toolhive_0.77.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/837487555"
 
 [tools."github:stacklok/toolhive"."platforms.macos-x64"]
-checksum = "sha256:1c35be7fab933de5a3f201cf800e681f3f2179bf701e6ee2d418127c38a8812f"
+checksum = "sha256:29311820a25594732e8d160872ef0ebbea2dc5ca7544f71fd6fd413fd270a893"
 checksum_source = "mise-versions"
-url = "https://github.com/stacklok/toolhive/releases/download/v0.76.0/toolhive_0.76.0_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/832179522"
+url = "https://github.com/stacklok/toolhive/releases/download/v0.77.0/toolhive_0.77.0_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/837487558"
 
 [tools."github:stacklok/toolhive"."platforms.windows-x64"]
-checksum = "sha256:2906b3757db7e3422184eff054bf8476a015e3a74cea649e6338499160a48e8b"
+checksum = "sha256:141253814f8128aed0dc4c6efd395b767d11b9b1316ab2673ec88f246a4d0c29"
 checksum_source = "mise-versions"
-url = "https://github.com/stacklok/toolhive/releases/download/v0.76.0/toolhive_0.76.0_windows_amd64.zip"
-url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/832179663"
+url = "https://github.com/stacklok/toolhive/releases/download/v0.77.0/toolhive_0.77.0_windows_amd64.zip"
+url_api = "https://api.github.com/repos/stacklok/toolhive/releases/assets/837487414"
 
 [[tools.go]]
 version = "1.27.4"
