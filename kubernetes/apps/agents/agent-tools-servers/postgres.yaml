@@ -207,7 +207,7 @@ spec:
       # dies on a missing --config file.
       initContainers:
         - name: sources
-          image: ghcr.io/cloudnative-pg/postgresql:18.7-standard-bookworm@sha256:16127a86b16cfb45269aec7c1be34e4d29d347ef505745941aabb2767879b25a
+          image: ghcr.io/cloudnative-pg/postgresql:18.7-standard-bookworm@sha256:64a809170a15bc779b5627326871719108ce50e7b766cea2f072ee80afe39fc9
           restartPolicy: Always
           command: ["/bin/sh", "/opt/dbhub-sources/dbhub-sources.sh"]
           env:
