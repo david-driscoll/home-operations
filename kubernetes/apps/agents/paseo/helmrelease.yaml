@@ -79,7 +79,7 @@ spec:
           tools:
             image: &image
               repository: ghcr.io/getpaseo/paseo
-              tag: 0.18.2@sha256:7cdb7a514f5b6036e0a2bab64caa8e114d303469286c68b3ea1ca4eb5ccf8348
+              tag: 0.19.3@sha256:20eb88230e4e4d93211a5cccffb6a74db06ce133d422e1ea286853eabc70cf65
               pullPolicy: IfNotPresent
             command: ["/bin/bash", "/opt/paseo/install-tools.sh"]
             env: &env
