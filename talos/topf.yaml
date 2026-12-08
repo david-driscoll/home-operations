@@ -96,7 +96,11 @@ nodes:
         # Longhorn node tag, re-seeded automatically on a full node rebuild.
         # Only read while Node.spec.tags is empty — a live tag set by kubectl
         # patch always wins. See docs/cluster-consolidation/12-longhorn-critical-tier.md.
-        node.longhorn.io/default-node-tags: '["bulk"]'
+        # `critical` as well as `bulk` since 2026-12-08: shining-armor stays
+        # online in every power state (24-power-states.md), and the Tier-1 pods
+        # that run here (forgejo, home-assistant, crowdsec, registry) could not
+        # keep a local replica while only the control planes were `critical`.
+        node.longhorn.io/default-node-tags: '["bulk","critical"]'
         node.longhorn.io/default-disks-config: &bulkDisksConfig |
           {
             "disks": [

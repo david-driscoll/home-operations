@@ -7,8 +7,10 @@ reclaimPolicy: Delete
 provisioner: driver.longhorn.io
 parameters:
   # Tier-1 data that must survive low-power mode (D6): 3 replicas restricted
-  # to the `critical`-tagged control planes. With replica-soft-anti-affinity
-  # false this places exactly one replica per control plane.
+  # to `critical`-tagged nodes, the three control planes plus shining-armor
+  # (since 2026-12-08; it stays online in every power state). With
+  # replica-soft-anti-affinity false each replica is on a different one of
+  # the four.
   # See docs/cluster-consolidation/12-longhorn-critical-tier.md.
   numberOfReplicas: "3"
   nodeSelector: "critical"

@@ -289,6 +289,17 @@ two replicas of the same volume on the same node. Combined with exactly 3 nodes 
 the `critical` tag, that is what forces exactly one `longhorn-critical` replica per control
 plane — there is no fourth `critical` node for a spillover replica to land on.
 
+> **Amended 2026-12-08: `shining-armor` is the fourth `critical` node** (tags
+> `["bulk","critical"]`, so it is the one node carrying both). A `longhorn-critical`
+> volume's three replicas are now any three of the four, so "one per control plane" no
+> longer holds. What the tier needs still does: `shining-armor` stays online in every
+> power state ([24](24-power-states.md), David 2026-08-22), so every replica is on a node
+> that survives low-power mode. The reason was data locality. Tier-1 pods that schedule
+> onto `shining-armor` (forgejo, home-assistant, crowdsec, the registry) had
+> `dataLocality: best-effort` and could not keep a local replica, so Longhorn reported
+> `LocalReplicaSchedulingFailure` and every read crossed the network. With the tag, each
+> rebuilds a local replica and Longhorn drops one of the control-plane copies.
+
 ### Answering "which three" with measurements (2026-08-18)
 
 The section above leaves the choice open — follow the control plane, or follow the faster
@@ -578,7 +589,8 @@ for n in hard-hat fluttershy kerfuffle shining-armor; do
 done
 ```
 
-Verify — all seven rows must be tagged, with no node carrying both:
+Verify — all seven rows must be tagged, with no node carrying both (superseded
+2026-12-08: `shining-armor` now carries `bulk` and `critical`, see *Amended* above):
 
 ```bash
 $KC -n longhorn-system get nodes.longhorn.io \
