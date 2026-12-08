@@ -630,6 +630,38 @@ spec:
           # image tag is Renovate's job.
           ENABLED: false
 
+        # Repository housekeeping is this task's job and nobody else's: the
+        # `git.config` below turns git's own automatic maintenance off. It runs
+        # a plain `git gc` (repack into a cruft pack, prune unreachable objects
+        # older than two weeks, rewrite the commit-graph) on every repository,
+        # one at a time. Off by default upstream.
+        #
+        # Until 2026-12-08 nothing scheduled ran gc. Git's auto-maintenance did,
+        # after each push, and from 2026-11-22 every run failed on 32 empty
+        # loose objects in github-mirror/home-operations (written 2026-10-17,
+        # before `core.fsync` below). It failed silently (`--quiet --detach`),
+        # so 160k loose objects piled up, 4-6 concurrent repacks thrashed the
+        # Longhorn volume each Renovate hour, and merges took 8-24s.
+        # docs/runbooks/forgejo-git-housekeeping.md.
+        cron.git_gc_repos:
+          ENABLED: true
+          # Local time (TZ above). After the merge window closes (08:00) and
+          # clear of Renovate's runs just after each hour.
+          SCHEDULE: "30 9 * * *"
+          # Per repository. The default is `[git.timeout] GC`, 60 seconds,
+          # which the mirror's first gc after a backlog cannot meet; a daily
+          # one takes well under a minute.
+          TIMEOUT: 30m
+
+        # `git fsck` on every repository. Its timeout defaults to
+        # `[git.timeout] DEFAULT`, 360 seconds, and the unpacked mirror missed
+        # it every night from at least 2026-12-05, so the empty objects were
+        # never reported. An hour after gc, so it checks a freshly packed
+        # repository, and off midnight, when the merge window opens.
+        cron.repo_health_check:
+          SCHEDULE: "30 10 * * *"
+          TIMEOUT: 30m
+
         # Written by Forgejo into the gitconfig under its git home on every
         # start (syncGitConfig), so it covers every git process the forge
         # spawns -- receive-pack for each push, the merges, the hooks.
@@ -646,3 +678,14 @@ spec:
           # workflows. `committed` is objects plus refs; on a forge this size
           # the extra fsyncs per push cost nothing noticeable.
           core.fsync: committed
+          # No automatic maintenance; `cron.git_gc_repos` above does it. Left
+          # on, every push (receive-pack), fetch and merge starts a detached
+          # `git maintenance run --auto` once a repository has ~6,700 loose
+          # objects. Nothing serialises them, so a busy repository runs
+          # several full repacks at once, and `--quiet` hides every failure.
+          # `receive.autoGC` covers pushes, `maintenance.auto` the rest, and
+          # `gc.auto` any older code path still calling `git gc --auto`. A
+          # plain `git gc`, as the cron task runs it, ignores all three.
+          receive.autoGC: false
+          maintenance.auto: false
+          gc.auto: 0
