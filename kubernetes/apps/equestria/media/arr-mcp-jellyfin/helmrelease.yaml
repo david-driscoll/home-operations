@@ -89,7 +89,7 @@ spec:
           seed-config:
             image: &image
               repository: ghcr.io/bardesss/arr-mcp
-              tag: 2.7.4@sha256:ea1c5f32f023aa27c6be8c5d2ebfb30719c11d2d4318ef3eec381e35abfec41e
+              tag: 2.8.0@sha256:a1ca14df958213a1073238de2f849ad2f86feb504cb9a4fa1d34323faa1ed5e4
               pullPolicy: IfNotPresent
             command: ["/usr/bin/install"]
             args: ["-m", "0600", "/config-source/config.yaml", "/config/config.yaml"]
