@@ -45,6 +45,7 @@ the editors open. Everything it adds attaches to `module.workspace.agent_id`.
 | Commit signing | `coder/git-commit-signing` | With the Coder SSH key. Add it to the forge as a signing key. |
 | Dotfiles | `coder/dotfiles` | Asked for when creating the workspace. |
 | Clone | `coder/git-clone` | Into `~/src/<name>`. |
+| GitHub host keys | built in (`modules/workspace/main.tf`) | Added to `~/.ssh/known_hosts` before the agent starts, so `git@github.com:` clones and dotfiles never stop at a host-key prompt. |
 | Repository tools | `droopy4096/mise-install` | Installs mise, then `mise install` in the clone. One repository per workspace. |
 | Dev containers | `coder/devcontainers-cli` | Needs the Docker option on. |
 | OpenBao | `coder/vault-cli` or `coder/vault-jwt` | See below. |
