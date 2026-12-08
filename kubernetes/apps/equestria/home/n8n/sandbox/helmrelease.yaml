@@ -49,7 +49,7 @@ spec:
     api:
       image:
         repository: ghcr.io/n8n-io/n8n-sandbox-service-api
-        tag: 1.18.0@sha256:5bb9a39d40c9652836600185033becb8e2f5f4f9c8bfa115cb6db68d01329382
+        tag: 1.18.1@sha256:153d878573809d20e6e70b4b34f39fccc64fb8a4e8d1a32de3b1b13a9efe9e1e
       # SQLite in an emptyDir. It only tracks live sandboxes, which are
       # throwaway: losing it on a restart costs the in-flight ones, not data.
       persistence:
