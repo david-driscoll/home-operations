@@ -6,6 +6,33 @@ locals {
   # .github/renovate.json5.
   # renovate: datasource=docker depName=docker
   dind_image = "docker:29-dind"
+
+  # GitHub's SSH host keys, as published at https://api.github.com/meta
+  # (`ssh_keys`). ssh_config defaults to StrictHostKeyChecking=ask, and no
+  # agent script has a TTY to answer it, so a git@github.com clone or dotfiles
+  # fetch failed with "Host key verification failed" whenever github.com was
+  # not already in the home volume's known_hosts. The git-clone modules start
+  # in parallel, so nothing could add it first. Update these if GitHub rotates
+  # a key.
+  github_known_hosts = [
+    "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+    "github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=",
+    "github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=",
+  ]
+
+  # Runs in the dev container BEFORE the agent, so the keys are in place before
+  # any coder_script (clones, dotfiles) can start. Appends only the lines that
+  # are missing, so a person's own entries are left alone. In the home volume
+  # rather than /etc/ssh/ssh_known_hosts because the container is not root.
+  seed_known_hosts = <<-EOT
+    mkdir -p ${local.home}/.ssh && chmod 700 ${local.home}/.ssh
+    touch ${local.home}/.ssh/known_hosts && chmod 600 ${local.home}/.ssh/known_hosts
+    while IFS= read -r line; do
+      grep -qxF "$line" ${local.home}/.ssh/known_hosts || printf '%s\n' "$line" >> ${local.home}/.ssh/known_hosts
+    done <<'KNOWN_HOSTS'
+    ${join("\n", local.github_known_hosts)}
+    KNOWN_HOSTS
+  EOT
 }
 
 resource "coder_agent" "main" {
@@ -244,7 +271,7 @@ resource "kubernetes_deployment_v1" "main" {
           image = data.coder_parameter.image.value
           # The image tags are rolling, so a start is also an update.
           image_pull_policy = "Always"
-          command           = ["sh", "-c", coder_agent.main.init_script]
+          command           = ["sh", "-c", "${local.seed_known_hosts}\n${coder_agent.main.init_script}"]
 
           security_context {
             run_as_user     = 1000
