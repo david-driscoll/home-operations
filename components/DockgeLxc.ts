@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FullItem } from "@1password/connect";
-import * as authentikApi from "@goauthentik/api/dist/esm/index.js";
+import * as authentikApi from "@goauthentik/api";
 import type { ApplicationDefinitionSchema } from "@openapi/application-definition.js";
 import type { TailscaleIp } from "@openapi/tailscale-grants.js";
 import * as authentik from "@pulumi/authentik";
