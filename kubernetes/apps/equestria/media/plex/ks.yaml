@@ -38,6 +38,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "40 18 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 40Gi
       VOLSYNC_ACCESSMODES: ReadWriteMany

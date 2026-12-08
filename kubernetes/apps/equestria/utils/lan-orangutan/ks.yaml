@@ -43,6 +43,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "6 18 * * *"
       NAMESPACE: *namespace
       # Browsers take the authentik chain, matching the internal HTTPRoute. The
       # app's own password is switched off, so this is the only gate.

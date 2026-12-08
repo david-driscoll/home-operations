@@ -42,6 +42,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "16 17 * * *"
       NAMESPACE: *namespace
       # No TAILSCALE_MIDDLEWARE override: login is Audiobookshelf's own OIDC,
       # and the mobile apps talk to the API with their own tokens, so the

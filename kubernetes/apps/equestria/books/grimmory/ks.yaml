@@ -55,6 +55,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "41 17 * * *"
       NAMESPACE: *namespace
       # No TAILSCALE_MIDDLEWARE override: login is Grimmory's own (local users
       # plus native OIDC), so the tailnet takes the default tailscale-local

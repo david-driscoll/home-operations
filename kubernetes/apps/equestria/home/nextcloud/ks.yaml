@@ -59,6 +59,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "27 18 * * *"
       NAMESPACE: *namespace
       # ONE volume for all of /var/www/html -- code, config/, custom_apps/,
       # themes/ and data/ -- so a restic snapshot is a single consistent point

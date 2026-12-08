@@ -42,4 +42,5 @@ spec:
       # components/tailscale/api-key.
       TAILSCALE_MIDDLEWARE: tailscale-user
       APP: *app
+      VOLSYNC_SCHEDULE: "58 17 * * *"
       NAMESPACE: *namespace

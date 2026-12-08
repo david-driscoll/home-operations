@@ -53,6 +53,7 @@ spec:
       # dynacat hit, by a different route. Ports may be given by number.
       TAILSCALE_PORT: "8040"
       APP: *app
+      VOLSYNC_SCHEDULE: "36 18 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 10Gi
       VOLSYNC_ACCESSMODES: ReadWriteOnce

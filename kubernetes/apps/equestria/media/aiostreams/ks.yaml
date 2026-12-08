@@ -50,5 +50,6 @@ spec:
     substitute:
       TAILSCALE_MIDDLEWARE: tailscale-user
       APP: *app
+      VOLSYNC_SCHEDULE: "8 17 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 1Gi

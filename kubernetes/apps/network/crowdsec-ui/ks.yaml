@@ -41,6 +41,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "43 19 * * *"
       NAMESPACE: *namespace
       # SQLite plus the GeoNames snapshot plus crowdsec.sync.lookback (168h of
       # alert history) is the size driver.

@@ -33,6 +33,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "57 19 * * *"
       NAMESPACE: *namespace
       VOLSYNC_PUID: "1000"
       VOLSYNC_PGID: "1000"

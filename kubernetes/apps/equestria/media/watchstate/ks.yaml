@@ -34,5 +34,6 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "34 19 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 12Gi

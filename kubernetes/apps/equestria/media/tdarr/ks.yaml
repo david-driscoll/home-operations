@@ -32,6 +32,7 @@ spec:
   postBuild:
     substitute:
       APP: *name
+      VOLSYNC_SCHEDULE: "24 19 * * *"
       NAMESPACE: *namespace
       # Job reports alone are ~3.3 GiB since the flow rollout; the 5Gi default
       # hit 86%. Only ever raise this (components/volsync/AGENTS.md).

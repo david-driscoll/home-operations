@@ -42,6 +42,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "19 18 * * *"
       NAMESPACE: *namespace
       # Browsers take the authentik chain, matching the internal HTTPRoute.
       TAILSCALE_MIDDLEWARE: tailscale-user

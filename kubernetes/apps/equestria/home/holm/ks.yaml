@@ -46,6 +46,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "46 17 * * *"
       NAMESPACE: *namespace
       # One SQLite file of per-person preferences. VOLSYNC_CAPACITY only ever
       # goes up (components/volsync/AGENTS.md), so start small.

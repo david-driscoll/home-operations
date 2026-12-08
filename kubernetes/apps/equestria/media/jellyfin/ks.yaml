@@ -62,6 +62,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "54 17 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 60Gi
       VOLSYNC_STORAGECLASS: longhorn

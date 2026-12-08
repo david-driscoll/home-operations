@@ -68,6 +68,7 @@ spec:
       # ./definition.yaml), so the tailnet takes the default tailscale-local
       # chain, the same posture as the internal route's local-user.
       APP: *app
+      VOLSYNC_SCHEDULE: "59 18 * * *"
       NAMESPACE: *namespace
       # /app/config (the entrypoint's persisted secrets) and /app/cache (cover
       # and library thumbnails). Everything else lives in Postgres or on the

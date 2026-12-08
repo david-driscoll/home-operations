@@ -56,6 +56,7 @@ spec:
       # difference between the app answering and a 404.
       TAILSCALE_SERVICE: dynacat-app
       APP: *app
+      VOLSYNC_SCHEDULE: "33 17 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 5Gi
       # Both movers read this one variable, but the defaults are asymmetric:

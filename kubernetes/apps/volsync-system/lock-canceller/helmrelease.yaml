@@ -59,8 +59,8 @@ spec:
         cronjob:
           # Hourly, against a 6h threshold -- so a stranded lock is cleared
           # within 7h of the mover dying rather than sitting until someone
-          # notices. Offset off the hour to stay clear of the 19:00 UTC backup
-          # window's own start.
+          # notices. It also runs inside the 17:00-20:00 UTC backup window,
+          # which is safe: it only touches locks older than six hours.
           schedule: "25 * * * *"
           concurrencyPolicy: Forbid
           backoffLimit: 1

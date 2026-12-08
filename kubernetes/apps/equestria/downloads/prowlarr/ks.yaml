@@ -60,6 +60,7 @@ spec:
       # components/tailscale/api-key.
       TAILSCALE_MIDDLEWARE: tailscale-user
       APP: *app
+      VOLSYNC_SCHEDULE: "44 18 * * *"
       # Where components/postgres/databases looks for this app's extra
       # Database manifests -- it appends `/postgres-databases`. The anchor
       # means the path is written once, so moving this directory cannot

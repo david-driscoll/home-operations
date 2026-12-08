@@ -62,6 +62,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "4 17 * * *"
       NAMESPACE: *namespace
       # `git`, not `forgejo`: the tailnet name has to match the public one so a
       # single remote works from either side. The component builds

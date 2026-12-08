@@ -62,6 +62,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "42 18 * * *"
       NAMESPACE: *namespace
       # Two PVCs' worth of data in one claim: /config (small) and /uploads
       # (every image and video ever attached to a post, kept forever -- Postiz

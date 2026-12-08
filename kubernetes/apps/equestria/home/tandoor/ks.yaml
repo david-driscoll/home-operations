@@ -48,6 +48,7 @@ spec:
       # components/tailscale/api-key.
       TAILSCALE_MIDDLEWARE: tailscale-user
       APP: *app
+      VOLSYNC_SCHEDULE: "20 19 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 5Gi
       VOLSYNC_ACCESSMODES: ReadWriteMany
