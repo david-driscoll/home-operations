@@ -1,0 +1,77 @@
+---
+# Loki ruler rules for Forgejo's repository housekeeping: the daily
+# `git_gc_repos` and `repo_health_check` tasks in ./helmrelease.yaml. The
+# loki-sc-rules sidecar picks up a ConfigMap labelled `loki_rule` from ANY
+# namespace; see observability/loki/rules/credential-drift-rules.yaml for the
+# plumbing and how to prove a rule loaded (`/loki/api/v1/rules`).
+#
+# Both tasks already file a System Notice when a repository fails, under Site
+# Administration -> System notices, which nobody reads. These rules alert on the
+# log line each failure writes (services/repository/check.go):
+#
+#   [W] Failed to health check repository (<Repository 72:owner/name>): <err>
+#   [E] Repository garbage collection failed for <Repository 72:owner/name>. ...
+#
+# The fsck failure went unnoticed in this log every night until 2026-12-08, and
+# by then gc had been failing for over two weeks. docs/runbooks/forgejo-git-housekeeping.md.
+#
+# Window: 26h, so one daily run's failure stays firing until the next run
+# (both tasks run once a day) and clears a couple of hours after a clean one.
+# Forgejo logs nothing when a task succeeds, so there is no "missing" rule; the
+# task's last run and status are in Site Administration -> Cron tasks, or
+# GET /api/v1/admin/cron.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ${APP}-loki-rules
+  labels:
+    loki_rule: "true"
+data:
+  forgejo-housekeeping.yaml: |
+    groups:
+      - name: forgejo-housekeeping
+        rules:
+          - alert: ForgejoRepoHealthCheckFailed
+            expr: |
+              sum by (repo) (
+                count_over_time(
+                  {namespace="${NAMESPACE}", container="forgejo"}
+                    |= "Failed to health check repository"
+                    | regexp `Repository \d+:(?P<repo>[^>]+)>`
+                  [26h]
+                )
+              ) > 0
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Forgejo''s health check failed on {{ $labels.repo }}.'
+              description: >-
+                `git fsck` failed on {{ $labels.repo }} in the daily repo_health_check, so
+                the repository is corrupt or too large to check within the task's TIMEOUT.
+                `context deadline exceeded` is the timeout; anything else is git's error
+                (an empty or missing object, a bad ref). An unchecked repository can hide
+                corruption that later stops gc and slows every push and merge.
+                The line: {namespace="${NAMESPACE}", container="forgejo"} |= "Failed to health check repository".
+                docs/runbooks/forgejo-git-housekeeping.md has what to do.
+
+          - alert: ForgejoRepoGcFailed
+            expr: |
+              sum by (repo) (
+                count_over_time(
+                  {namespace="${NAMESPACE}", container="forgejo"}
+                    |= "Repository garbage collection failed"
+                    | regexp `Repository \d+:(?P<repo>[^>]+)>`
+                  [26h]
+                )
+              ) > 0
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Forgejo''s daily git gc failed on {{ $labels.repo }}.'
+              description: >-
+                `git gc` failed on {{ $labels.repo }} in the daily git_gc_repos task. Nothing
+                else packs or prunes the forge's repositories (auto-maintenance is off), so
+                loose objects pile up until it succeeds, and every clone, fetch and merge on
+                the repository gets slower. The error, including git's output, is in:
+                {namespace="${NAMESPACE}", container="forgejo"} |= "Repository garbage collection failed".
+                docs/runbooks/forgejo-git-housekeeping.md has what to do.
