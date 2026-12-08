@@ -39,6 +39,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "0 17 * * *"
       NAMESPACE: *namespace
       # 60Gi, up from 40Gi (10Gi before that). /home/paseo holds mise's tool
       # installs, the npm/Go/flate caches AND the repo checkout with every

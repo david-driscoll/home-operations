@@ -56,6 +56,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "34 18 * * *"
       NAMESPACE: *namespace
       # `tailscale-network`, not the `tailscale-local` default: that chain
       # starts with error-pages, which rewrites every 401-599 body into HTML.

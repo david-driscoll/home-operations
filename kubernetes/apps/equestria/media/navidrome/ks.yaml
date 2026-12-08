@@ -46,6 +46,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "25 18 * * *"
       NAMESPACE: *namespace
       # Browsers take the authentik chain, matching the internal HTTPRoute.
       # Subsonic API calls skip it via ./tailnet-subsonic.yaml.

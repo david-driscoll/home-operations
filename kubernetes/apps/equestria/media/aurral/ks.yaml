@@ -45,6 +45,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "18 17 * * *"
       NAMESPACE: *namespace
       # /config holds the SQLite database, sessions, the 256MB image-proxy
       # cache (AURRAL_IMAGE_PROXY_MAX_BYTES default) and, unless it is moved in

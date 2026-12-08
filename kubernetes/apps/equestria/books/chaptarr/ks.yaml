@@ -75,6 +75,7 @@ spec:
       # scripts) keep working over the tailnet.
       TAILSCALE_MIDDLEWARE: tailscale-user
       APP: *app
+      VOLSYNC_SCHEDULE: "25 17 * * *"
       # Where components/postgres/databases looks for the extra Database
       # manifests -- it appends `/postgres-databases`.
       POSTGRES_APP_PATH: *path

@@ -40,6 +40,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "49 19 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 4Gi
       # Tier-1 (piece 12 Group B): the Matter/Thread bridge must survive

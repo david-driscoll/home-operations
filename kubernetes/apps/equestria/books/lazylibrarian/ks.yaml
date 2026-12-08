@@ -48,6 +48,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "9 18 * * *"
       NAMESPACE: *namespace
       # Browsers take the authentik chain, mirroring the internal HTTPRoute.
       # Paired with `tailnetUrl` in ./definition.yaml; the two go together.

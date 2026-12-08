@@ -42,9 +42,9 @@ spec:
   # snapshots beyond `retain` and purges, keeping the chain bounded.
   task: snapshot-delete
   cron: "0 16 * * *"
-  # VolSync syncs daily at 19:00 and clones the snapshot before reading it, so
-  # 3 days is well clear of any in-flight sync while staying under the
-  # snapshot-max-count setting of 5.
+  # VolSync syncs daily between 17:00 and 20:00 UTC and clones the snapshot
+  # before reading it, so 3 days is well clear of any in-flight sync while
+  # staying under the snapshot-max-count setting of 5.
   retain: 3
   concurrency: 2
   labels: {}
@@ -67,10 +67,11 @@ spec:
   # With `removeSnapshotsDuringFilesystemTrim: true` (values.yaml) a trim also
   # marks the volume's snapshot chain removed, so the space held by snapshots
   # comes back too. That is why this must not run near a VolSync sync, which
-  # snapshots and clones every volume at 19:00 and is done inside the hour.
+  # snapshots and clones every volume between 17:00 and 20:00 UTC, one app
+  # every couple of minutes (components/volsync/AGENTS.md "Backup schedule").
   task: filesystem-trim
   # Fridays 23:00 UTC. Weekly, as fstrim.timer is. The hour is chosen for what
-  # it avoids: VolSync at 19:00, snapshot-cleanup and snapshot-delete at 15:00
+  # it avoids: VolSync 17:00-20:00, snapshot-cleanup and snapshot-delete at 15:00
   # and 16:00, and above all the downscaler's 01:00-07:00 local window -- a
   # trim needs the filesystem MOUNTED, and with
   # `allow-recurring-job-while-volume-detached` off a detached volume is

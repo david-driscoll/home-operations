@@ -45,6 +45,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "13 19 * * *"
       NAMESPACE: *namespace
       # No TAILSCALE_MIDDLEWARE override: login is Shelfmark's own OIDC, so the
       # tailnet takes the default tailscale-local chain, the same posture as

@@ -39,6 +39,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "12 17 * * *"
       NAMESPACE: *namespace
       # 1Gi rather than the 5Gi default: the whole volume is one config.yaml,
       # audit.db and a log ring buffer. Note VOLSYNC_CAPACITY only ever goes

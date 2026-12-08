@@ -42,6 +42,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "2 17 * * *"
       NAMESPACE: *namespace
       # The hostname is git-dashboard everywhere; the Service and PVC stay forge-dashboard.
       TAILSCALE_HOST: git-dashboard

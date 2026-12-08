@@ -55,6 +55,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "28 19 * * *"
       NAMESPACE: *namespace
       # Not the database -- that lives in CNPG. This holds tracearr's own
       # pg_dump backups (/data/backup) and its poster cache

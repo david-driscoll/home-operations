@@ -57,5 +57,6 @@ spec:
       # authentik -- same pairing as prowlarr.
       TAILSCALE_MIDDLEWARE: tailscale-user
       APP: *app
+      VOLSYNC_SCHEDULE: "9 19 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 1Gi

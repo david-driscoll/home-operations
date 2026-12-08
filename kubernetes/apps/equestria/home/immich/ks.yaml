@@ -56,6 +56,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "52 17 * * *"
       NAMESPACE: *namespace
       VOLSYNC_ACCESSMODES: ReadWriteMany
       TAILSCALE_HOST: photos

@@ -48,4 +48,5 @@ spec:
       # working over the tailnet.
       TAILSCALE_MIDDLEWARE: tailscale-user
       APP: *app
+      VOLSYNC_SCHEDULE: "21 18 * * *"
       NAMESPACE: *namespace

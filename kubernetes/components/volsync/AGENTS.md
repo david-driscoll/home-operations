@@ -60,6 +60,25 @@ is an accepted cost of first-deploy safety or an unnoticed regression is written
 Treat it as unresolved, and count these volumes before blaming a morning Longhorn spike on
 something else.
 
+## Backup schedule
+
+Every app gets its **own minute** in the 17:00-19:59 UTC window, through `VOLSYNC_SCHEDULE`
+in its `ks.yaml` (UTC: VolSync cannot take a timezone, see `replicationsource.yaml`). All of
+them ran at 19:00 until 2026-12-08, and that burst of snapshots and clones doubled the etcd
+file every afternoon.
+
+For a new app, list the minutes already taken and pick a free one in the window:
+
+```bash
+git grep -h -o -E '(VOLSYNC_SCHEDULE: |schedule: )"[0-9]+ 1[7-9] \* \* \*"' -- kubernetes \
+  | grep -o -E '[0-9]+ 1[7-9]' | sort -k2n -k1n
+```
+
+An app that leaves it unset runs at 20:00 UTC, the component default, which no app is assigned.
+Keep apps that live together (same namespace, same storage) a few slots apart rather than
+adjacent if you can. `network/crowdsec` writes its own two `ReplicationSource`s in
+`volsync.yaml`, so its minutes are set there.
+
 ## Two storage classes, not one
 
 This component provisions volumes for **two different purposes**, and they deserve

@@ -36,4 +36,5 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "57 18 * * *"
       NAMESPACE: *namespace

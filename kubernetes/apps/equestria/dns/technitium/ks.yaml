@@ -44,6 +44,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "45 19 * * *"
       NAMESPACE: *namespace
       # Tier-1 (piece 12 Group A): estate DNS must survive low-power mode, so
       # the PVC lives on the critical tier — 3 replicas, one per control plane.

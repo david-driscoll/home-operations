@@ -56,6 +56,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "27 17 * * *"
       NAMESPACE: *namespace
       # Imports land in /var/app/storage (Active Storage) and the watched-import
       # folder; `ARCHIVE_RAW_DATA` is left at its `false` default so the raw

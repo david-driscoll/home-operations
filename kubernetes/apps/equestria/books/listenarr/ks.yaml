@@ -71,6 +71,7 @@ spec:
       # internal HTTPRoute's authenticated-user.
       TAILSCALE_MIDDLEWARE: tailscale-user
       APP: *app
+      VOLSYNC_SCHEDULE: "13 18 * * *"
       NAMESPACE: *namespace
       # /app/config: listenarr.db, config.json (API key), data-protection keys,
       # cover/author/series image cache, the ffprobe it downloads on first boot

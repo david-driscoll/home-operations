@@ -42,6 +42,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "53 19 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 100Gi
       # Pinned rather than inherited: the component's defaults are asymmetric

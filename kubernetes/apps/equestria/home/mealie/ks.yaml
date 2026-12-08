@@ -54,6 +54,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "17 18 * * *"
       NAMESPACE: *namespace
       # The recipes themselves live in Postgres; this volume holds the uploaded
       # images and assets, Mealie's own backups under data/backups, and

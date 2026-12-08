@@ -47,6 +47,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "4 18 * * *"
       NAMESPACE: *namespace
       # NOT the default tailscale-local, on purpose: that chain starts with
       # error-pages, which swaps every 401-599 response for an HTML page and

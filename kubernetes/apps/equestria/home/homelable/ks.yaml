@@ -40,6 +40,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      VOLSYNC_SCHEDULE: "48 17 * * *"
       NAMESPACE: *namespace
       # The SQLite DB *is* the hand-curated canvas and is not reproducible from
       # git -- it was the whole reason the Dockge stack carried a backrest plan.
