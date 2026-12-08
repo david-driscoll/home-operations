@@ -70,6 +70,10 @@ export class Setting extends pulumi.CustomResource {
      */
     declare public readonly etherlighting: pulumi.Output<outputs.SettingEtherlighting | undefined>;
     /**
+     * Release channels for updates (Settings > Control Plane > Updates). `mgmt.auto_upgrade` controls whether device firmware is installed automatically; this block controls which channel it comes from.
+     */
+    declare public readonly firmwareUpdate: pulumi.Output<outputs.SettingFirmwareUpdate>;
+    /**
      * Site-wide switch settings (Settings > Networks > Global Switch Settings). On current controllers jumbo frames are only honored here, not via `unifi_device.jumboframe_enabled`. Options not exposed by this block are preserved across updates.
      */
     declare public readonly globalSwitch: pulumi.Output<outputs.SettingGlobalSwitch>;
@@ -85,6 +89,10 @@ export class Setting extends pulumi.CustomResource {
      * LCD/display (LCM) settings for devices with a screen.
      */
     declare public readonly lcm: pulumi.Output<outputs.SettingLcm>;
+    /**
+     * Site Magic, the site-to-site VPN between gateways of the same UI account. This is the gateway's switch only: the tunnels themselves are set up in Site Manager. The gateway's WireGuard keys in the same setting are never written.
+     */
+    declare public readonly magicSiteToSiteVpn: pulumi.Output<outputs.SettingMagicSiteToSiteVpn>;
     /**
      * Multicast DNS (Settings > Networks > Multicast DNS): which networks mDNS is reflected between, and which services. Options not exposed by this block are preserved across updates.
      */
@@ -130,6 +138,10 @@ export class Setting extends pulumi.CustomResource {
      * Remote syslog (rsyslogd) settings.
      */
     declare public readonly syslog: pulumi.Output<outputs.SettingSyslog>;
+    /**
+     * Teleport, the one-click remote access VPN into the site.
+     */
+    declare public readonly teleport: pulumi.Output<outputs.SettingTeleport>;
     declare public readonly timeouts: pulumi.Output<outputs.SettingTimeouts | undefined>;
     /**
      * USG settings.
@@ -155,10 +167,12 @@ export class Setting extends pulumi.CustomResource {
             resourceInputs["doh"] = state?.doh;
             resourceInputs["dpi"] = state?.dpi;
             resourceInputs["etherlighting"] = state?.etherlighting;
+            resourceInputs["firmwareUpdate"] = state?.firmwareUpdate;
             resourceInputs["globalSwitch"] = state?.globalSwitch;
             resourceInputs["igmpSnooping"] = state?.igmpSnooping;
             resourceInputs["ips"] = state?.ips;
             resourceInputs["lcm"] = state?.lcm;
+            resourceInputs["magicSiteToSiteVpn"] = state?.magicSiteToSiteVpn;
             resourceInputs["mdns"] = state?.mdns;
             resourceInputs["mgmt"] = state?.mgmt;
             resourceInputs["networkOptimization"] = state?.networkOptimization;
@@ -170,6 +184,7 @@ export class Setting extends pulumi.CustomResource {
             resourceInputs["site"] = state?.site;
             resourceInputs["snmp"] = state?.snmp;
             resourceInputs["syslog"] = state?.syslog;
+            resourceInputs["teleport"] = state?.teleport;
             resourceInputs["timeouts"] = state?.timeouts;
             resourceInputs["usg"] = state?.usg;
         } else {
@@ -180,10 +195,12 @@ export class Setting extends pulumi.CustomResource {
             resourceInputs["doh"] = args?.doh;
             resourceInputs["dpi"] = args?.dpi;
             resourceInputs["etherlighting"] = args?.etherlighting;
+            resourceInputs["firmwareUpdate"] = args?.firmwareUpdate;
             resourceInputs["globalSwitch"] = args?.globalSwitch;
             resourceInputs["igmpSnooping"] = args?.igmpSnooping;
             resourceInputs["ips"] = args?.ips;
             resourceInputs["lcm"] = args?.lcm;
+            resourceInputs["magicSiteToSiteVpn"] = args?.magicSiteToSiteVpn;
             resourceInputs["mdns"] = args?.mdns;
             resourceInputs["mgmt"] = args?.mgmt;
             resourceInputs["networkOptimization"] = args?.networkOptimization;
@@ -195,6 +212,7 @@ export class Setting extends pulumi.CustomResource {
             resourceInputs["site"] = args?.site;
             resourceInputs["snmp"] = args?.snmp;
             resourceInputs["syslog"] = args?.syslog;
+            resourceInputs["teleport"] = args?.teleport;
             resourceInputs["timeouts"] = args?.timeouts;
             resourceInputs["usg"] = args?.usg;
         }
@@ -234,6 +252,10 @@ export interface SettingState {
      */
     etherlighting?: pulumi.Input<inputs.SettingEtherlighting | undefined>;
     /**
+     * Release channels for updates (Settings > Control Plane > Updates). `mgmt.auto_upgrade` controls whether device firmware is installed automatically; this block controls which channel it comes from.
+     */
+    firmwareUpdate?: pulumi.Input<inputs.SettingFirmwareUpdate | undefined>;
+    /**
      * Site-wide switch settings (Settings > Networks > Global Switch Settings). On current controllers jumbo frames are only honored here, not via `unifi_device.jumboframe_enabled`. Options not exposed by this block are preserved across updates.
      */
     globalSwitch?: pulumi.Input<inputs.SettingGlobalSwitch | undefined>;
@@ -249,6 +271,10 @@ export interface SettingState {
      * LCD/display (LCM) settings for devices with a screen.
      */
     lcm?: pulumi.Input<inputs.SettingLcm | undefined>;
+    /**
+     * Site Magic, the site-to-site VPN between gateways of the same UI account. This is the gateway's switch only: the tunnels themselves are set up in Site Manager. The gateway's WireGuard keys in the same setting are never written.
+     */
+    magicSiteToSiteVpn?: pulumi.Input<inputs.SettingMagicSiteToSiteVpn | undefined>;
     /**
      * Multicast DNS (Settings > Networks > Multicast DNS): which networks mDNS is reflected between, and which services. Options not exposed by this block are preserved across updates.
      */
@@ -294,6 +320,10 @@ export interface SettingState {
      * Remote syslog (rsyslogd) settings.
      */
     syslog?: pulumi.Input<inputs.SettingSyslog | undefined>;
+    /**
+     * Teleport, the one-click remote access VPN into the site.
+     */
+    teleport?: pulumi.Input<inputs.SettingTeleport | undefined>;
     timeouts?: pulumi.Input<inputs.SettingTimeouts | undefined>;
     /**
      * USG settings.
@@ -330,6 +360,10 @@ export interface SettingArgs {
      */
     etherlighting?: pulumi.Input<inputs.SettingEtherlighting | undefined>;
     /**
+     * Release channels for updates (Settings > Control Plane > Updates). `mgmt.auto_upgrade` controls whether device firmware is installed automatically; this block controls which channel it comes from.
+     */
+    firmwareUpdate?: pulumi.Input<inputs.SettingFirmwareUpdate | undefined>;
+    /**
      * Site-wide switch settings (Settings > Networks > Global Switch Settings). On current controllers jumbo frames are only honored here, not via `unifi_device.jumboframe_enabled`. Options not exposed by this block are preserved across updates.
      */
     globalSwitch?: pulumi.Input<inputs.SettingGlobalSwitch | undefined>;
@@ -345,6 +379,10 @@ export interface SettingArgs {
      * LCD/display (LCM) settings for devices with a screen.
      */
     lcm?: pulumi.Input<inputs.SettingLcm | undefined>;
+    /**
+     * Site Magic, the site-to-site VPN between gateways of the same UI account. This is the gateway's switch only: the tunnels themselves are set up in Site Manager. The gateway's WireGuard keys in the same setting are never written.
+     */
+    magicSiteToSiteVpn?: pulumi.Input<inputs.SettingMagicSiteToSiteVpn | undefined>;
     /**
      * Multicast DNS (Settings > Networks > Multicast DNS): which networks mDNS is reflected between, and which services. Options not exposed by this block are preserved across updates.
      */
@@ -390,6 +428,10 @@ export interface SettingArgs {
      * Remote syslog (rsyslogd) settings.
      */
     syslog?: pulumi.Input<inputs.SettingSyslog | undefined>;
+    /**
+     * Teleport, the one-click remote access VPN into the site.
+     */
+    teleport?: pulumi.Input<inputs.SettingTeleport | undefined>;
     timeouts?: pulumi.Input<inputs.SettingTimeouts | undefined>;
     /**
      * USG settings.

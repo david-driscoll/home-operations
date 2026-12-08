@@ -62,6 +62,10 @@ export class DevicePort extends pulumi.CustomResource {
      */
     declare public readonly dot1x: pulumi.Output<outputs.DevicePortDot1x>;
     /**
+     * Enable Energy Efficient Ethernet (802.3az) on the port, where the switch supports it. Taken from the controller when not set.
+     */
+    declare public readonly eeeEnabled: pulumi.Output<boolean>;
+    /**
      * Egress rate limiting.
      */
     declare public readonly egressRateLimit: pulumi.Output<outputs.DevicePortEgressRateLimit>;
@@ -94,6 +98,10 @@ export class DevicePort extends pulumi.CustomResource {
      */
     declare public readonly isolation: pulumi.Output<boolean>;
     /**
+     * Link debounce for the port: delays link state changes to ignore brief interruptions and reduce link flapping. Higher values can improve stability but may slow failover or recovery. Taken from the controller when not set.
+     */
+    declare public readonly linkDebounce: pulumi.Output<outputs.DevicePortLinkDebounce>;
+    /**
      * LLDP-MED settings.
      */
     declare public readonly lldpmed: pulumi.Output<outputs.DevicePortLldpmed>;
@@ -101,6 +109,10 @@ export class DevicePort extends pulumi.CustomResource {
      * Mirror port index.
      */
     declare public readonly mirrorPortIdx: pulumi.Output<number | undefined>;
+    /**
+     * Multicast router port mode: `NONE`, `ALL` (a multicast router port on every network of the port) or `CUSTOM` (on the networks in <span pulumi-lang-nodejs="`multicastRouterNetworkconfIds`" pulumi-lang-dotnet="`MulticastRouterNetworkconfIds`" pulumi-lang-go="`multicastRouterNetworkconfIds`" pulumi-lang-python="`multicast_router_networkconf_ids`" pulumi-lang-yaml="`multicastRouterNetworkconfIds`" pulumi-lang-java="`multicastRouterNetworkconfIds`" pulumi-lang-hcl="`multicast_router_networkconf_ids`">`multicastRouterNetworkconfIds`</span>, each of which needs IGMP snooping). Only managed when set: leaving it unset keeps the port's current value; once set, use `NONE` to turn it off.
+     */
+    declare public readonly multicastRouterMode: pulumi.Output<string | undefined>;
     /**
      * List of network IDs for multicast router.
      */
@@ -134,6 +146,10 @@ export class DevicePort extends pulumi.CustomResource {
      */
     declare public readonly portSecurity: pulumi.Output<outputs.DevicePortPortSecurity>;
     /**
+     * Enable Precision Time Protocol (PTP) on the port, on a switch that supports PTP and has it enabled. Taken from the controller when not set.
+     */
+    declare public readonly precisionTimeProtocolEnabled: pulumi.Output<boolean>;
+    /**
      * Priority queue 1 level.
      */
     declare public readonly priorityQueue1Level: pulumi.Output<number | undefined>;
@@ -150,6 +166,10 @@ export class DevicePort extends pulumi.CustomResource {
      */
     declare public readonly priorityQueue4Level: pulumi.Output<number | undefined>;
     /**
+     * QoS profile for the port (the UI's Pro AV and custom QoS): a preset <span pulumi-lang-nodejs="`mode`" pulumi-lang-dotnet="`Mode`" pulumi-lang-go="`mode`" pulumi-lang-python="`mode`" pulumi-lang-yaml="`mode`" pulumi-lang-java="`mode`" pulumi-lang-hcl="`mode`">`mode`</span> for an AV protocol, or <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> with your own <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>. Only managed when set: leaving it unset keeps the port's current profile, and <span pulumi-lang-nodejs="`qosProfile " pulumi-lang-dotnet="`QosProfile " pulumi-lang-go="`qosProfile " pulumi-lang-python="`qos_profile " pulumi-lang-yaml="`qosProfile " pulumi-lang-java="`qosProfile " pulumi-lang-hcl="`qos_profile ">`qosProfile </span>= {}` removes it.
+     */
+    declare public readonly qosProfile: pulumi.Output<outputs.DevicePortQosProfile | undefined>;
+    /**
      * Setting preference.
      */
     declare public readonly settingPreference: pulumi.Output<string | undefined>;
@@ -162,9 +182,17 @@ export class DevicePort extends pulumi.CustomResource {
      */
     declare public readonly speed: pulumi.Output<number | undefined>;
     /**
+     * The controller's <span pulumi-lang-nodejs="`stablePortEnabled`" pulumi-lang-dotnet="`StablePortEnabled`" pulumi-lang-go="`stablePortEnabled`" pulumi-lang-python="`stable_port_enabled`" pulumi-lang-yaml="`stablePortEnabled`" pulumi-lang-java="`stablePortEnabled`" pulumi-lang-hcl="`stable_port_enabled`">`stablePortEnabled`</span> setting. Taken from the controller when not set.
+     */
+    declare public readonly stablePortEnabled: pulumi.Output<boolean>;
+    /**
      * Storm control settings.
      */
     declare public readonly stormctrl: pulumi.Output<outputs.DevicePortStormctrl>;
+    /**
+     * Enable BPDU Guard: the switch shuts the port down if it receives STP BPDUs (a switch behind it), and the port stays down until it is re-enabled by hand. For ports facing end devices. Taken from the controller when not set.
+     */
+    declare public readonly stpBpduGuardEnabled: pulumi.Output<boolean>;
     /**
      * STP edge port mode; valid values are <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span>, <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>, and <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>. An edge port (the UI's Edge port mode, <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span>) forwards as soon as its link comes up and sends no topology change when it goes up or down, for a port with an end device behind it. <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span> detects edge ports (RSTP auto-edge). Only managed when set: leaving it unset keeps the port's current value.
      */
@@ -174,7 +202,11 @@ export class DevicePort extends pulumi.CustomResource {
      */
     declare public readonly stpPortMode: pulumi.Output<boolean>;
     /**
-     * Set of network IDs to tag on this port (the UI's Tagged VLAN Management "Custom" selection; pair with <span pulumi-lang-nodejs="`taggedVlanMgmt " pulumi-lang-dotnet="`TaggedVlanMgmt " pulumi-lang-go="`taggedVlanMgmt " pulumi-lang-python="`tagged_vlan_mgmt " pulumi-lang-yaml="`taggedVlanMgmt " pulumi-lang-java="`taggedVlanMgmt " pulumi-lang-hcl="`tagged_vlan_mgmt ">`taggedVlanMgmt </span>= "custom"`). Only managed when set: leaving it unset keeps the port's current tagged networks, and an empty set clears them.
+     * Mark the port as the preferred STP uplink (the UI's STP Uplink): on a non-root switch, the port STP keeps forwarding when it blocks redundant paths. Taken from the controller when not set.
+     */
+    declare public readonly stpUplink: pulumi.Output<boolean>;
+    /**
+     * Set of network IDs to tag on this port (the UI's Tagged VLAN Management "Custom" selection; pair with <span pulumi-lang-nodejs="`taggedVlanMgmt " pulumi-lang-dotnet="`TaggedVlanMgmt " pulumi-lang-go="`taggedVlanMgmt " pulumi-lang-python="`tagged_vlan_mgmt " pulumi-lang-yaml="`taggedVlanMgmt " pulumi-lang-java="`taggedVlanMgmt " pulumi-lang-hcl="`tagged_vlan_mgmt ">`taggedVlanMgmt </span>= "custom"`). Only managed when set: leaving it unset keeps the port's current tagged networks, and an empty set clears them. The controller (checked on UniFi Network 9.5, 10.0 and 11.0) stores no tagged list and tags every network that is not in <span pulumi-lang-nodejs="`excludedNetworkconfIds`" pulumi-lang-dotnet="`ExcludedNetworkconfIds`" pulumi-lang-go="`excludedNetworkconfIds`" pulumi-lang-python="`excluded_networkconf_ids`" pulumi-lang-yaml="`excludedNetworkconfIds`" pulumi-lang-java="`excludedNetworkconfIds`" pulumi-lang-hcl="`excluded_networkconf_ids`">`excludedNetworkconfIds`</span>, so the provider writes the other networks of the site, except the port's native network, as excluded, and reads the tagged networks back from that list; a network added to the site later shows up as drift. Conflicts with <span pulumi-lang-nodejs="`excludedNetworkconfIds`" pulumi-lang-dotnet="`ExcludedNetworkconfIds`" pulumi-lang-go="`excludedNetworkconfIds`" pulumi-lang-python="`excluded_networkconf_ids`" pulumi-lang-yaml="`excludedNetworkconfIds`" pulumi-lang-java="`excludedNetworkconfIds`" pulumi-lang-hcl="`excluded_networkconf_ids`">`excludedNetworkconfIds`</span>.
      */
     declare public readonly taggedNetworkconfIds: pulumi.Output<string[] | undefined>;
     /**
@@ -204,6 +236,7 @@ export class DevicePort extends pulumi.CustomResource {
             resourceInputs["autoneg"] = state?.autoneg;
             resourceInputs["deviceMac"] = state?.deviceMac;
             resourceInputs["dot1x"] = state?.dot1x;
+            resourceInputs["eeeEnabled"] = state?.eeeEnabled;
             resourceInputs["egressRateLimit"] = state?.egressRateLimit;
             resourceInputs["excludedNetworkconfIds"] = state?.excludedNetworkconfIds;
             resourceInputs["fecMode"] = state?.fecMode;
@@ -212,8 +245,10 @@ export class DevicePort extends pulumi.CustomResource {
             resourceInputs["fullDuplex"] = state?.fullDuplex;
             resourceInputs["index"] = state?.index;
             resourceInputs["isolation"] = state?.isolation;
+            resourceInputs["linkDebounce"] = state?.linkDebounce;
             resourceInputs["lldpmed"] = state?.lldpmed;
             resourceInputs["mirrorPortIdx"] = state?.mirrorPortIdx;
+            resourceInputs["multicastRouterMode"] = state?.multicastRouterMode;
             resourceInputs["multicastRouterNetworkconfIds"] = state?.multicastRouterNetworkconfIds;
             resourceInputs["name"] = state?.name;
             resourceInputs["nativeNetworkconfId"] = state?.nativeNetworkconfId;
@@ -222,16 +257,21 @@ export class DevicePort extends pulumi.CustomResource {
             resourceInputs["portKeepaliveEnabled"] = state?.portKeepaliveEnabled;
             resourceInputs["portProfileId"] = state?.portProfileId;
             resourceInputs["portSecurity"] = state?.portSecurity;
+            resourceInputs["precisionTimeProtocolEnabled"] = state?.precisionTimeProtocolEnabled;
             resourceInputs["priorityQueue1Level"] = state?.priorityQueue1Level;
             resourceInputs["priorityQueue2Level"] = state?.priorityQueue2Level;
             resourceInputs["priorityQueue3Level"] = state?.priorityQueue3Level;
             resourceInputs["priorityQueue4Level"] = state?.priorityQueue4Level;
+            resourceInputs["qosProfile"] = state?.qosProfile;
             resourceInputs["settingPreference"] = state?.settingPreference;
             resourceInputs["site"] = state?.site;
             resourceInputs["speed"] = state?.speed;
+            resourceInputs["stablePortEnabled"] = state?.stablePortEnabled;
             resourceInputs["stormctrl"] = state?.stormctrl;
+            resourceInputs["stpBpduGuardEnabled"] = state?.stpBpduGuardEnabled;
             resourceInputs["stpEdgeState"] = state?.stpEdgeState;
             resourceInputs["stpPortMode"] = state?.stpPortMode;
+            resourceInputs["stpUplink"] = state?.stpUplink;
             resourceInputs["taggedNetworkconfIds"] = state?.taggedNetworkconfIds;
             resourceInputs["taggedVlanMgmt"] = state?.taggedVlanMgmt;
             resourceInputs["timeouts"] = state?.timeouts;
@@ -248,6 +288,7 @@ export class DevicePort extends pulumi.CustomResource {
             resourceInputs["autoneg"] = args?.autoneg;
             resourceInputs["deviceMac"] = args?.deviceMac;
             resourceInputs["dot1x"] = args?.dot1x;
+            resourceInputs["eeeEnabled"] = args?.eeeEnabled;
             resourceInputs["egressRateLimit"] = args?.egressRateLimit;
             resourceInputs["excludedNetworkconfIds"] = args?.excludedNetworkconfIds;
             resourceInputs["fecMode"] = args?.fecMode;
@@ -256,8 +297,10 @@ export class DevicePort extends pulumi.CustomResource {
             resourceInputs["fullDuplex"] = args?.fullDuplex;
             resourceInputs["index"] = args?.index;
             resourceInputs["isolation"] = args?.isolation;
+            resourceInputs["linkDebounce"] = args?.linkDebounce;
             resourceInputs["lldpmed"] = args?.lldpmed;
             resourceInputs["mirrorPortIdx"] = args?.mirrorPortIdx;
+            resourceInputs["multicastRouterMode"] = args?.multicastRouterMode;
             resourceInputs["multicastRouterNetworkconfIds"] = args?.multicastRouterNetworkconfIds;
             resourceInputs["name"] = args?.name;
             resourceInputs["nativeNetworkconfId"] = args?.nativeNetworkconfId;
@@ -266,16 +309,21 @@ export class DevicePort extends pulumi.CustomResource {
             resourceInputs["portKeepaliveEnabled"] = args?.portKeepaliveEnabled;
             resourceInputs["portProfileId"] = args?.portProfileId;
             resourceInputs["portSecurity"] = args?.portSecurity;
+            resourceInputs["precisionTimeProtocolEnabled"] = args?.precisionTimeProtocolEnabled;
             resourceInputs["priorityQueue1Level"] = args?.priorityQueue1Level;
             resourceInputs["priorityQueue2Level"] = args?.priorityQueue2Level;
             resourceInputs["priorityQueue3Level"] = args?.priorityQueue3Level;
             resourceInputs["priorityQueue4Level"] = args?.priorityQueue4Level;
+            resourceInputs["qosProfile"] = args?.qosProfile;
             resourceInputs["settingPreference"] = args?.settingPreference;
             resourceInputs["site"] = args?.site;
             resourceInputs["speed"] = args?.speed;
+            resourceInputs["stablePortEnabled"] = args?.stablePortEnabled;
             resourceInputs["stormctrl"] = args?.stormctrl;
+            resourceInputs["stpBpduGuardEnabled"] = args?.stpBpduGuardEnabled;
             resourceInputs["stpEdgeState"] = args?.stpEdgeState;
             resourceInputs["stpPortMode"] = args?.stpPortMode;
+            resourceInputs["stpUplink"] = args?.stpUplink;
             resourceInputs["taggedNetworkconfIds"] = args?.taggedNetworkconfIds;
             resourceInputs["taggedVlanMgmt"] = args?.taggedVlanMgmt;
             resourceInputs["timeouts"] = args?.timeouts;
@@ -306,6 +354,10 @@ export interface DevicePortState {
      * 802.1X port authentication settings.
      */
     dot1x?: pulumi.Input<inputs.DevicePortDot1x | undefined>;
+    /**
+     * Enable Energy Efficient Ethernet (802.3az) on the port, where the switch supports it. Taken from the controller when not set.
+     */
+    eeeEnabled?: pulumi.Input<boolean | undefined>;
     /**
      * Egress rate limiting.
      */
@@ -339,6 +391,10 @@ export interface DevicePortState {
      */
     isolation?: pulumi.Input<boolean | undefined>;
     /**
+     * Link debounce for the port: delays link state changes to ignore brief interruptions and reduce link flapping. Higher values can improve stability but may slow failover or recovery. Taken from the controller when not set.
+     */
+    linkDebounce?: pulumi.Input<inputs.DevicePortLinkDebounce | undefined>;
+    /**
      * LLDP-MED settings.
      */
     lldpmed?: pulumi.Input<inputs.DevicePortLldpmed | undefined>;
@@ -346,6 +402,10 @@ export interface DevicePortState {
      * Mirror port index.
      */
     mirrorPortIdx?: pulumi.Input<number | undefined>;
+    /**
+     * Multicast router port mode: `NONE`, `ALL` (a multicast router port on every network of the port) or `CUSTOM` (on the networks in <span pulumi-lang-nodejs="`multicastRouterNetworkconfIds`" pulumi-lang-dotnet="`MulticastRouterNetworkconfIds`" pulumi-lang-go="`multicastRouterNetworkconfIds`" pulumi-lang-python="`multicast_router_networkconf_ids`" pulumi-lang-yaml="`multicastRouterNetworkconfIds`" pulumi-lang-java="`multicastRouterNetworkconfIds`" pulumi-lang-hcl="`multicast_router_networkconf_ids`">`multicastRouterNetworkconfIds`</span>, each of which needs IGMP snooping). Only managed when set: leaving it unset keeps the port's current value; once set, use `NONE` to turn it off.
+     */
+    multicastRouterMode?: pulumi.Input<string | undefined>;
     /**
      * List of network IDs for multicast router.
      */
@@ -379,6 +439,10 @@ export interface DevicePortState {
      */
     portSecurity?: pulumi.Input<inputs.DevicePortPortSecurity | undefined>;
     /**
+     * Enable Precision Time Protocol (PTP) on the port, on a switch that supports PTP and has it enabled. Taken from the controller when not set.
+     */
+    precisionTimeProtocolEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * Priority queue 1 level.
      */
     priorityQueue1Level?: pulumi.Input<number | undefined>;
@@ -395,6 +459,10 @@ export interface DevicePortState {
      */
     priorityQueue4Level?: pulumi.Input<number | undefined>;
     /**
+     * QoS profile for the port (the UI's Pro AV and custom QoS): a preset <span pulumi-lang-nodejs="`mode`" pulumi-lang-dotnet="`Mode`" pulumi-lang-go="`mode`" pulumi-lang-python="`mode`" pulumi-lang-yaml="`mode`" pulumi-lang-java="`mode`" pulumi-lang-hcl="`mode`">`mode`</span> for an AV protocol, or <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> with your own <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>. Only managed when set: leaving it unset keeps the port's current profile, and <span pulumi-lang-nodejs="`qosProfile " pulumi-lang-dotnet="`QosProfile " pulumi-lang-go="`qosProfile " pulumi-lang-python="`qos_profile " pulumi-lang-yaml="`qosProfile " pulumi-lang-java="`qosProfile " pulumi-lang-hcl="`qos_profile ">`qosProfile </span>= {}` removes it.
+     */
+    qosProfile?: pulumi.Input<inputs.DevicePortQosProfile | undefined>;
+    /**
      * Setting preference.
      */
     settingPreference?: pulumi.Input<string | undefined>;
@@ -407,9 +475,17 @@ export interface DevicePortState {
      */
     speed?: pulumi.Input<number | undefined>;
     /**
+     * The controller's <span pulumi-lang-nodejs="`stablePortEnabled`" pulumi-lang-dotnet="`StablePortEnabled`" pulumi-lang-go="`stablePortEnabled`" pulumi-lang-python="`stable_port_enabled`" pulumi-lang-yaml="`stablePortEnabled`" pulumi-lang-java="`stablePortEnabled`" pulumi-lang-hcl="`stable_port_enabled`">`stablePortEnabled`</span> setting. Taken from the controller when not set.
+     */
+    stablePortEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * Storm control settings.
      */
     stormctrl?: pulumi.Input<inputs.DevicePortStormctrl | undefined>;
+    /**
+     * Enable BPDU Guard: the switch shuts the port down if it receives STP BPDUs (a switch behind it), and the port stays down until it is re-enabled by hand. For ports facing end devices. Taken from the controller when not set.
+     */
+    stpBpduGuardEnabled?: pulumi.Input<boolean | undefined>;
     /**
      * STP edge port mode; valid values are <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span>, <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>, and <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>. An edge port (the UI's Edge port mode, <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span>) forwards as soon as its link comes up and sends no topology change when it goes up or down, for a port with an end device behind it. <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span> detects edge ports (RSTP auto-edge). Only managed when set: leaving it unset keeps the port's current value.
      */
@@ -419,7 +495,11 @@ export interface DevicePortState {
      */
     stpPortMode?: pulumi.Input<boolean | undefined>;
     /**
-     * Set of network IDs to tag on this port (the UI's Tagged VLAN Management "Custom" selection; pair with <span pulumi-lang-nodejs="`taggedVlanMgmt " pulumi-lang-dotnet="`TaggedVlanMgmt " pulumi-lang-go="`taggedVlanMgmt " pulumi-lang-python="`tagged_vlan_mgmt " pulumi-lang-yaml="`taggedVlanMgmt " pulumi-lang-java="`taggedVlanMgmt " pulumi-lang-hcl="`tagged_vlan_mgmt ">`taggedVlanMgmt </span>= "custom"`). Only managed when set: leaving it unset keeps the port's current tagged networks, and an empty set clears them.
+     * Mark the port as the preferred STP uplink (the UI's STP Uplink): on a non-root switch, the port STP keeps forwarding when it blocks redundant paths. Taken from the controller when not set.
+     */
+    stpUplink?: pulumi.Input<boolean | undefined>;
+    /**
+     * Set of network IDs to tag on this port (the UI's Tagged VLAN Management "Custom" selection; pair with <span pulumi-lang-nodejs="`taggedVlanMgmt " pulumi-lang-dotnet="`TaggedVlanMgmt " pulumi-lang-go="`taggedVlanMgmt " pulumi-lang-python="`tagged_vlan_mgmt " pulumi-lang-yaml="`taggedVlanMgmt " pulumi-lang-java="`taggedVlanMgmt " pulumi-lang-hcl="`tagged_vlan_mgmt ">`taggedVlanMgmt </span>= "custom"`). Only managed when set: leaving it unset keeps the port's current tagged networks, and an empty set clears them. The controller (checked on UniFi Network 9.5, 10.0 and 11.0) stores no tagged list and tags every network that is not in <span pulumi-lang-nodejs="`excludedNetworkconfIds`" pulumi-lang-dotnet="`ExcludedNetworkconfIds`" pulumi-lang-go="`excludedNetworkconfIds`" pulumi-lang-python="`excluded_networkconf_ids`" pulumi-lang-yaml="`excludedNetworkconfIds`" pulumi-lang-java="`excludedNetworkconfIds`" pulumi-lang-hcl="`excluded_networkconf_ids`">`excludedNetworkconfIds`</span>, so the provider writes the other networks of the site, except the port's native network, as excluded, and reads the tagged networks back from that list; a network added to the site later shows up as drift. Conflicts with <span pulumi-lang-nodejs="`excludedNetworkconfIds`" pulumi-lang-dotnet="`ExcludedNetworkconfIds`" pulumi-lang-go="`excludedNetworkconfIds`" pulumi-lang-python="`excluded_networkconf_ids`" pulumi-lang-yaml="`excludedNetworkconfIds`" pulumi-lang-java="`excludedNetworkconfIds`" pulumi-lang-hcl="`excluded_networkconf_ids`">`excludedNetworkconfIds`</span>.
      */
     taggedNetworkconfIds?: pulumi.Input<pulumi.Input<string>[] | undefined>;
     /**
@@ -454,6 +534,10 @@ export interface DevicePortArgs {
      */
     dot1x?: pulumi.Input<inputs.DevicePortDot1x | undefined>;
     /**
+     * Enable Energy Efficient Ethernet (802.3az) on the port, where the switch supports it. Taken from the controller when not set.
+     */
+    eeeEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * Egress rate limiting.
      */
     egressRateLimit?: pulumi.Input<inputs.DevicePortEgressRateLimit | undefined>;
@@ -486,6 +570,10 @@ export interface DevicePortArgs {
      */
     isolation?: pulumi.Input<boolean | undefined>;
     /**
+     * Link debounce for the port: delays link state changes to ignore brief interruptions and reduce link flapping. Higher values can improve stability but may slow failover or recovery. Taken from the controller when not set.
+     */
+    linkDebounce?: pulumi.Input<inputs.DevicePortLinkDebounce | undefined>;
+    /**
      * LLDP-MED settings.
      */
     lldpmed?: pulumi.Input<inputs.DevicePortLldpmed | undefined>;
@@ -493,6 +581,10 @@ export interface DevicePortArgs {
      * Mirror port index.
      */
     mirrorPortIdx?: pulumi.Input<number | undefined>;
+    /**
+     * Multicast router port mode: `NONE`, `ALL` (a multicast router port on every network of the port) or `CUSTOM` (on the networks in <span pulumi-lang-nodejs="`multicastRouterNetworkconfIds`" pulumi-lang-dotnet="`MulticastRouterNetworkconfIds`" pulumi-lang-go="`multicastRouterNetworkconfIds`" pulumi-lang-python="`multicast_router_networkconf_ids`" pulumi-lang-yaml="`multicastRouterNetworkconfIds`" pulumi-lang-java="`multicastRouterNetworkconfIds`" pulumi-lang-hcl="`multicast_router_networkconf_ids`">`multicastRouterNetworkconfIds`</span>, each of which needs IGMP snooping). Only managed when set: leaving it unset keeps the port's current value; once set, use `NONE` to turn it off.
+     */
+    multicastRouterMode?: pulumi.Input<string | undefined>;
     /**
      * List of network IDs for multicast router.
      */
@@ -526,6 +618,10 @@ export interface DevicePortArgs {
      */
     portSecurity?: pulumi.Input<inputs.DevicePortPortSecurity | undefined>;
     /**
+     * Enable Precision Time Protocol (PTP) on the port, on a switch that supports PTP and has it enabled. Taken from the controller when not set.
+     */
+    precisionTimeProtocolEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * Priority queue 1 level.
      */
     priorityQueue1Level?: pulumi.Input<number | undefined>;
@@ -542,6 +638,10 @@ export interface DevicePortArgs {
      */
     priorityQueue4Level?: pulumi.Input<number | undefined>;
     /**
+     * QoS profile for the port (the UI's Pro AV and custom QoS): a preset <span pulumi-lang-nodejs="`mode`" pulumi-lang-dotnet="`Mode`" pulumi-lang-go="`mode`" pulumi-lang-python="`mode`" pulumi-lang-yaml="`mode`" pulumi-lang-java="`mode`" pulumi-lang-hcl="`mode`">`mode`</span> for an AV protocol, or <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> with your own <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>. Only managed when set: leaving it unset keeps the port's current profile, and <span pulumi-lang-nodejs="`qosProfile " pulumi-lang-dotnet="`QosProfile " pulumi-lang-go="`qosProfile " pulumi-lang-python="`qos_profile " pulumi-lang-yaml="`qosProfile " pulumi-lang-java="`qosProfile " pulumi-lang-hcl="`qos_profile ">`qosProfile </span>= {}` removes it.
+     */
+    qosProfile?: pulumi.Input<inputs.DevicePortQosProfile | undefined>;
+    /**
      * Setting preference.
      */
     settingPreference?: pulumi.Input<string | undefined>;
@@ -554,9 +654,17 @@ export interface DevicePortArgs {
      */
     speed?: pulumi.Input<number | undefined>;
     /**
+     * The controller's <span pulumi-lang-nodejs="`stablePortEnabled`" pulumi-lang-dotnet="`StablePortEnabled`" pulumi-lang-go="`stablePortEnabled`" pulumi-lang-python="`stable_port_enabled`" pulumi-lang-yaml="`stablePortEnabled`" pulumi-lang-java="`stablePortEnabled`" pulumi-lang-hcl="`stable_port_enabled`">`stablePortEnabled`</span> setting. Taken from the controller when not set.
+     */
+    stablePortEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * Storm control settings.
      */
     stormctrl?: pulumi.Input<inputs.DevicePortStormctrl | undefined>;
+    /**
+     * Enable BPDU Guard: the switch shuts the port down if it receives STP BPDUs (a switch behind it), and the port stays down until it is re-enabled by hand. For ports facing end devices. Taken from the controller when not set.
+     */
+    stpBpduGuardEnabled?: pulumi.Input<boolean | undefined>;
     /**
      * STP edge port mode; valid values are <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span>, <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>, and <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>. An edge port (the UI's Edge port mode, <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span>) forwards as soon as its link comes up and sends no topology change when it goes up or down, for a port with an end device behind it. <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span> detects edge ports (RSTP auto-edge). Only managed when set: leaving it unset keeps the port's current value.
      */
@@ -566,7 +674,11 @@ export interface DevicePortArgs {
      */
     stpPortMode?: pulumi.Input<boolean | undefined>;
     /**
-     * Set of network IDs to tag on this port (the UI's Tagged VLAN Management "Custom" selection; pair with <span pulumi-lang-nodejs="`taggedVlanMgmt " pulumi-lang-dotnet="`TaggedVlanMgmt " pulumi-lang-go="`taggedVlanMgmt " pulumi-lang-python="`tagged_vlan_mgmt " pulumi-lang-yaml="`taggedVlanMgmt " pulumi-lang-java="`taggedVlanMgmt " pulumi-lang-hcl="`tagged_vlan_mgmt ">`taggedVlanMgmt </span>= "custom"`). Only managed when set: leaving it unset keeps the port's current tagged networks, and an empty set clears them.
+     * Mark the port as the preferred STP uplink (the UI's STP Uplink): on a non-root switch, the port STP keeps forwarding when it blocks redundant paths. Taken from the controller when not set.
+     */
+    stpUplink?: pulumi.Input<boolean | undefined>;
+    /**
+     * Set of network IDs to tag on this port (the UI's Tagged VLAN Management "Custom" selection; pair with <span pulumi-lang-nodejs="`taggedVlanMgmt " pulumi-lang-dotnet="`TaggedVlanMgmt " pulumi-lang-go="`taggedVlanMgmt " pulumi-lang-python="`tagged_vlan_mgmt " pulumi-lang-yaml="`taggedVlanMgmt " pulumi-lang-java="`taggedVlanMgmt " pulumi-lang-hcl="`tagged_vlan_mgmt ">`taggedVlanMgmt </span>= "custom"`). Only managed when set: leaving it unset keeps the port's current tagged networks, and an empty set clears them. The controller (checked on UniFi Network 9.5, 10.0 and 11.0) stores no tagged list and tags every network that is not in <span pulumi-lang-nodejs="`excludedNetworkconfIds`" pulumi-lang-dotnet="`ExcludedNetworkconfIds`" pulumi-lang-go="`excludedNetworkconfIds`" pulumi-lang-python="`excluded_networkconf_ids`" pulumi-lang-yaml="`excludedNetworkconfIds`" pulumi-lang-java="`excludedNetworkconfIds`" pulumi-lang-hcl="`excluded_networkconf_ids`">`excludedNetworkconfIds`</span>, so the provider writes the other networks of the site, except the port's native network, as excluded, and reads the tagged networks back from that list; a network added to the site later shows up as drift. Conflicts with <span pulumi-lang-nodejs="`excludedNetworkconfIds`" pulumi-lang-dotnet="`ExcludedNetworkconfIds`" pulumi-lang-go="`excludedNetworkconfIds`" pulumi-lang-python="`excluded_networkconf_ids`" pulumi-lang-yaml="`excludedNetworkconfIds`" pulumi-lang-java="`excludedNetworkconfIds`" pulumi-lang-hcl="`excluded_networkconf_ids`">`excludedNetworkconfIds`</span>.
      */
     taggedNetworkconfIds?: pulumi.Input<pulumi.Input<string>[] | undefined>;
     /**

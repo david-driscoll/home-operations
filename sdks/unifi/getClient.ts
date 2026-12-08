@@ -29,9 +29,11 @@ export interface GetClientArgs {
  */
 export interface GetClientResult {
     readonly blocked: boolean;
+    readonly devIdOverride: number;
     readonly displayName: string;
     readonly fixedApMac: string;
     readonly fixedIp: string;
+    readonly fixedIpNetworkId: string;
     readonly groups: string[];
     readonly hostname: string;
     readonly id: string;

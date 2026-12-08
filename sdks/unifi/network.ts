@@ -102,7 +102,7 @@ export class Network extends pulumi.CustomResource {
      */
     declare public readonly lteLan: pulumi.Output<boolean>;
     /**
-     * Specifies whether mDNS is enabled. This is read back from the controller rather than defaulted: some controllers (notably UniFi OS gateways) ignore <span pulumi-lang-nodejs="`mdnsEnabled`" pulumi-lang-dotnet="`MdnsEnabled`" pulumi-lang-go="`mdnsEnabled`" pulumi-lang-python="`mdns_enabled`" pulumi-lang-yaml="`mdnsEnabled`" pulumi-lang-java="`mdnsEnabled`" pulumi-lang-hcl="`mdns_enabled`">`mdnsEnabled`</span> at create/update time and always store <span pulumi-lang-nodejs="`false`" pulumi-lang-dotnet="`False`" pulumi-lang-go="`false`" pulumi-lang-python="`false`" pulumi-lang-yaml="`false`" pulumi-lang-java="`false`" pulumi-lang-hcl="`false`">`false`</span>, so forcing a <span pulumi-lang-nodejs="`true`" pulumi-lang-dotnet="`True`" pulumi-lang-go="`true`" pulumi-lang-python="`true`" pulumi-lang-yaml="`true`" pulumi-lang-java="`true`" pulumi-lang-hcl="`true`">`true`</span> default produced a "provider produced inconsistent result after apply" error.
+     * Specifies whether mDNS is enabled. This is read back from the controller rather than defaulted: some controllers (notably UniFi OS gateways) ignore <span pulumi-lang-nodejs="`mdnsEnabled`" pulumi-lang-dotnet="`MdnsEnabled`" pulumi-lang-go="`mdnsEnabled`" pulumi-lang-python="`mdns_enabled`" pulumi-lang-yaml="`mdnsEnabled`" pulumi-lang-java="`mdnsEnabled`" pulumi-lang-hcl="`mdns_enabled`">`mdnsEnabled`</span> at create/update time and always store <span pulumi-lang-nodejs="`false`" pulumi-lang-dotnet="`False`" pulumi-lang-go="`false`" pulumi-lang-python="`false`" pulumi-lang-yaml="`false`" pulumi-lang-java="`false`" pulumi-lang-hcl="`false`">`false`</span>, so forcing a <span pulumi-lang-nodejs="`true`" pulumi-lang-dotnet="`True`" pulumi-lang-go="`true`" pulumi-lang-python="`true`" pulumi-lang-yaml="`true`" pulumi-lang-java="`true`" pulumi-lang-hcl="`true`">`true`</span> default produced a "provider produced inconsistent result after apply" error. On Network 11 and later the flag mirrors <span pulumi-lang-nodejs="`unifi.Setting`" pulumi-lang-dotnet="`unifi.Setting`" pulumi-lang-go="`Setting`" pulumi-lang-python="`Setting`" pulumi-lang-yaml="`unifi.Setting`" pulumi-lang-java="`unifi.Setting`" pulumi-lang-hcl="`unifi_setting`">`unifi.Setting`</span>'s `mdns.enabled_for_network_ids` and writes to it are ignored; choose the networks there.
      */
     declare public readonly multicastDns: pulumi.Output<boolean>;
     /**
@@ -138,6 +138,10 @@ export class Network extends pulumi.CustomResource {
      */
     declare public readonly thirdPartyGateway: pulumi.Output<boolean>;
     declare public readonly timeouts: pulumi.Output<outputs.NetworkTimeouts | undefined>;
+    /**
+     * Specifies whether the gateway's UPnP service answers on this network (Settings > Internet > UPnP, per network). UPnP itself is enabled site-wide with <span pulumi-lang-nodejs="`unifi.Setting`" pulumi-lang-dotnet="`unifi.Setting`" pulumi-lang-go="`Setting`" pulumi-lang-python="`Setting`" pulumi-lang-yaml="`unifi.Setting`" pulumi-lang-java="`unifi.Setting`" pulumi-lang-hcl="`unifi_setting`">`unifi.Setting`</span>'s `usg.upnp`. Applies to <span pulumi-lang-nodejs="`corporate`" pulumi-lang-dotnet="`Corporate`" pulumi-lang-go="`corporate`" pulumi-lang-python="`corporate`" pulumi-lang-yaml="`corporate`" pulumi-lang-java="`corporate`" pulumi-lang-hcl="`corporate`">`corporate`</span> and <span pulumi-lang-nodejs="`guest`" pulumi-lang-dotnet="`Guest`" pulumi-lang-go="`guest`" pulumi-lang-python="`guest`" pulumi-lang-yaml="`guest`" pulumi-lang-java="`guest`" pulumi-lang-hcl="`guest`">`guest`</span> networks. Taken from the controller when not set.
+     */
+    declare public readonly upnpLanEnabled: pulumi.Output<boolean>;
     /**
      * The VLAN ID for the network.
      */
@@ -180,6 +184,7 @@ export class Network extends pulumi.CustomResource {
             resourceInputs["subnet"] = state?.subnet;
             resourceInputs["thirdPartyGateway"] = state?.thirdPartyGateway;
             resourceInputs["timeouts"] = state?.timeouts;
+            resourceInputs["upnpLanEnabled"] = state?.upnpLanEnabled;
             resourceInputs["vlan"] = state?.vlan;
         } else {
             const args = argsOrState as NetworkArgs | undefined;
@@ -207,6 +212,7 @@ export class Network extends pulumi.CustomResource {
             resourceInputs["subnet"] = args?.subnet;
             resourceInputs["thirdPartyGateway"] = args?.thirdPartyGateway;
             resourceInputs["timeouts"] = args?.timeouts;
+            resourceInputs["upnpLanEnabled"] = args?.upnpLanEnabled;
             resourceInputs["vlan"] = args?.vlan;
         }
         opts = pulumi.mergeOptions(utilities.resourceOptsDefaults(), opts);
@@ -275,7 +281,7 @@ export interface NetworkState {
      */
     lteLan?: pulumi.Input<boolean | undefined>;
     /**
-     * Specifies whether mDNS is enabled. This is read back from the controller rather than defaulted: some controllers (notably UniFi OS gateways) ignore <span pulumi-lang-nodejs="`mdnsEnabled`" pulumi-lang-dotnet="`MdnsEnabled`" pulumi-lang-go="`mdnsEnabled`" pulumi-lang-python="`mdns_enabled`" pulumi-lang-yaml="`mdnsEnabled`" pulumi-lang-java="`mdnsEnabled`" pulumi-lang-hcl="`mdns_enabled`">`mdnsEnabled`</span> at create/update time and always store <span pulumi-lang-nodejs="`false`" pulumi-lang-dotnet="`False`" pulumi-lang-go="`false`" pulumi-lang-python="`false`" pulumi-lang-yaml="`false`" pulumi-lang-java="`false`" pulumi-lang-hcl="`false`">`false`</span>, so forcing a <span pulumi-lang-nodejs="`true`" pulumi-lang-dotnet="`True`" pulumi-lang-go="`true`" pulumi-lang-python="`true`" pulumi-lang-yaml="`true`" pulumi-lang-java="`true`" pulumi-lang-hcl="`true`">`true`</span> default produced a "provider produced inconsistent result after apply" error.
+     * Specifies whether mDNS is enabled. This is read back from the controller rather than defaulted: some controllers (notably UniFi OS gateways) ignore <span pulumi-lang-nodejs="`mdnsEnabled`" pulumi-lang-dotnet="`MdnsEnabled`" pulumi-lang-go="`mdnsEnabled`" pulumi-lang-python="`mdns_enabled`" pulumi-lang-yaml="`mdnsEnabled`" pulumi-lang-java="`mdnsEnabled`" pulumi-lang-hcl="`mdns_enabled`">`mdnsEnabled`</span> at create/update time and always store <span pulumi-lang-nodejs="`false`" pulumi-lang-dotnet="`False`" pulumi-lang-go="`false`" pulumi-lang-python="`false`" pulumi-lang-yaml="`false`" pulumi-lang-java="`false`" pulumi-lang-hcl="`false`">`false`</span>, so forcing a <span pulumi-lang-nodejs="`true`" pulumi-lang-dotnet="`True`" pulumi-lang-go="`true`" pulumi-lang-python="`true`" pulumi-lang-yaml="`true`" pulumi-lang-java="`true`" pulumi-lang-hcl="`true`">`true`</span> default produced a "provider produced inconsistent result after apply" error. On Network 11 and later the flag mirrors <span pulumi-lang-nodejs="`unifi.Setting`" pulumi-lang-dotnet="`unifi.Setting`" pulumi-lang-go="`Setting`" pulumi-lang-python="`Setting`" pulumi-lang-yaml="`unifi.Setting`" pulumi-lang-java="`unifi.Setting`" pulumi-lang-hcl="`unifi_setting`">`unifi.Setting`</span>'s `mdns.enabled_for_network_ids` and writes to it are ignored; choose the networks there.
      */
     multicastDns?: pulumi.Input<boolean | undefined>;
     /**
@@ -311,6 +317,10 @@ export interface NetworkState {
      */
     thirdPartyGateway?: pulumi.Input<boolean | undefined>;
     timeouts?: pulumi.Input<inputs.NetworkTimeouts | undefined>;
+    /**
+     * Specifies whether the gateway's UPnP service answers on this network (Settings > Internet > UPnP, per network). UPnP itself is enabled site-wide with <span pulumi-lang-nodejs="`unifi.Setting`" pulumi-lang-dotnet="`unifi.Setting`" pulumi-lang-go="`Setting`" pulumi-lang-python="`Setting`" pulumi-lang-yaml="`unifi.Setting`" pulumi-lang-java="`unifi.Setting`" pulumi-lang-hcl="`unifi_setting`">`unifi.Setting`</span>'s `usg.upnp`. Applies to <span pulumi-lang-nodejs="`corporate`" pulumi-lang-dotnet="`Corporate`" pulumi-lang-go="`corporate`" pulumi-lang-python="`corporate`" pulumi-lang-yaml="`corporate`" pulumi-lang-java="`corporate`" pulumi-lang-hcl="`corporate`">`corporate`</span> and <span pulumi-lang-nodejs="`guest`" pulumi-lang-dotnet="`Guest`" pulumi-lang-go="`guest`" pulumi-lang-python="`guest`" pulumi-lang-yaml="`guest`" pulumi-lang-java="`guest`" pulumi-lang-hcl="`guest`">`guest`</span> networks. Taken from the controller when not set.
+     */
+    upnpLanEnabled?: pulumi.Input<boolean | undefined>;
     /**
      * The VLAN ID for the network.
      */
@@ -378,7 +388,7 @@ export interface NetworkArgs {
      */
     lteLan?: pulumi.Input<boolean | undefined>;
     /**
-     * Specifies whether mDNS is enabled. This is read back from the controller rather than defaulted: some controllers (notably UniFi OS gateways) ignore <span pulumi-lang-nodejs="`mdnsEnabled`" pulumi-lang-dotnet="`MdnsEnabled`" pulumi-lang-go="`mdnsEnabled`" pulumi-lang-python="`mdns_enabled`" pulumi-lang-yaml="`mdnsEnabled`" pulumi-lang-java="`mdnsEnabled`" pulumi-lang-hcl="`mdns_enabled`">`mdnsEnabled`</span> at create/update time and always store <span pulumi-lang-nodejs="`false`" pulumi-lang-dotnet="`False`" pulumi-lang-go="`false`" pulumi-lang-python="`false`" pulumi-lang-yaml="`false`" pulumi-lang-java="`false`" pulumi-lang-hcl="`false`">`false`</span>, so forcing a <span pulumi-lang-nodejs="`true`" pulumi-lang-dotnet="`True`" pulumi-lang-go="`true`" pulumi-lang-python="`true`" pulumi-lang-yaml="`true`" pulumi-lang-java="`true`" pulumi-lang-hcl="`true`">`true`</span> default produced a "provider produced inconsistent result after apply" error.
+     * Specifies whether mDNS is enabled. This is read back from the controller rather than defaulted: some controllers (notably UniFi OS gateways) ignore <span pulumi-lang-nodejs="`mdnsEnabled`" pulumi-lang-dotnet="`MdnsEnabled`" pulumi-lang-go="`mdnsEnabled`" pulumi-lang-python="`mdns_enabled`" pulumi-lang-yaml="`mdnsEnabled`" pulumi-lang-java="`mdnsEnabled`" pulumi-lang-hcl="`mdns_enabled`">`mdnsEnabled`</span> at create/update time and always store <span pulumi-lang-nodejs="`false`" pulumi-lang-dotnet="`False`" pulumi-lang-go="`false`" pulumi-lang-python="`false`" pulumi-lang-yaml="`false`" pulumi-lang-java="`false`" pulumi-lang-hcl="`false`">`false`</span>, so forcing a <span pulumi-lang-nodejs="`true`" pulumi-lang-dotnet="`True`" pulumi-lang-go="`true`" pulumi-lang-python="`true`" pulumi-lang-yaml="`true`" pulumi-lang-java="`true`" pulumi-lang-hcl="`true`">`true`</span> default produced a "provider produced inconsistent result after apply" error. On Network 11 and later the flag mirrors <span pulumi-lang-nodejs="`unifi.Setting`" pulumi-lang-dotnet="`unifi.Setting`" pulumi-lang-go="`Setting`" pulumi-lang-python="`Setting`" pulumi-lang-yaml="`unifi.Setting`" pulumi-lang-java="`unifi.Setting`" pulumi-lang-hcl="`unifi_setting`">`unifi.Setting`</span>'s `mdns.enabled_for_network_ids` and writes to it are ignored; choose the networks there.
      */
     multicastDns?: pulumi.Input<boolean | undefined>;
     /**
@@ -414,6 +424,10 @@ export interface NetworkArgs {
      */
     thirdPartyGateway?: pulumi.Input<boolean | undefined>;
     timeouts?: pulumi.Input<inputs.NetworkTimeouts | undefined>;
+    /**
+     * Specifies whether the gateway's UPnP service answers on this network (Settings > Internet > UPnP, per network). UPnP itself is enabled site-wide with <span pulumi-lang-nodejs="`unifi.Setting`" pulumi-lang-dotnet="`unifi.Setting`" pulumi-lang-go="`Setting`" pulumi-lang-python="`Setting`" pulumi-lang-yaml="`unifi.Setting`" pulumi-lang-java="`unifi.Setting`" pulumi-lang-hcl="`unifi_setting`">`unifi.Setting`</span>'s `usg.upnp`. Applies to <span pulumi-lang-nodejs="`corporate`" pulumi-lang-dotnet="`Corporate`" pulumi-lang-go="`corporate`" pulumi-lang-python="`corporate`" pulumi-lang-yaml="`corporate`" pulumi-lang-java="`corporate`" pulumi-lang-hcl="`corporate`">`corporate`</span> and <span pulumi-lang-nodejs="`guest`" pulumi-lang-dotnet="`Guest`" pulumi-lang-go="`guest`" pulumi-lang-python="`guest`" pulumi-lang-yaml="`guest`" pulumi-lang-java="`guest`" pulumi-lang-hcl="`guest`">`guest`</span> networks. Taken from the controller when not set.
+     */
+    upnpLanEnabled?: pulumi.Input<boolean | undefined>;
     /**
      * The VLAN ID for the network.
      */

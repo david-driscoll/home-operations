@@ -233,6 +233,11 @@ export type Wan = import("./wan").Wan;
 export const Wan: typeof import("./wan").Wan = null as any;
 utilities.lazyLoad(exports, ["Wan"], () => require("./wan"));
 
+export { WanSlaArgs, WanSlaState } from "./wanSla";
+export type WanSla = import("./wanSla").WanSla;
+export const WanSla: typeof import("./wanSla").WanSla = null as any;
+utilities.lazyLoad(exports, ["WanSla"], () => require("./wanSla"));
+
 export { WireguardPeerArgs, WireguardPeerState } from "./wireguardPeer";
 export type WireguardPeer = import("./wireguardPeer").WireguardPeer;
 export const WireguardPeer: typeof import("./wireguardPeer").WireguardPeer = null as any;
@@ -319,6 +324,8 @@ const _module = {
                 return new VpnServer(name, <any>undefined, { urn })
             case "unifi:index/wan:Wan":
                 return new Wan(name, <any>undefined, { urn })
+            case "unifi:index/wanSla:WanSla":
+                return new WanSla(name, <any>undefined, { urn })
             case "unifi:index/wireguardPeer:WireguardPeer":
                 return new WireguardPeer(name, <any>undefined, { urn })
             case "unifi:index/wlan:Wlan":
@@ -359,6 +366,7 @@ pulumi.runtime.registerResourceModule("unifi", "index/trafficRoute", _module)
 pulumi.runtime.registerResourceModule("unifi", "index/vpnClient", _module)
 pulumi.runtime.registerResourceModule("unifi", "index/vpnServer", _module)
 pulumi.runtime.registerResourceModule("unifi", "index/wan", _module)
+pulumi.runtime.registerResourceModule("unifi", "index/wanSla", _module)
 pulumi.runtime.registerResourceModule("unifi", "index/wireguardPeer", _module)
 pulumi.runtime.registerResourceModule("unifi", "index/wlan", _module)
 pulumi.runtime.registerResourcePackage("unifi", {

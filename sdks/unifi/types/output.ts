@@ -362,6 +362,17 @@ export interface DevicePortEgressRateLimit {
     kbps: number;
 }
 
+export interface DevicePortLinkDebounce {
+    /**
+     * Let the switch's global link debounce setting decide (the UI's "Automatically set"); <span pulumi-lang-nodejs="`delay`" pulumi-lang-dotnet="`Delay`" pulumi-lang-go="`delay`" pulumi-lang-python="`delay`" pulumi-lang-yaml="`delay`" pulumi-lang-java="`delay`" pulumi-lang-hcl="`delay`">`delay`</span> is then not used. Taken from the controller when not set.
+     */
+    auto: boolean;
+    /**
+     * How long a link state change must last before the port acts on it, as a Go duration string (e.g. <span pulumi-lang-nodejs="`500ms`" pulumi-lang-dotnet="`500ms`" pulumi-lang-go="`500ms`" pulumi-lang-python="`500ms`" pulumi-lang-yaml="`500ms`" pulumi-lang-java="`500ms`" pulumi-lang-hcl="`500ms`">`500ms`</span>, <span pulumi-lang-nodejs="`2s`" pulumi-lang-dotnet="`2s`" pulumi-lang-go="`2s`" pulumi-lang-python="`2s`" pulumi-lang-yaml="`2s`" pulumi-lang-java="`2s`" pulumi-lang-hcl="`2s`">`2s`</span>): <span pulumi-lang-nodejs="`0s`" pulumi-lang-dotnet="`0s`" pulumi-lang-go="`0s`" pulumi-lang-python="`0s`" pulumi-lang-yaml="`0s`" pulumi-lang-java="`0s`" pulumi-lang-hcl="`0s`">`0s`</span> to <span pulumi-lang-nodejs="`5s`" pulumi-lang-dotnet="`5s`" pulumi-lang-go="`5s`" pulumi-lang-python="`5s`" pulumi-lang-yaml="`5s`" pulumi-lang-java="`5s`" pulumi-lang-hcl="`5s`">`5s`</span> in steps of <span pulumi-lang-nodejs="`100ms`" pulumi-lang-dotnet="`100ms`" pulumi-lang-go="`100ms`" pulumi-lang-python="`100ms`" pulumi-lang-yaml="`100ms`" pulumi-lang-java="`100ms`" pulumi-lang-hcl="`100ms`">`100ms`</span>. Taken from the controller when not set.
+     */
+    delay: string;
+}
+
 export interface DevicePortLldpmed {
     /**
      * Enable LLDP-MED.
@@ -386,6 +397,10 @@ export interface DevicePortOverride {
      * 802.1X port authentication settings.
      */
     dot1x: outputs.DevicePortOverrideDot1x;
+    /**
+     * Enable Energy Efficient Ethernet (802.3az) on the port, where the switch supports it. Taken from the controller when not set.
+     */
+    eeeEnabled: boolean;
     /**
      * Egress rate limiting.
      */
@@ -419,6 +434,10 @@ export interface DevicePortOverride {
      */
     isolation: boolean;
     /**
+     * Link debounce for the port: delays link state changes to ignore brief interruptions and reduce link flapping. Higher values can improve stability but may slow failover or recovery. Taken from the controller when not set.
+     */
+    linkDebounce: outputs.DevicePortOverrideLinkDebounce;
+    /**
      * LLDP-MED settings.
      */
     lldpmed: outputs.DevicePortOverrideLldpmed;
@@ -426,6 +445,10 @@ export interface DevicePortOverride {
      * Mirror port index.
      */
     mirrorPortIdx?: number;
+    /**
+     * Multicast router port mode: `NONE`, `ALL` (a multicast router port on every network of the port) or `CUSTOM` (on the networks in <span pulumi-lang-nodejs="`multicastRouterNetworkconfIds`" pulumi-lang-dotnet="`MulticastRouterNetworkconfIds`" pulumi-lang-go="`multicastRouterNetworkconfIds`" pulumi-lang-python="`multicast_router_networkconf_ids`" pulumi-lang-yaml="`multicastRouterNetworkconfIds`" pulumi-lang-java="`multicastRouterNetworkconfIds`" pulumi-lang-hcl="`multicast_router_networkconf_ids`">`multicastRouterNetworkconfIds`</span>, each of which needs IGMP snooping). Only managed when set: leaving it unset keeps the port's current value; once set, use `NONE` to turn it off.
+     */
+    multicastRouterMode?: string;
     /**
      * List of network IDs for multicast router.
      */
@@ -459,6 +482,10 @@ export interface DevicePortOverride {
      */
     portSecurity: outputs.DevicePortOverridePortSecurity;
     /**
+     * Enable Precision Time Protocol (PTP) on the port, on a switch that supports PTP and has it enabled. Taken from the controller when not set.
+     */
+    precisionTimeProtocolEnabled: boolean;
+    /**
      * Priority queue 1 level.
      */
     priorityQueue1Level?: number;
@@ -475,6 +502,10 @@ export interface DevicePortOverride {
      */
     priorityQueue4Level?: number;
     /**
+     * QoS profile for the port (the UI's Pro AV and custom QoS): a preset <span pulumi-lang-nodejs="`mode`" pulumi-lang-dotnet="`Mode`" pulumi-lang-go="`mode`" pulumi-lang-python="`mode`" pulumi-lang-yaml="`mode`" pulumi-lang-java="`mode`" pulumi-lang-hcl="`mode`">`mode`</span> for an AV protocol, or <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> with your own <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>. Only managed when set: leaving it unset keeps the port's current profile, and <span pulumi-lang-nodejs="`qosProfile " pulumi-lang-dotnet="`QosProfile " pulumi-lang-go="`qosProfile " pulumi-lang-python="`qos_profile " pulumi-lang-yaml="`qosProfile " pulumi-lang-java="`qosProfile " pulumi-lang-hcl="`qos_profile ">`qosProfile </span>= {}` removes it.
+     */
+    qosProfile?: outputs.DevicePortOverrideQosProfile;
+    /**
      * Setting preference.
      */
     settingPreference?: string;
@@ -483,9 +514,17 @@ export interface DevicePortOverride {
      */
     speed?: number;
     /**
+     * The controller's <span pulumi-lang-nodejs="`stablePortEnabled`" pulumi-lang-dotnet="`StablePortEnabled`" pulumi-lang-go="`stablePortEnabled`" pulumi-lang-python="`stable_port_enabled`" pulumi-lang-yaml="`stablePortEnabled`" pulumi-lang-java="`stablePortEnabled`" pulumi-lang-hcl="`stable_port_enabled`">`stablePortEnabled`</span> setting. Taken from the controller when not set.
+     */
+    stablePortEnabled: boolean;
+    /**
      * Storm control settings.
      */
     stormctrl: outputs.DevicePortOverrideStormctrl;
+    /**
+     * Enable BPDU Guard: the switch shuts the port down if it receives STP BPDUs (a switch behind it), and the port stays down until it is re-enabled by hand. For ports facing end devices. Taken from the controller when not set.
+     */
+    stpBpduGuardEnabled: boolean;
     /**
      * STP edge port mode; valid values are <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span>, <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>, and <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>. An edge port (the UI's Edge port mode, <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span>) forwards as soon as its link comes up and sends no topology change when it goes up or down, for a port with an end device behind it. <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span> detects edge ports (RSTP auto-edge). Only managed when set: leaving it unset keeps the port's current value.
      */
@@ -495,7 +534,11 @@ export interface DevicePortOverride {
      */
     stpPortMode: boolean;
     /**
-     * Set of network IDs to tag on this port (the UI's Tagged VLAN Management "Custom" selection; pair with <span pulumi-lang-nodejs="`taggedVlanMgmt " pulumi-lang-dotnet="`TaggedVlanMgmt " pulumi-lang-go="`taggedVlanMgmt " pulumi-lang-python="`tagged_vlan_mgmt " pulumi-lang-yaml="`taggedVlanMgmt " pulumi-lang-java="`taggedVlanMgmt " pulumi-lang-hcl="`tagged_vlan_mgmt ">`taggedVlanMgmt </span>= "custom"`). Only managed when set: leaving it unset keeps the port's current tagged networks, and an empty set clears them.
+     * Mark the port as the preferred STP uplink (the UI's STP Uplink): on a non-root switch, the port STP keeps forwarding when it blocks redundant paths. Taken from the controller when not set.
+     */
+    stpUplink: boolean;
+    /**
+     * Set of network IDs to tag on this port (the UI's Tagged VLAN Management "Custom" selection; pair with <span pulumi-lang-nodejs="`taggedVlanMgmt " pulumi-lang-dotnet="`TaggedVlanMgmt " pulumi-lang-go="`taggedVlanMgmt " pulumi-lang-python="`tagged_vlan_mgmt " pulumi-lang-yaml="`taggedVlanMgmt " pulumi-lang-java="`taggedVlanMgmt " pulumi-lang-hcl="`tagged_vlan_mgmt ">`taggedVlanMgmt </span>= "custom"`). Only managed when set: leaving it unset keeps the port's current tagged networks, and an empty set clears them. The controller (checked on UniFi Network 9.5, 10.0 and 11.0) stores no tagged list and tags every network that is not in <span pulumi-lang-nodejs="`excludedNetworkconfIds`" pulumi-lang-dotnet="`ExcludedNetworkconfIds`" pulumi-lang-go="`excludedNetworkconfIds`" pulumi-lang-python="`excluded_networkconf_ids`" pulumi-lang-yaml="`excludedNetworkconfIds`" pulumi-lang-java="`excludedNetworkconfIds`" pulumi-lang-hcl="`excluded_networkconf_ids`">`excludedNetworkconfIds`</span>, so the provider writes the other networks of the site, except the port's native network, as excluded, and reads the tagged networks back from that list; a network added to the site later shows up as drift. Conflicts with <span pulumi-lang-nodejs="`excludedNetworkconfIds`" pulumi-lang-dotnet="`ExcludedNetworkconfIds`" pulumi-lang-go="`excludedNetworkconfIds`" pulumi-lang-python="`excluded_networkconf_ids`" pulumi-lang-yaml="`excludedNetworkconfIds`" pulumi-lang-java="`excludedNetworkconfIds`" pulumi-lang-hcl="`excluded_networkconf_ids`">`excludedNetworkconfIds`</span>.
      */
     taggedNetworkconfIds?: string[];
     /**
@@ -530,6 +573,17 @@ export interface DevicePortOverrideEgressRateLimit {
     kbps: number;
 }
 
+export interface DevicePortOverrideLinkDebounce {
+    /**
+     * Let the switch's global link debounce setting decide (the UI's "Automatically set"); <span pulumi-lang-nodejs="`delay`" pulumi-lang-dotnet="`Delay`" pulumi-lang-go="`delay`" pulumi-lang-python="`delay`" pulumi-lang-yaml="`delay`" pulumi-lang-java="`delay`" pulumi-lang-hcl="`delay`">`delay`</span> is then not used. Taken from the controller when not set.
+     */
+    auto: boolean;
+    /**
+     * How long a link state change must last before the port acts on it, as a Go duration string (e.g. <span pulumi-lang-nodejs="`500ms`" pulumi-lang-dotnet="`500ms`" pulumi-lang-go="`500ms`" pulumi-lang-python="`500ms`" pulumi-lang-yaml="`500ms`" pulumi-lang-java="`500ms`" pulumi-lang-hcl="`500ms`">`500ms`</span>, <span pulumi-lang-nodejs="`2s`" pulumi-lang-dotnet="`2s`" pulumi-lang-go="`2s`" pulumi-lang-python="`2s`" pulumi-lang-yaml="`2s`" pulumi-lang-java="`2s`" pulumi-lang-hcl="`2s`">`2s`</span>): <span pulumi-lang-nodejs="`0s`" pulumi-lang-dotnet="`0s`" pulumi-lang-go="`0s`" pulumi-lang-python="`0s`" pulumi-lang-yaml="`0s`" pulumi-lang-java="`0s`" pulumi-lang-hcl="`0s`">`0s`</span> to <span pulumi-lang-nodejs="`5s`" pulumi-lang-dotnet="`5s`" pulumi-lang-go="`5s`" pulumi-lang-python="`5s`" pulumi-lang-yaml="`5s`" pulumi-lang-java="`5s`" pulumi-lang-hcl="`5s`">`5s`</span> in steps of <span pulumi-lang-nodejs="`100ms`" pulumi-lang-dotnet="`100ms`" pulumi-lang-go="`100ms`" pulumi-lang-python="`100ms`" pulumi-lang-yaml="`100ms`" pulumi-lang-java="`100ms`" pulumi-lang-hcl="`100ms`">`100ms`</span>. Taken from the controller when not set.
+     */
+    delay: string;
+}
+
 export interface DevicePortOverrideLldpmed {
     /**
      * Enable LLDP-MED.
@@ -550,6 +604,74 @@ export interface DevicePortOverridePortSecurity {
      * List of MAC addresses allowed when port security is enabled.
      */
     macAddresses: string[];
+}
+
+export interface DevicePortOverrideQosProfile {
+    /**
+     * The QoS profile: <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> (use <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>), or a Pro AV preset: <span pulumi-lang-nodejs="`unifiPlay`" pulumi-lang-dotnet="`UnifiPlay`" pulumi-lang-go="`unifiPlay`" pulumi-lang-python="`unifi_play`" pulumi-lang-yaml="`unifiPlay`" pulumi-lang-java="`unifiPlay`" pulumi-lang-hcl="`unifi_play`">`unifiPlay`</span>, <span pulumi-lang-nodejs="`aes67Audio`" pulumi-lang-dotnet="`Aes67Audio`" pulumi-lang-go="`aes67Audio`" pulumi-lang-python="`aes67_audio`" pulumi-lang-yaml="`aes67Audio`" pulumi-lang-java="`aes67Audio`" pulumi-lang-hcl="`aes67_audio`">`aes67Audio`</span>, <span pulumi-lang-nodejs="`crestronAudioVideo`" pulumi-lang-dotnet="`CrestronAudioVideo`" pulumi-lang-go="`crestronAudioVideo`" pulumi-lang-python="`crestron_audio_video`" pulumi-lang-yaml="`crestronAudioVideo`" pulumi-lang-java="`crestronAudioVideo`" pulumi-lang-hcl="`crestron_audio_video`">`crestronAudioVideo`</span>, <span pulumi-lang-nodejs="`danteAudio`" pulumi-lang-dotnet="`DanteAudio`" pulumi-lang-go="`danteAudio`" pulumi-lang-python="`dante_audio`" pulumi-lang-yaml="`danteAudio`" pulumi-lang-java="`danteAudio`" pulumi-lang-hcl="`dante_audio`">`danteAudio`</span>, <span pulumi-lang-nodejs="`ndiAes67Audio`" pulumi-lang-dotnet="`NdiAes67Audio`" pulumi-lang-go="`ndiAes67Audio`" pulumi-lang-python="`ndi_aes67_audio`" pulumi-lang-yaml="`ndiAes67Audio`" pulumi-lang-java="`ndiAes67Audio`" pulumi-lang-hcl="`ndi_aes67_audio`">`ndiAes67Audio`</span>, <span pulumi-lang-nodejs="`ndiDanteAudio`" pulumi-lang-dotnet="`NdiDanteAudio`" pulumi-lang-go="`ndiDanteAudio`" pulumi-lang-python="`ndi_dante_audio`" pulumi-lang-yaml="`ndiDanteAudio`" pulumi-lang-java="`ndiDanteAudio`" pulumi-lang-hcl="`ndi_dante_audio`">`ndiDanteAudio`</span>, <span pulumi-lang-nodejs="`qsysAudioVideo`" pulumi-lang-dotnet="`QsysAudioVideo`" pulumi-lang-go="`qsysAudioVideo`" pulumi-lang-python="`qsys_audio_video`" pulumi-lang-yaml="`qsysAudioVideo`" pulumi-lang-java="`qsysAudioVideo`" pulumi-lang-hcl="`qsys_audio_video`">`qsysAudioVideo`</span>, <span pulumi-lang-nodejs="`qsysVideoDanteAudio`" pulumi-lang-dotnet="`QsysVideoDanteAudio`" pulumi-lang-go="`qsysVideoDanteAudio`" pulumi-lang-python="`qsys_video_dante_audio`" pulumi-lang-yaml="`qsysVideoDanteAudio`" pulumi-lang-java="`qsysVideoDanteAudio`" pulumi-lang-hcl="`qsys_video_dante_audio`">`qsysVideoDanteAudio`</span>, <span pulumi-lang-nodejs="`sdvoeAes67Audio`" pulumi-lang-dotnet="`SdvoeAes67Audio`" pulumi-lang-go="`sdvoeAes67Audio`" pulumi-lang-python="`sdvoe_aes67_audio`" pulumi-lang-yaml="`sdvoeAes67Audio`" pulumi-lang-java="`sdvoeAes67Audio`" pulumi-lang-hcl="`sdvoe_aes67_audio`">`sdvoeAes67Audio`</span>, <span pulumi-lang-nodejs="`sdvoeDanteAudio`" pulumi-lang-dotnet="`SdvoeDanteAudio`" pulumi-lang-go="`sdvoeDanteAudio`" pulumi-lang-python="`sdvoe_dante_audio`" pulumi-lang-yaml="`sdvoeDanteAudio`" pulumi-lang-java="`sdvoeDanteAudio`" pulumi-lang-hcl="`sdvoe_dante_audio`">`sdvoeDanteAudio`</span> or <span pulumi-lang-nodejs="`shureAudio`" pulumi-lang-dotnet="`ShureAudio`" pulumi-lang-go="`shureAudio`" pulumi-lang-python="`shure_audio`" pulumi-lang-yaml="`shureAudio`" pulumi-lang-java="`shureAudio`" pulumi-lang-hcl="`shure_audio`">`shureAudio`</span>, or <span pulumi-lang-nodejs="`smpteSt2110`" pulumi-lang-dotnet="`SmpteSt2110`" pulumi-lang-go="`smpteSt2110`" pulumi-lang-python="`smpte_st2110`" pulumi-lang-yaml="`smpteSt2110`" pulumi-lang-java="`smpteSt2110`" pulumi-lang-hcl="`smpte_st2110`">`smpteSt2110`</span>.
+     */
+    mode: string;
+    /**
+     * The <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> profile's policies, in order: traffic that matches <span pulumi-lang-nodejs="`matching`" pulumi-lang-dotnet="`Matching`" pulumi-lang-go="`matching`" pulumi-lang-python="`matching`" pulumi-lang-yaml="`matching`" pulumi-lang-java="`matching`" pulumi-lang-hcl="`matching`">`matching`</span> gets the <span pulumi-lang-nodejs="`marking`" pulumi-lang-dotnet="`Marking`" pulumi-lang-go="`marking`" pulumi-lang-python="`marking`" pulumi-lang-yaml="`marking`" pulumi-lang-java="`marking`" pulumi-lang-hcl="`marking`">`marking`</span>.
+     */
+    policies: outputs.DevicePortOverrideQosProfilePolicy[];
+}
+
+export interface DevicePortOverrideQosProfilePolicy {
+    /**
+     * What matching traffic gets: an egress <span pulumi-lang-nodejs="`queue`" pulumi-lang-dotnet="`Queue`" pulumi-lang-go="`queue`" pulumi-lang-python="`queue`" pulumi-lang-yaml="`queue`" pulumi-lang-java="`queue`" pulumi-lang-hcl="`queue`">`queue`</span>, which the controller requires whenever a marking is set, and optionally DSCP, CoS or IP precedence values to write.
+     */
+    marking: outputs.DevicePortOverrideQosProfilePolicyMarking;
+    /**
+     * Which traffic the policy applies to. Every field set must match.
+     */
+    matching: outputs.DevicePortOverrideQosProfilePolicyMatching;
+}
+
+export interface DevicePortOverrideQosProfilePolicyMarking {
+    /**
+     * 802.1p class of service to set, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    cosCode: number;
+    /**
+     * DSCP value to set: a class selector (<span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span>, <span pulumi-lang-nodejs="`8`" pulumi-lang-dotnet="`8`" pulumi-lang-go="`8`" pulumi-lang-python="`8`" pulumi-lang-yaml="`8`" pulumi-lang-java="`8`" pulumi-lang-hcl="`8`">`8`</span>, ..., <span pulumi-lang-nodejs="`56`" pulumi-lang-dotnet="`56`" pulumi-lang-go="`56`" pulumi-lang-python="`56`" pulumi-lang-yaml="`56`" pulumi-lang-java="`56`" pulumi-lang-hcl="`56`">`56`</span>), an AF value (<span pulumi-lang-nodejs="`10`" pulumi-lang-dotnet="`10`" pulumi-lang-go="`10`" pulumi-lang-python="`10`" pulumi-lang-yaml="`10`" pulumi-lang-java="`10`" pulumi-lang-hcl="`10`">`10`</span>, <span pulumi-lang-nodejs="`12`" pulumi-lang-dotnet="`12`" pulumi-lang-go="`12`" pulumi-lang-python="`12`" pulumi-lang-yaml="`12`" pulumi-lang-java="`12`" pulumi-lang-hcl="`12`">`12`</span>, <span pulumi-lang-nodejs="`14`" pulumi-lang-dotnet="`14`" pulumi-lang-go="`14`" pulumi-lang-python="`14`" pulumi-lang-yaml="`14`" pulumi-lang-java="`14`" pulumi-lang-hcl="`14`">`14`</span>, ..., <span pulumi-lang-nodejs="`38`" pulumi-lang-dotnet="`38`" pulumi-lang-go="`38`" pulumi-lang-python="`38`" pulumi-lang-yaml="`38`" pulumi-lang-java="`38`" pulumi-lang-hcl="`38`">`38`</span>) or EF (<span pulumi-lang-nodejs="`46`" pulumi-lang-dotnet="`46`" pulumi-lang-go="`46`" pulumi-lang-python="`46`" pulumi-lang-yaml="`46`" pulumi-lang-java="`46`" pulumi-lang-hcl="`46`">`46`</span>), or <span pulumi-lang-nodejs="`44`" pulumi-lang-dotnet="`44`" pulumi-lang-go="`44`" pulumi-lang-python="`44`" pulumi-lang-yaml="`44`" pulumi-lang-java="`44`" pulumi-lang-hcl="`44`">`44`</span>.
+     */
+    dscpCode: number;
+    /**
+     * IP precedence to set, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    ipPrecedenceCode: number;
+    /**
+     * Switch egress queue, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    queue: number;
+}
+
+export interface DevicePortOverrideQosProfilePolicyMatching {
+    /**
+     * 802.1p class of service, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    cosCode: number;
+    /**
+     * DSCP value, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`63`" pulumi-lang-dotnet="`63`" pulumi-lang-go="`63`" pulumi-lang-python="`63`" pulumi-lang-yaml="`63`" pulumi-lang-java="`63`" pulumi-lang-hcl="`63`">`63`</span>.
+     */
+    dscpCode: number;
+    /**
+     * Destination TCP/UDP port, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`65535`" pulumi-lang-dotnet="`65535`" pulumi-lang-go="`65535`" pulumi-lang-python="`65535`" pulumi-lang-yaml="`65535`" pulumi-lang-java="`65535`" pulumi-lang-hcl="`65535`">`65535`</span>.
+     */
+    dstPort: number;
+    /**
+     * IP precedence, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    ipPrecedenceCode: number;
+    /**
+     * IP protocol, as a number (<span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`255`" pulumi-lang-dotnet="`255`" pulumi-lang-go="`255`" pulumi-lang-python="`255`" pulumi-lang-yaml="`255`" pulumi-lang-java="`255`" pulumi-lang-hcl="`255`">`255`</span>) or a name (<span pulumi-lang-nodejs="`tcp`" pulumi-lang-dotnet="`Tcp`" pulumi-lang-go="`tcp`" pulumi-lang-python="`tcp`" pulumi-lang-yaml="`tcp`" pulumi-lang-java="`tcp`" pulumi-lang-hcl="`tcp`">`tcp`</span>, <span pulumi-lang-nodejs="`udp`" pulumi-lang-dotnet="`Udp`" pulumi-lang-go="`udp`" pulumi-lang-python="`udp`" pulumi-lang-yaml="`udp`" pulumi-lang-java="`udp`" pulumi-lang-hcl="`udp`">`udp`</span>, <span pulumi-lang-nodejs="`icmp`" pulumi-lang-dotnet="`Icmp`" pulumi-lang-go="`icmp`" pulumi-lang-python="`icmp`" pulumi-lang-yaml="`icmp`" pulumi-lang-java="`icmp`" pulumi-lang-hcl="`icmp`">`icmp`</span>, <span pulumi-lang-nodejs="`igmp`" pulumi-lang-dotnet="`Igmp`" pulumi-lang-go="`igmp`" pulumi-lang-python="`igmp`" pulumi-lang-yaml="`igmp`" pulumi-lang-java="`igmp`" pulumi-lang-hcl="`igmp`">`igmp`</span>, <span pulumi-lang-nodejs="`pim`" pulumi-lang-dotnet="`Pim`" pulumi-lang-go="`pim`" pulumi-lang-python="`pim`" pulumi-lang-yaml="`pim`" pulumi-lang-java="`pim`" pulumi-lang-hcl="`pim`">`pim`</span>, ...).
+     */
+    protocol: string;
+    /**
+     * Source TCP/UDP port, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`65535`" pulumi-lang-dotnet="`65535`" pulumi-lang-go="`65535`" pulumi-lang-python="`65535`" pulumi-lang-yaml="`65535`" pulumi-lang-java="`65535`" pulumi-lang-hcl="`65535`">`65535`</span>.
+     */
+    srcPort: number;
 }
 
 export interface DevicePortOverrideStormctrl {
@@ -625,6 +747,74 @@ export interface DevicePortPortSecurity {
      * List of MAC addresses allowed when port security is enabled.
      */
     macAddresses: string[];
+}
+
+export interface DevicePortQosProfile {
+    /**
+     * The QoS profile: <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> (use <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>), or a Pro AV preset: <span pulumi-lang-nodejs="`unifiPlay`" pulumi-lang-dotnet="`UnifiPlay`" pulumi-lang-go="`unifiPlay`" pulumi-lang-python="`unifi_play`" pulumi-lang-yaml="`unifiPlay`" pulumi-lang-java="`unifiPlay`" pulumi-lang-hcl="`unifi_play`">`unifiPlay`</span>, <span pulumi-lang-nodejs="`aes67Audio`" pulumi-lang-dotnet="`Aes67Audio`" pulumi-lang-go="`aes67Audio`" pulumi-lang-python="`aes67_audio`" pulumi-lang-yaml="`aes67Audio`" pulumi-lang-java="`aes67Audio`" pulumi-lang-hcl="`aes67_audio`">`aes67Audio`</span>, <span pulumi-lang-nodejs="`crestronAudioVideo`" pulumi-lang-dotnet="`CrestronAudioVideo`" pulumi-lang-go="`crestronAudioVideo`" pulumi-lang-python="`crestron_audio_video`" pulumi-lang-yaml="`crestronAudioVideo`" pulumi-lang-java="`crestronAudioVideo`" pulumi-lang-hcl="`crestron_audio_video`">`crestronAudioVideo`</span>, <span pulumi-lang-nodejs="`danteAudio`" pulumi-lang-dotnet="`DanteAudio`" pulumi-lang-go="`danteAudio`" pulumi-lang-python="`dante_audio`" pulumi-lang-yaml="`danteAudio`" pulumi-lang-java="`danteAudio`" pulumi-lang-hcl="`dante_audio`">`danteAudio`</span>, <span pulumi-lang-nodejs="`ndiAes67Audio`" pulumi-lang-dotnet="`NdiAes67Audio`" pulumi-lang-go="`ndiAes67Audio`" pulumi-lang-python="`ndi_aes67_audio`" pulumi-lang-yaml="`ndiAes67Audio`" pulumi-lang-java="`ndiAes67Audio`" pulumi-lang-hcl="`ndi_aes67_audio`">`ndiAes67Audio`</span>, <span pulumi-lang-nodejs="`ndiDanteAudio`" pulumi-lang-dotnet="`NdiDanteAudio`" pulumi-lang-go="`ndiDanteAudio`" pulumi-lang-python="`ndi_dante_audio`" pulumi-lang-yaml="`ndiDanteAudio`" pulumi-lang-java="`ndiDanteAudio`" pulumi-lang-hcl="`ndi_dante_audio`">`ndiDanteAudio`</span>, <span pulumi-lang-nodejs="`qsysAudioVideo`" pulumi-lang-dotnet="`QsysAudioVideo`" pulumi-lang-go="`qsysAudioVideo`" pulumi-lang-python="`qsys_audio_video`" pulumi-lang-yaml="`qsysAudioVideo`" pulumi-lang-java="`qsysAudioVideo`" pulumi-lang-hcl="`qsys_audio_video`">`qsysAudioVideo`</span>, <span pulumi-lang-nodejs="`qsysVideoDanteAudio`" pulumi-lang-dotnet="`QsysVideoDanteAudio`" pulumi-lang-go="`qsysVideoDanteAudio`" pulumi-lang-python="`qsys_video_dante_audio`" pulumi-lang-yaml="`qsysVideoDanteAudio`" pulumi-lang-java="`qsysVideoDanteAudio`" pulumi-lang-hcl="`qsys_video_dante_audio`">`qsysVideoDanteAudio`</span>, <span pulumi-lang-nodejs="`sdvoeAes67Audio`" pulumi-lang-dotnet="`SdvoeAes67Audio`" pulumi-lang-go="`sdvoeAes67Audio`" pulumi-lang-python="`sdvoe_aes67_audio`" pulumi-lang-yaml="`sdvoeAes67Audio`" pulumi-lang-java="`sdvoeAes67Audio`" pulumi-lang-hcl="`sdvoe_aes67_audio`">`sdvoeAes67Audio`</span>, <span pulumi-lang-nodejs="`sdvoeDanteAudio`" pulumi-lang-dotnet="`SdvoeDanteAudio`" pulumi-lang-go="`sdvoeDanteAudio`" pulumi-lang-python="`sdvoe_dante_audio`" pulumi-lang-yaml="`sdvoeDanteAudio`" pulumi-lang-java="`sdvoeDanteAudio`" pulumi-lang-hcl="`sdvoe_dante_audio`">`sdvoeDanteAudio`</span> or <span pulumi-lang-nodejs="`shureAudio`" pulumi-lang-dotnet="`ShureAudio`" pulumi-lang-go="`shureAudio`" pulumi-lang-python="`shure_audio`" pulumi-lang-yaml="`shureAudio`" pulumi-lang-java="`shureAudio`" pulumi-lang-hcl="`shure_audio`">`shureAudio`</span>, or <span pulumi-lang-nodejs="`smpteSt2110`" pulumi-lang-dotnet="`SmpteSt2110`" pulumi-lang-go="`smpteSt2110`" pulumi-lang-python="`smpte_st2110`" pulumi-lang-yaml="`smpteSt2110`" pulumi-lang-java="`smpteSt2110`" pulumi-lang-hcl="`smpte_st2110`">`smpteSt2110`</span>.
+     */
+    mode: string;
+    /**
+     * The <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> profile's policies, in order: traffic that matches <span pulumi-lang-nodejs="`matching`" pulumi-lang-dotnet="`Matching`" pulumi-lang-go="`matching`" pulumi-lang-python="`matching`" pulumi-lang-yaml="`matching`" pulumi-lang-java="`matching`" pulumi-lang-hcl="`matching`">`matching`</span> gets the <span pulumi-lang-nodejs="`marking`" pulumi-lang-dotnet="`Marking`" pulumi-lang-go="`marking`" pulumi-lang-python="`marking`" pulumi-lang-yaml="`marking`" pulumi-lang-java="`marking`" pulumi-lang-hcl="`marking`">`marking`</span>.
+     */
+    policies: outputs.DevicePortQosProfilePolicy[];
+}
+
+export interface DevicePortQosProfilePolicy {
+    /**
+     * What matching traffic gets: an egress <span pulumi-lang-nodejs="`queue`" pulumi-lang-dotnet="`Queue`" pulumi-lang-go="`queue`" pulumi-lang-python="`queue`" pulumi-lang-yaml="`queue`" pulumi-lang-java="`queue`" pulumi-lang-hcl="`queue`">`queue`</span>, which the controller requires whenever a marking is set, and optionally DSCP, CoS or IP precedence values to write.
+     */
+    marking: outputs.DevicePortQosProfilePolicyMarking;
+    /**
+     * Which traffic the policy applies to. Every field set must match.
+     */
+    matching: outputs.DevicePortQosProfilePolicyMatching;
+}
+
+export interface DevicePortQosProfilePolicyMarking {
+    /**
+     * 802.1p class of service to set, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    cosCode: number;
+    /**
+     * DSCP value to set: a class selector (<span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span>, <span pulumi-lang-nodejs="`8`" pulumi-lang-dotnet="`8`" pulumi-lang-go="`8`" pulumi-lang-python="`8`" pulumi-lang-yaml="`8`" pulumi-lang-java="`8`" pulumi-lang-hcl="`8`">`8`</span>, ..., <span pulumi-lang-nodejs="`56`" pulumi-lang-dotnet="`56`" pulumi-lang-go="`56`" pulumi-lang-python="`56`" pulumi-lang-yaml="`56`" pulumi-lang-java="`56`" pulumi-lang-hcl="`56`">`56`</span>), an AF value (<span pulumi-lang-nodejs="`10`" pulumi-lang-dotnet="`10`" pulumi-lang-go="`10`" pulumi-lang-python="`10`" pulumi-lang-yaml="`10`" pulumi-lang-java="`10`" pulumi-lang-hcl="`10`">`10`</span>, <span pulumi-lang-nodejs="`12`" pulumi-lang-dotnet="`12`" pulumi-lang-go="`12`" pulumi-lang-python="`12`" pulumi-lang-yaml="`12`" pulumi-lang-java="`12`" pulumi-lang-hcl="`12`">`12`</span>, <span pulumi-lang-nodejs="`14`" pulumi-lang-dotnet="`14`" pulumi-lang-go="`14`" pulumi-lang-python="`14`" pulumi-lang-yaml="`14`" pulumi-lang-java="`14`" pulumi-lang-hcl="`14`">`14`</span>, ..., <span pulumi-lang-nodejs="`38`" pulumi-lang-dotnet="`38`" pulumi-lang-go="`38`" pulumi-lang-python="`38`" pulumi-lang-yaml="`38`" pulumi-lang-java="`38`" pulumi-lang-hcl="`38`">`38`</span>) or EF (<span pulumi-lang-nodejs="`46`" pulumi-lang-dotnet="`46`" pulumi-lang-go="`46`" pulumi-lang-python="`46`" pulumi-lang-yaml="`46`" pulumi-lang-java="`46`" pulumi-lang-hcl="`46`">`46`</span>), or <span pulumi-lang-nodejs="`44`" pulumi-lang-dotnet="`44`" pulumi-lang-go="`44`" pulumi-lang-python="`44`" pulumi-lang-yaml="`44`" pulumi-lang-java="`44`" pulumi-lang-hcl="`44`">`44`</span>.
+     */
+    dscpCode: number;
+    /**
+     * IP precedence to set, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    ipPrecedenceCode: number;
+    /**
+     * Switch egress queue, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    queue: number;
+}
+
+export interface DevicePortQosProfilePolicyMatching {
+    /**
+     * 802.1p class of service, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    cosCode: number;
+    /**
+     * DSCP value, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`63`" pulumi-lang-dotnet="`63`" pulumi-lang-go="`63`" pulumi-lang-python="`63`" pulumi-lang-yaml="`63`" pulumi-lang-java="`63`" pulumi-lang-hcl="`63`">`63`</span>.
+     */
+    dscpCode: number;
+    /**
+     * Destination TCP/UDP port, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`65535`" pulumi-lang-dotnet="`65535`" pulumi-lang-go="`65535`" pulumi-lang-python="`65535`" pulumi-lang-yaml="`65535`" pulumi-lang-java="`65535`" pulumi-lang-hcl="`65535`">`65535`</span>.
+     */
+    dstPort: number;
+    /**
+     * IP precedence, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    ipPrecedenceCode: number;
+    /**
+     * IP protocol, as a number (<span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`255`" pulumi-lang-dotnet="`255`" pulumi-lang-go="`255`" pulumi-lang-python="`255`" pulumi-lang-yaml="`255`" pulumi-lang-java="`255`" pulumi-lang-hcl="`255`">`255`</span>) or a name (<span pulumi-lang-nodejs="`tcp`" pulumi-lang-dotnet="`Tcp`" pulumi-lang-go="`tcp`" pulumi-lang-python="`tcp`" pulumi-lang-yaml="`tcp`" pulumi-lang-java="`tcp`" pulumi-lang-hcl="`tcp`">`tcp`</span>, <span pulumi-lang-nodejs="`udp`" pulumi-lang-dotnet="`Udp`" pulumi-lang-go="`udp`" pulumi-lang-python="`udp`" pulumi-lang-yaml="`udp`" pulumi-lang-java="`udp`" pulumi-lang-hcl="`udp`">`udp`</span>, <span pulumi-lang-nodejs="`icmp`" pulumi-lang-dotnet="`Icmp`" pulumi-lang-go="`icmp`" pulumi-lang-python="`icmp`" pulumi-lang-yaml="`icmp`" pulumi-lang-java="`icmp`" pulumi-lang-hcl="`icmp`">`icmp`</span>, <span pulumi-lang-nodejs="`igmp`" pulumi-lang-dotnet="`Igmp`" pulumi-lang-go="`igmp`" pulumi-lang-python="`igmp`" pulumi-lang-yaml="`igmp`" pulumi-lang-java="`igmp`" pulumi-lang-hcl="`igmp`">`igmp`</span>, <span pulumi-lang-nodejs="`pim`" pulumi-lang-dotnet="`Pim`" pulumi-lang-go="`pim`" pulumi-lang-python="`pim`" pulumi-lang-yaml="`pim`" pulumi-lang-java="`pim`" pulumi-lang-hcl="`pim`">`pim`</span>, ...).
+     */
+    protocol: string;
+    /**
+     * Source TCP/UDP port, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`65535`" pulumi-lang-dotnet="`65535`" pulumi-lang-go="`65535`" pulumi-lang-python="`65535`" pulumi-lang-yaml="`65535`" pulumi-lang-java="`65535`" pulumi-lang-hcl="`65535`">`65535`</span>.
+     */
+    srcPort: number;
 }
 
 export interface DevicePortStormctrl {
@@ -882,6 +1072,14 @@ export interface FirewallGroupTimeouts {
 
 export interface FirewallPolicyDestination {
     /**
+     * DPI application category IDs to match. Required when <span pulumi-lang-nodejs="`matchingTarget`" pulumi-lang-dotnet="`MatchingTarget`" pulumi-lang-go="`matchingTarget`" pulumi-lang-python="`matching_target`" pulumi-lang-yaml="`matchingTarget`" pulumi-lang-java="`matchingTarget`" pulumi-lang-hcl="`matching_target`">`matchingTarget`</span> is `APP_CATEGORY`, and only valid with it. Only valid on the <span pulumi-lang-nodejs="`destination`" pulumi-lang-dotnet="`Destination`" pulumi-lang-go="`destination`" pulumi-lang-python="`destination`" pulumi-lang-yaml="`destination`" pulumi-lang-java="`destination`" pulumi-lang-hcl="`destination`">`destination`</span>. Same attribute as on <span pulumi-lang-nodejs="`unifi.QosRule`" pulumi-lang-dotnet="`unifi.QosRule`" pulumi-lang-go="`QosRule`" pulumi-lang-python="`QosRule`" pulumi-lang-yaml="`unifi.QosRule`" pulumi-lang-java="`unifi.QosRule`" pulumi-lang-hcl="`unifi_qos_rule`">`unifi.QosRule`</span>. Note: the `APP` payload is confirmed against the UniFi UI, but the `APP_CATEGORY` one is assumed to be an array of numbers by analogy with QoS rules.
+     */
+    appCategoryIds?: number[];
+    /**
+     * DPI application IDs to match. Required when <span pulumi-lang-nodejs="`matchingTarget`" pulumi-lang-dotnet="`MatchingTarget`" pulumi-lang-go="`matchingTarget`" pulumi-lang-python="`matching_target`" pulumi-lang-yaml="`matchingTarget`" pulumi-lang-java="`matchingTarget`" pulumi-lang-hcl="`matching_target`">`matchingTarget`</span> is `APP`, and only valid with it. Only valid on the <span pulumi-lang-nodejs="`destination`" pulumi-lang-dotnet="`Destination`" pulumi-lang-go="`destination`" pulumi-lang-python="`destination`" pulumi-lang-yaml="`destination`" pulumi-lang-java="`destination`" pulumi-lang-hcl="`destination`">`destination`</span>. Same attribute as on <span pulumi-lang-nodejs="`unifi.QosRule`" pulumi-lang-dotnet="`unifi.QosRule`" pulumi-lang-go="`QosRule`" pulumi-lang-python="`QosRule`" pulumi-lang-yaml="`unifi.QosRule`" pulumi-lang-java="`unifi.QosRule`" pulumi-lang-hcl="`unifi_qos_rule`">`unifi.QosRule`</span>.
+     */
+    appIds?: number[];
+    /**
      * List of client MAC addresses to match. Used when <span pulumi-lang-nodejs="`matchingTarget`" pulumi-lang-dotnet="`MatchingTarget`" pulumi-lang-go="`matchingTarget`" pulumi-lang-python="`matching_target`" pulumi-lang-yaml="`matchingTarget`" pulumi-lang-java="`matchingTarget`" pulumi-lang-hcl="`matching_target`">`matchingTarget`</span> is `CLIENT`.
      */
     clientMacs: string[];
@@ -922,7 +1120,7 @@ export interface FirewallPolicyDestination {
      */
     matchOppositePorts: boolean;
     /**
-     * What to match: `ANY`, `NETWORK`, `CLIENT`, `IP`, `DEVICE`, `MAC`, `WEB` (domains/FQDN), `REGION` (country codes, set <span pulumi-lang-nodejs="`regions`" pulumi-lang-dotnet="`Regions`" pulumi-lang-go="`regions`" pulumi-lang-python="`regions`" pulumi-lang-yaml="`regions`" pulumi-lang-java="`regions`" pulumi-lang-hcl="`regions`">`regions`</span>), or `IID` (IPv6 interface identifier, set <span pulumi-lang-nodejs="`iid`" pulumi-lang-dotnet="`Iid`" pulumi-lang-go="`iid`" pulumi-lang-python="`iid`" pulumi-lang-yaml="`iid`" pulumi-lang-java="`iid`" pulumi-lang-hcl="`iid`">`iid`</span>). The controller only accepts `REGION` on an external zone.
+     * What to match: `ANY`, `NETWORK`, `CLIENT`, `IP`, `DEVICE`, `MAC`, `WEB` (domains/FQDN), `REGION` (country codes, set <span pulumi-lang-nodejs="`regions`" pulumi-lang-dotnet="`Regions`" pulumi-lang-go="`regions`" pulumi-lang-python="`regions`" pulumi-lang-yaml="`regions`" pulumi-lang-java="`regions`" pulumi-lang-hcl="`regions`">`regions`</span>), `IID` (IPv6 interface identifier, set <span pulumi-lang-nodejs="`iid`" pulumi-lang-dotnet="`Iid`" pulumi-lang-go="`iid`" pulumi-lang-python="`iid`" pulumi-lang-yaml="`iid`" pulumi-lang-java="`iid`" pulumi-lang-hcl="`iid`">`iid`</span>), or, on the destination only, `APP` (DPI applications, set <span pulumi-lang-nodejs="`appIds`" pulumi-lang-dotnet="`AppIds`" pulumi-lang-go="`appIds`" pulumi-lang-python="`app_ids`" pulumi-lang-yaml="`appIds`" pulumi-lang-java="`appIds`" pulumi-lang-hcl="`app_ids`">`appIds`</span>) or `APP_CATEGORY` (DPI application categories, set <span pulumi-lang-nodejs="`appCategoryIds`" pulumi-lang-dotnet="`AppCategoryIds`" pulumi-lang-go="`appCategoryIds`" pulumi-lang-python="`app_category_ids`" pulumi-lang-yaml="`appCategoryIds`" pulumi-lang-java="`appCategoryIds`" pulumi-lang-hcl="`app_category_ids`">`appCategoryIds`</span>). The controller only accepts `REGION` on an external zone.
      */
     matchingTarget: string;
     /**
@@ -1025,6 +1223,14 @@ export interface FirewallPolicyScheduleTimeRange {
 
 export interface FirewallPolicySource {
     /**
+     * DPI application category IDs to match. Required when <span pulumi-lang-nodejs="`matchingTarget`" pulumi-lang-dotnet="`MatchingTarget`" pulumi-lang-go="`matchingTarget`" pulumi-lang-python="`matching_target`" pulumi-lang-yaml="`matchingTarget`" pulumi-lang-java="`matchingTarget`" pulumi-lang-hcl="`matching_target`">`matchingTarget`</span> is `APP_CATEGORY`, and only valid with it. Only valid on the <span pulumi-lang-nodejs="`destination`" pulumi-lang-dotnet="`Destination`" pulumi-lang-go="`destination`" pulumi-lang-python="`destination`" pulumi-lang-yaml="`destination`" pulumi-lang-java="`destination`" pulumi-lang-hcl="`destination`">`destination`</span>. Same attribute as on <span pulumi-lang-nodejs="`unifi.QosRule`" pulumi-lang-dotnet="`unifi.QosRule`" pulumi-lang-go="`QosRule`" pulumi-lang-python="`QosRule`" pulumi-lang-yaml="`unifi.QosRule`" pulumi-lang-java="`unifi.QosRule`" pulumi-lang-hcl="`unifi_qos_rule`">`unifi.QosRule`</span>. Note: the `APP` payload is confirmed against the UniFi UI, but the `APP_CATEGORY` one is assumed to be an array of numbers by analogy with QoS rules.
+     */
+    appCategoryIds?: number[];
+    /**
+     * DPI application IDs to match. Required when <span pulumi-lang-nodejs="`matchingTarget`" pulumi-lang-dotnet="`MatchingTarget`" pulumi-lang-go="`matchingTarget`" pulumi-lang-python="`matching_target`" pulumi-lang-yaml="`matchingTarget`" pulumi-lang-java="`matchingTarget`" pulumi-lang-hcl="`matching_target`">`matchingTarget`</span> is `APP`, and only valid with it. Only valid on the <span pulumi-lang-nodejs="`destination`" pulumi-lang-dotnet="`Destination`" pulumi-lang-go="`destination`" pulumi-lang-python="`destination`" pulumi-lang-yaml="`destination`" pulumi-lang-java="`destination`" pulumi-lang-hcl="`destination`">`destination`</span>. Same attribute as on <span pulumi-lang-nodejs="`unifi.QosRule`" pulumi-lang-dotnet="`unifi.QosRule`" pulumi-lang-go="`QosRule`" pulumi-lang-python="`QosRule`" pulumi-lang-yaml="`unifi.QosRule`" pulumi-lang-java="`unifi.QosRule`" pulumi-lang-hcl="`unifi_qos_rule`">`unifi.QosRule`</span>.
+     */
+    appIds?: number[];
+    /**
      * List of client MAC addresses to match. Used when <span pulumi-lang-nodejs="`matchingTarget`" pulumi-lang-dotnet="`MatchingTarget`" pulumi-lang-go="`matchingTarget`" pulumi-lang-python="`matching_target`" pulumi-lang-yaml="`matchingTarget`" pulumi-lang-java="`matchingTarget`" pulumi-lang-hcl="`matching_target`">`matchingTarget`</span> is `CLIENT`.
      */
     clientMacs: string[];
@@ -1065,7 +1271,7 @@ export interface FirewallPolicySource {
      */
     matchOppositePorts: boolean;
     /**
-     * What to match: `ANY`, `NETWORK`, `CLIENT`, `IP`, `DEVICE`, `MAC`, `WEB` (domains/FQDN), `REGION` (country codes, set <span pulumi-lang-nodejs="`regions`" pulumi-lang-dotnet="`Regions`" pulumi-lang-go="`regions`" pulumi-lang-python="`regions`" pulumi-lang-yaml="`regions`" pulumi-lang-java="`regions`" pulumi-lang-hcl="`regions`">`regions`</span>), or `IID` (IPv6 interface identifier, set <span pulumi-lang-nodejs="`iid`" pulumi-lang-dotnet="`Iid`" pulumi-lang-go="`iid`" pulumi-lang-python="`iid`" pulumi-lang-yaml="`iid`" pulumi-lang-java="`iid`" pulumi-lang-hcl="`iid`">`iid`</span>). The controller only accepts `REGION` on an external zone.
+     * What to match: `ANY`, `NETWORK`, `CLIENT`, `IP`, `DEVICE`, `MAC`, `WEB` (domains/FQDN), `REGION` (country codes, set <span pulumi-lang-nodejs="`regions`" pulumi-lang-dotnet="`Regions`" pulumi-lang-go="`regions`" pulumi-lang-python="`regions`" pulumi-lang-yaml="`regions`" pulumi-lang-java="`regions`" pulumi-lang-hcl="`regions`">`regions`</span>), `IID` (IPv6 interface identifier, set <span pulumi-lang-nodejs="`iid`" pulumi-lang-dotnet="`Iid`" pulumi-lang-go="`iid`" pulumi-lang-python="`iid`" pulumi-lang-yaml="`iid`" pulumi-lang-java="`iid`" pulumi-lang-hcl="`iid`">`iid`</span>), or, on the destination only, `APP` (DPI applications, set <span pulumi-lang-nodejs="`appIds`" pulumi-lang-dotnet="`AppIds`" pulumi-lang-go="`appIds`" pulumi-lang-python="`app_ids`" pulumi-lang-yaml="`appIds`" pulumi-lang-java="`appIds`" pulumi-lang-hcl="`app_ids`">`appIds`</span>) or `APP_CATEGORY` (DPI application categories, set <span pulumi-lang-nodejs="`appCategoryIds`" pulumi-lang-dotnet="`AppCategoryIds`" pulumi-lang-go="`appCategoryIds`" pulumi-lang-python="`app_category_ids`" pulumi-lang-yaml="`appCategoryIds`" pulumi-lang-java="`appCategoryIds`" pulumi-lang-hcl="`app_category_ids`">`appCategoryIds`</span>). The controller only accepts `REGION` on an external zone.
      */
     matchingTarget: string;
     /**
@@ -2305,7 +2511,7 @@ export interface NetworkDhcpServer {
      */
     gatewayEnabled: boolean;
     /**
-     * Specifies the DHCP lease time, as a Go duration string (e.g. <span pulumi-lang-nodejs="`24h`" pulumi-lang-dotnet="`24h`" pulumi-lang-go="`24h`" pulumi-lang-python="`24h`" pulumi-lang-yaml="`24h`" pulumi-lang-java="`24h`" pulumi-lang-hcl="`24h`">`24h`</span>, <span pulumi-lang-nodejs="`86400s`" pulumi-lang-dotnet="`86400s`" pulumi-lang-go="`86400s`" pulumi-lang-python="`86400s`" pulumi-lang-yaml="`86400s`" pulumi-lang-java="`86400s`" pulumi-lang-hcl="`86400s`">`86400s`</span>). Defaults to <span pulumi-lang-nodejs="`24h0m0s`" pulumi-lang-dotnet="`24h0m0s`" pulumi-lang-go="`24h0m0s`" pulumi-lang-python="`24h0m0s`" pulumi-lang-yaml="`24h0m0s`" pulumi-lang-java="`24h0m0s`" pulumi-lang-hcl="`24h0m0s`">`24h0m0s`</span> when the DHCP server is first configured; an existing network keeps the controller's lease time (#544).
+     * Specifies the DHCP lease time, as a Go duration string (e.g. <span pulumi-lang-nodejs="`24h`" pulumi-lang-dotnet="`24h`" pulumi-lang-go="`24h`" pulumi-lang-python="`24h`" pulumi-lang-yaml="`24h`" pulumi-lang-java="`24h`" pulumi-lang-hcl="`24h`">`24h`</span>, <span pulumi-lang-nodejs="`86400s`" pulumi-lang-dotnet="`86400s`" pulumi-lang-go="`86400s`" pulumi-lang-python="`86400s`" pulumi-lang-yaml="`86400s`" pulumi-lang-java="`86400s`" pulumi-lang-hcl="`86400s`">`86400s`</span>). Defaults to <span pulumi-lang-nodejs="`24h0m0s`" pulumi-lang-dotnet="`24h0m0s`" pulumi-lang-go="`24h0m0s`" pulumi-lang-python="`24h0m0s`" pulumi-lang-yaml="`24h0m0s`" pulumi-lang-java="`24h0m0s`" pulumi-lang-hcl="`24h0m0s`">`24h0m0s`</span> when the DHCP server is first configured; an existing network keeps the controller's lease time (#544), and one stored without a lease time (the built-in Default LAN on some controllers) stays without one (#718).
      */
     leasetime: string;
     /**
@@ -2541,7 +2747,7 @@ export interface PortForwardDestinationIp {
      */
     destinationIp?: string;
     /**
-     * The WAN interface for this destination (e.g. <span pulumi-lang-nodejs="`wan`" pulumi-lang-dotnet="`Wan`" pulumi-lang-go="`wan`" pulumi-lang-python="`wan`" pulumi-lang-yaml="`wan`" pulumi-lang-java="`wan`" pulumi-lang-hcl="`wan`">`wan`</span>, <span pulumi-lang-nodejs="`wan2`" pulumi-lang-dotnet="`Wan2`" pulumi-lang-go="`wan2`" pulumi-lang-python="`wan2`" pulumi-lang-yaml="`wan2`" pulumi-lang-java="`wan2`" pulumi-lang-hcl="`wan2`">`wan2`</span>).
+     * The WAN interface for this destination: <span pulumi-lang-nodejs="`wan`" pulumi-lang-dotnet="`Wan`" pulumi-lang-go="`wan`" pulumi-lang-python="`wan`" pulumi-lang-yaml="`wan`" pulumi-lang-java="`wan`" pulumi-lang-hcl="`wan`">`wan`</span>, or <span pulumi-lang-nodejs="`wan2`" pulumi-lang-dotnet="`Wan2`" pulumi-lang-go="`wan2`" pulumi-lang-python="`wan2`" pulumi-lang-yaml="`wan2`" pulumi-lang-java="`wan2`" pulumi-lang-hcl="`wan2`">`wan2`</span> through <span pulumi-lang-nodejs="`wan9`" pulumi-lang-dotnet="`Wan9`" pulumi-lang-go="`wan9`" pulumi-lang-python="`wan9`" pulumi-lang-yaml="`wan9`" pulumi-lang-java="`wan9`" pulumi-lang-hcl="`wan9`">`wan9`</span>.
      */
     interface?: string;
 }
@@ -2597,7 +2803,7 @@ export interface PortForwardTimeouts {
 
 export interface PortForwardWan {
     /**
-     * The WAN interface. Can be <span pulumi-lang-nodejs="`wan`" pulumi-lang-dotnet="`Wan`" pulumi-lang-go="`wan`" pulumi-lang-python="`wan`" pulumi-lang-yaml="`wan`" pulumi-lang-java="`wan`" pulumi-lang-hcl="`wan`">`wan`</span>, <span pulumi-lang-nodejs="`wan2`" pulumi-lang-dotnet="`Wan2`" pulumi-lang-go="`wan2`" pulumi-lang-python="`wan2`" pulumi-lang-yaml="`wan2`" pulumi-lang-java="`wan2`" pulumi-lang-hcl="`wan2`">`wan2`</span>, or <span pulumi-lang-nodejs="`both`" pulumi-lang-dotnet="`Both`" pulumi-lang-go="`both`" pulumi-lang-python="`both`" pulumi-lang-yaml="`both`" pulumi-lang-java="`both`" pulumi-lang-hcl="`both`">`both`</span>.
+     * The WAN interface. Can be <span pulumi-lang-nodejs="`wan`" pulumi-lang-dotnet="`Wan`" pulumi-lang-go="`wan`" pulumi-lang-python="`wan`" pulumi-lang-yaml="`wan`" pulumi-lang-java="`wan`" pulumi-lang-hcl="`wan`">`wan`</span>, <span pulumi-lang-nodejs="`wan2`" pulumi-lang-dotnet="`Wan2`" pulumi-lang-go="`wan2`" pulumi-lang-python="`wan2`" pulumi-lang-yaml="`wan2`" pulumi-lang-java="`wan2`" pulumi-lang-hcl="`wan2`">`wan2`</span> through <span pulumi-lang-nodejs="`wan9`" pulumi-lang-dotnet="`Wan9`" pulumi-lang-go="`wan9`" pulumi-lang-python="`wan9`" pulumi-lang-yaml="`wan9`" pulumi-lang-java="`wan9`" pulumi-lang-hcl="`wan9`">`wan9`</span>, or <span pulumi-lang-nodejs="`both`" pulumi-lang-dotnet="`Both`" pulumi-lang-go="`both`" pulumi-lang-python="`both`" pulumi-lang-yaml="`both`" pulumi-lang-java="`both`" pulumi-lang-hcl="`both`">`both`</span>.
      */
     interface?: string;
     /**
@@ -2632,6 +2838,17 @@ export interface PortProfileEgressRateLimit {
     kbps: number;
 }
 
+export interface PortProfileLinkDebounce {
+    /**
+     * Let the switch's global link debounce setting decide (the UI's "Automatically set"); <span pulumi-lang-nodejs="`delay`" pulumi-lang-dotnet="`Delay`" pulumi-lang-go="`delay`" pulumi-lang-python="`delay`" pulumi-lang-yaml="`delay`" pulumi-lang-java="`delay`" pulumi-lang-hcl="`delay`">`delay`</span> is then not used. Taken from the controller when not set.
+     */
+    auto: boolean;
+    /**
+     * How long a link state change must last before the port acts on it, as a Go duration string (e.g. <span pulumi-lang-nodejs="`500ms`" pulumi-lang-dotnet="`500ms`" pulumi-lang-go="`500ms`" pulumi-lang-python="`500ms`" pulumi-lang-yaml="`500ms`" pulumi-lang-java="`500ms`" pulumi-lang-hcl="`500ms`">`500ms`</span>, <span pulumi-lang-nodejs="`2s`" pulumi-lang-dotnet="`2s`" pulumi-lang-go="`2s`" pulumi-lang-python="`2s`" pulumi-lang-yaml="`2s`" pulumi-lang-java="`2s`" pulumi-lang-hcl="`2s`">`2s`</span>): <span pulumi-lang-nodejs="`0s`" pulumi-lang-dotnet="`0s`" pulumi-lang-go="`0s`" pulumi-lang-python="`0s`" pulumi-lang-yaml="`0s`" pulumi-lang-java="`0s`" pulumi-lang-hcl="`0s`">`0s`</span> to <span pulumi-lang-nodejs="`5s`" pulumi-lang-dotnet="`5s`" pulumi-lang-go="`5s`" pulumi-lang-python="`5s`" pulumi-lang-yaml="`5s`" pulumi-lang-java="`5s`" pulumi-lang-hcl="`5s`">`5s`</span> in steps of <span pulumi-lang-nodejs="`100ms`" pulumi-lang-dotnet="`100ms`" pulumi-lang-go="`100ms`" pulumi-lang-python="`100ms`" pulumi-lang-yaml="`100ms`" pulumi-lang-java="`100ms`" pulumi-lang-hcl="`100ms`">`100ms`</span>. Taken from the controller when not set.
+     */
+    delay: string;
+}
+
 export interface PortProfileLldpmed {
     /**
      * Enable LLDP-MED for the port profile. Defaults to <span pulumi-lang-nodejs="`true`" pulumi-lang-dotnet="`True`" pulumi-lang-go="`true`" pulumi-lang-python="`true`" pulumi-lang-yaml="`true`" pulumi-lang-java="`true`" pulumi-lang-hcl="`true`">`true`</span> for a newly created profile; an existing profile keeps the controller's value.
@@ -2652,6 +2869,74 @@ export interface PortProfilePortSecurity {
      * The MAC addresses associated with the port security for the port profile.
      */
     macAddresses: string[];
+}
+
+export interface PortProfileQosProfile {
+    /**
+     * The QoS profile: <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> (use <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>), or a Pro AV preset: <span pulumi-lang-nodejs="`unifiPlay`" pulumi-lang-dotnet="`UnifiPlay`" pulumi-lang-go="`unifiPlay`" pulumi-lang-python="`unifi_play`" pulumi-lang-yaml="`unifiPlay`" pulumi-lang-java="`unifiPlay`" pulumi-lang-hcl="`unifi_play`">`unifiPlay`</span>, <span pulumi-lang-nodejs="`aes67Audio`" pulumi-lang-dotnet="`Aes67Audio`" pulumi-lang-go="`aes67Audio`" pulumi-lang-python="`aes67_audio`" pulumi-lang-yaml="`aes67Audio`" pulumi-lang-java="`aes67Audio`" pulumi-lang-hcl="`aes67_audio`">`aes67Audio`</span>, <span pulumi-lang-nodejs="`crestronAudioVideo`" pulumi-lang-dotnet="`CrestronAudioVideo`" pulumi-lang-go="`crestronAudioVideo`" pulumi-lang-python="`crestron_audio_video`" pulumi-lang-yaml="`crestronAudioVideo`" pulumi-lang-java="`crestronAudioVideo`" pulumi-lang-hcl="`crestron_audio_video`">`crestronAudioVideo`</span>, <span pulumi-lang-nodejs="`danteAudio`" pulumi-lang-dotnet="`DanteAudio`" pulumi-lang-go="`danteAudio`" pulumi-lang-python="`dante_audio`" pulumi-lang-yaml="`danteAudio`" pulumi-lang-java="`danteAudio`" pulumi-lang-hcl="`dante_audio`">`danteAudio`</span>, <span pulumi-lang-nodejs="`ndiAes67Audio`" pulumi-lang-dotnet="`NdiAes67Audio`" pulumi-lang-go="`ndiAes67Audio`" pulumi-lang-python="`ndi_aes67_audio`" pulumi-lang-yaml="`ndiAes67Audio`" pulumi-lang-java="`ndiAes67Audio`" pulumi-lang-hcl="`ndi_aes67_audio`">`ndiAes67Audio`</span>, <span pulumi-lang-nodejs="`ndiDanteAudio`" pulumi-lang-dotnet="`NdiDanteAudio`" pulumi-lang-go="`ndiDanteAudio`" pulumi-lang-python="`ndi_dante_audio`" pulumi-lang-yaml="`ndiDanteAudio`" pulumi-lang-java="`ndiDanteAudio`" pulumi-lang-hcl="`ndi_dante_audio`">`ndiDanteAudio`</span>, <span pulumi-lang-nodejs="`qsysAudioVideo`" pulumi-lang-dotnet="`QsysAudioVideo`" pulumi-lang-go="`qsysAudioVideo`" pulumi-lang-python="`qsys_audio_video`" pulumi-lang-yaml="`qsysAudioVideo`" pulumi-lang-java="`qsysAudioVideo`" pulumi-lang-hcl="`qsys_audio_video`">`qsysAudioVideo`</span>, <span pulumi-lang-nodejs="`qsysVideoDanteAudio`" pulumi-lang-dotnet="`QsysVideoDanteAudio`" pulumi-lang-go="`qsysVideoDanteAudio`" pulumi-lang-python="`qsys_video_dante_audio`" pulumi-lang-yaml="`qsysVideoDanteAudio`" pulumi-lang-java="`qsysVideoDanteAudio`" pulumi-lang-hcl="`qsys_video_dante_audio`">`qsysVideoDanteAudio`</span>, <span pulumi-lang-nodejs="`sdvoeAes67Audio`" pulumi-lang-dotnet="`SdvoeAes67Audio`" pulumi-lang-go="`sdvoeAes67Audio`" pulumi-lang-python="`sdvoe_aes67_audio`" pulumi-lang-yaml="`sdvoeAes67Audio`" pulumi-lang-java="`sdvoeAes67Audio`" pulumi-lang-hcl="`sdvoe_aes67_audio`">`sdvoeAes67Audio`</span>, <span pulumi-lang-nodejs="`sdvoeDanteAudio`" pulumi-lang-dotnet="`SdvoeDanteAudio`" pulumi-lang-go="`sdvoeDanteAudio`" pulumi-lang-python="`sdvoe_dante_audio`" pulumi-lang-yaml="`sdvoeDanteAudio`" pulumi-lang-java="`sdvoeDanteAudio`" pulumi-lang-hcl="`sdvoe_dante_audio`">`sdvoeDanteAudio`</span> or <span pulumi-lang-nodejs="`shureAudio`" pulumi-lang-dotnet="`ShureAudio`" pulumi-lang-go="`shureAudio`" pulumi-lang-python="`shure_audio`" pulumi-lang-yaml="`shureAudio`" pulumi-lang-java="`shureAudio`" pulumi-lang-hcl="`shure_audio`">`shureAudio`</span>.
+     */
+    mode: string;
+    /**
+     * The <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> profile's policies, in order: traffic that matches <span pulumi-lang-nodejs="`matching`" pulumi-lang-dotnet="`Matching`" pulumi-lang-go="`matching`" pulumi-lang-python="`matching`" pulumi-lang-yaml="`matching`" pulumi-lang-java="`matching`" pulumi-lang-hcl="`matching`">`matching`</span> gets the <span pulumi-lang-nodejs="`marking`" pulumi-lang-dotnet="`Marking`" pulumi-lang-go="`marking`" pulumi-lang-python="`marking`" pulumi-lang-yaml="`marking`" pulumi-lang-java="`marking`" pulumi-lang-hcl="`marking`">`marking`</span>.
+     */
+    policies: outputs.PortProfileQosProfilePolicy[];
+}
+
+export interface PortProfileQosProfilePolicy {
+    /**
+     * What matching traffic gets: an egress <span pulumi-lang-nodejs="`queue`" pulumi-lang-dotnet="`Queue`" pulumi-lang-go="`queue`" pulumi-lang-python="`queue`" pulumi-lang-yaml="`queue`" pulumi-lang-java="`queue`" pulumi-lang-hcl="`queue`">`queue`</span>, which the controller requires whenever a marking is set, and optionally DSCP, CoS or IP precedence values to write.
+     */
+    marking: outputs.PortProfileQosProfilePolicyMarking;
+    /**
+     * Which traffic the policy applies to. Every field set must match.
+     */
+    matching: outputs.PortProfileQosProfilePolicyMatching;
+}
+
+export interface PortProfileQosProfilePolicyMarking {
+    /**
+     * 802.1p class of service to set, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    cosCode: number;
+    /**
+     * DSCP value to set: a class selector (<span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span>, <span pulumi-lang-nodejs="`8`" pulumi-lang-dotnet="`8`" pulumi-lang-go="`8`" pulumi-lang-python="`8`" pulumi-lang-yaml="`8`" pulumi-lang-java="`8`" pulumi-lang-hcl="`8`">`8`</span>, ..., <span pulumi-lang-nodejs="`56`" pulumi-lang-dotnet="`56`" pulumi-lang-go="`56`" pulumi-lang-python="`56`" pulumi-lang-yaml="`56`" pulumi-lang-java="`56`" pulumi-lang-hcl="`56`">`56`</span>), an AF value (<span pulumi-lang-nodejs="`10`" pulumi-lang-dotnet="`10`" pulumi-lang-go="`10`" pulumi-lang-python="`10`" pulumi-lang-yaml="`10`" pulumi-lang-java="`10`" pulumi-lang-hcl="`10`">`10`</span>, <span pulumi-lang-nodejs="`12`" pulumi-lang-dotnet="`12`" pulumi-lang-go="`12`" pulumi-lang-python="`12`" pulumi-lang-yaml="`12`" pulumi-lang-java="`12`" pulumi-lang-hcl="`12`">`12`</span>, <span pulumi-lang-nodejs="`14`" pulumi-lang-dotnet="`14`" pulumi-lang-go="`14`" pulumi-lang-python="`14`" pulumi-lang-yaml="`14`" pulumi-lang-java="`14`" pulumi-lang-hcl="`14`">`14`</span>, ..., <span pulumi-lang-nodejs="`38`" pulumi-lang-dotnet="`38`" pulumi-lang-go="`38`" pulumi-lang-python="`38`" pulumi-lang-yaml="`38`" pulumi-lang-java="`38`" pulumi-lang-hcl="`38`">`38`</span>) or EF (<span pulumi-lang-nodejs="`46`" pulumi-lang-dotnet="`46`" pulumi-lang-go="`46`" pulumi-lang-python="`46`" pulumi-lang-yaml="`46`" pulumi-lang-java="`46`" pulumi-lang-hcl="`46`">`46`</span>), or <span pulumi-lang-nodejs="`44`" pulumi-lang-dotnet="`44`" pulumi-lang-go="`44`" pulumi-lang-python="`44`" pulumi-lang-yaml="`44`" pulumi-lang-java="`44`" pulumi-lang-hcl="`44`">`44`</span>.
+     */
+    dscpCode: number;
+    /**
+     * IP precedence to set, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    ipPrecedenceCode: number;
+    /**
+     * Switch egress queue, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    queue: number;
+}
+
+export interface PortProfileQosProfilePolicyMatching {
+    /**
+     * 802.1p class of service, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    cosCode: number;
+    /**
+     * DSCP value, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`63`" pulumi-lang-dotnet="`63`" pulumi-lang-go="`63`" pulumi-lang-python="`63`" pulumi-lang-yaml="`63`" pulumi-lang-java="`63`" pulumi-lang-hcl="`63`">`63`</span>.
+     */
+    dscpCode: number;
+    /**
+     * Destination TCP/UDP port, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`65535`" pulumi-lang-dotnet="`65535`" pulumi-lang-go="`65535`" pulumi-lang-python="`65535`" pulumi-lang-yaml="`65535`" pulumi-lang-java="`65535`" pulumi-lang-hcl="`65535`">`65535`</span>.
+     */
+    dstPort: number;
+    /**
+     * IP precedence, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`7`" pulumi-lang-dotnet="`7`" pulumi-lang-go="`7`" pulumi-lang-python="`7`" pulumi-lang-yaml="`7`" pulumi-lang-java="`7`" pulumi-lang-hcl="`7`">`7`</span>.
+     */
+    ipPrecedenceCode: number;
+    /**
+     * IP protocol, as a number (<span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`255`" pulumi-lang-dotnet="`255`" pulumi-lang-go="`255`" pulumi-lang-python="`255`" pulumi-lang-yaml="`255`" pulumi-lang-java="`255`" pulumi-lang-hcl="`255`">`255`</span>) or a name (<span pulumi-lang-nodejs="`tcp`" pulumi-lang-dotnet="`Tcp`" pulumi-lang-go="`tcp`" pulumi-lang-python="`tcp`" pulumi-lang-yaml="`tcp`" pulumi-lang-java="`tcp`" pulumi-lang-hcl="`tcp`">`tcp`</span>, <span pulumi-lang-nodejs="`udp`" pulumi-lang-dotnet="`Udp`" pulumi-lang-go="`udp`" pulumi-lang-python="`udp`" pulumi-lang-yaml="`udp`" pulumi-lang-java="`udp`" pulumi-lang-hcl="`udp`">`udp`</span>, <span pulumi-lang-nodejs="`icmp`" pulumi-lang-dotnet="`Icmp`" pulumi-lang-go="`icmp`" pulumi-lang-python="`icmp`" pulumi-lang-yaml="`icmp`" pulumi-lang-java="`icmp`" pulumi-lang-hcl="`icmp`">`icmp`</span>, <span pulumi-lang-nodejs="`igmp`" pulumi-lang-dotnet="`Igmp`" pulumi-lang-go="`igmp`" pulumi-lang-python="`igmp`" pulumi-lang-yaml="`igmp`" pulumi-lang-java="`igmp`" pulumi-lang-hcl="`igmp`">`igmp`</span>, <span pulumi-lang-nodejs="`pim`" pulumi-lang-dotnet="`Pim`" pulumi-lang-go="`pim`" pulumi-lang-python="`pim`" pulumi-lang-yaml="`pim`" pulumi-lang-java="`pim`" pulumi-lang-hcl="`pim`">`pim`</span>, ...).
+     */
+    protocol: string;
+    /**
+     * Source TCP/UDP port, <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> to <span pulumi-lang-nodejs="`65535`" pulumi-lang-dotnet="`65535`" pulumi-lang-go="`65535`" pulumi-lang-python="`65535`" pulumi-lang-yaml="`65535`" pulumi-lang-java="`65535`" pulumi-lang-hcl="`65535`">`65535`</span>.
+     */
+    srcPort: number;
 }
 
 export interface PortProfileStormctrl {
@@ -3115,6 +3400,17 @@ export interface SettingEtherlightingSpeedOverride {
     speed: string;
 }
 
+export interface SettingFirmwareUpdate {
+    /**
+     * The channel the Network application itself is updated from on a self-hosted controller, with the same values as <span pulumi-lang-nodejs="`firmwareChannel`" pulumi-lang-dotnet="`FirmwareChannel`" pulumi-lang-go="`firmwareChannel`" pulumi-lang-python="`firmware_channel`" pulumi-lang-yaml="`firmwareChannel`" pulumi-lang-java="`firmwareChannel`" pulumi-lang-hcl="`firmware_channel`">`firmwareChannel`</span>. A UniFi OS console updates the application through UniFi OS instead and stores no value. Taken from the controller when not set.
+     */
+    controllerChannel: string;
+    /**
+     * The channel firmware for adopted UniFi devices (access points, switches) is offered from: <span pulumi-lang-nodejs="`release`" pulumi-lang-dotnet="`Release`" pulumi-lang-go="`release`" pulumi-lang-python="`release`" pulumi-lang-yaml="`release`" pulumi-lang-java="`release`" pulumi-lang-hcl="`release`">`release`</span>, `release-candidate`, <span pulumi-lang-nodejs="`beta`" pulumi-lang-dotnet="`Beta`" pulumi-lang-go="`beta`" pulumi-lang-python="`beta`" pulumi-lang-yaml="`beta`" pulumi-lang-java="`beta`" pulumi-lang-hcl="`beta`">`beta`</span>, <span pulumi-lang-nodejs="`alpha`" pulumi-lang-dotnet="`Alpha`" pulumi-lang-go="`alpha`" pulumi-lang-python="`alpha`" pulumi-lang-yaml="`alpha`" pulumi-lang-java="`alpha`" pulumi-lang-hcl="`alpha`">`alpha`</span> or <span pulumi-lang-nodejs="`internal`" pulumi-lang-dotnet="`Internal`" pulumi-lang-go="`internal`" pulumi-lang-python="`internal`" pulumi-lang-yaml="`internal`" pulumi-lang-java="`internal`" pulumi-lang-hcl="`internal`">`internal`</span>. Taken from the controller when not set.
+     */
+    firmwareChannel: string;
+}
+
 export interface SettingGlobalSwitch {
     /**
      * Network IDs with Client Device Isolation enabled (Settings > Networks > "Device Isolation (ACL)"), which blocks all communication between devices in the same network. This is a switch ACL: it covers same-network traffic across access points, which `unifi_wlan.l2_isolation` (one access point) and `unifi_network.network_isolation` (between networks) do not. The controller only offers it for networks routed by a UniFi gateway or L3 switch, and some switch models do not support ACLs at all - it rejects an unsupported network rather than silently ignoring it.
@@ -3150,6 +3446,10 @@ export interface SettingIgmpSnooping {
 }
 
 export interface SettingIps {
+    /**
+     * Network IDs to block ads on (Settings > Security > Ad Blocking), in the controller's order. A non-empty list turns ad blocking on for exactly those networks; `[]` turns it off. Taken from the controller when not set.
+     */
+    adBlockingNetworkIds: string[];
     /**
      * Advanced filtering mode: manual or disabled.
      */
@@ -3298,17 +3598,24 @@ export interface SettingLcm {
     touchEvent: boolean;
 }
 
+export interface SettingMagicSiteToSiteVpn {
+    /**
+     * Whether Site Magic is enabled on this gateway.
+     */
+    enabled: boolean;
+}
+
 export interface SettingMdns {
     /**
      * Additional services reflected in <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> mode.
      */
     customServices: outputs.SettingMdnsCustomService[];
     /**
-     * Networks mDNS is enabled for: <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span>, <span pulumi-lang-nodejs="`some`" pulumi-lang-dotnet="`Some`" pulumi-lang-go="`some`" pulumi-lang-python="`some`" pulumi-lang-yaml="`some`" pulumi-lang-java="`some`" pulumi-lang-hcl="`some`">`some`</span> (the networks with <span pulumi-lang-nodejs="`multicastDns`" pulumi-lang-dotnet="`MulticastDns`" pulumi-lang-go="`multicastDns`" pulumi-lang-python="`multicast_dns`" pulumi-lang-yaml="`multicastDns`" pulumi-lang-java="`multicastDns`" pulumi-lang-hcl="`multicast_dns`">`multicastDns`</span> enabled on <span pulumi-lang-nodejs="`unifi.Network`" pulumi-lang-dotnet="`unifi.Network`" pulumi-lang-go="`Network`" pulumi-lang-python="`Network`" pulumi-lang-yaml="`unifi.Network`" pulumi-lang-java="`unifi.Network`" pulumi-lang-hcl="`unifi_network`">`unifi.Network`</span>), or <span pulumi-lang-nodejs="`none`" pulumi-lang-dotnet="`None`" pulumi-lang-go="`none`" pulumi-lang-python="`none`" pulumi-lang-yaml="`none`" pulumi-lang-java="`none`" pulumi-lang-hcl="`none`">`none`</span>.
+     * Networks mDNS is enabled for: <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span>, <span pulumi-lang-nodejs="`some`" pulumi-lang-dotnet="`Some`" pulumi-lang-go="`some`" pulumi-lang-python="`some`" pulumi-lang-yaml="`some`" pulumi-lang-java="`some`" pulumi-lang-hcl="`some`">`some`</span> (the networks in <span pulumi-lang-nodejs="`enabledForNetworkIds`" pulumi-lang-dotnet="`EnabledForNetworkIds`" pulumi-lang-go="`enabledForNetworkIds`" pulumi-lang-python="`enabled_for_network_ids`" pulumi-lang-yaml="`enabledForNetworkIds`" pulumi-lang-java="`enabledForNetworkIds`" pulumi-lang-hcl="`enabled_for_network_ids`">`enabledForNetworkIds`</span>), or <span pulumi-lang-nodejs="`none`" pulumi-lang-dotnet="`None`" pulumi-lang-go="`none`" pulumi-lang-python="`none`" pulumi-lang-yaml="`none`" pulumi-lang-java="`none`" pulumi-lang-hcl="`none`">`none`</span>.
      */
     enabledFor: string;
     /**
-     * IDs of the networks mDNS is enabled for when <span pulumi-lang-nodejs="`enabledFor`" pulumi-lang-dotnet="`EnabledFor`" pulumi-lang-go="`enabledFor`" pulumi-lang-python="`enabled_for`" pulumi-lang-yaml="`enabledFor`" pulumi-lang-java="`enabledFor`" pulumi-lang-hcl="`enabled_for`">`enabledFor`</span> is <span pulumi-lang-nodejs="`some`" pulumi-lang-dotnet="`Some`" pulumi-lang-go="`some`" pulumi-lang-python="`some`" pulumi-lang-yaml="`some`" pulumi-lang-java="`some`" pulumi-lang-hcl="`some`">`some`</span>. Read-only: the controller derives this list from each network's <span pulumi-lang-nodejs="`mdnsEnabled`" pulumi-lang-dotnet="`MdnsEnabled`" pulumi-lang-go="`mdnsEnabled`" pulumi-lang-python="`mdns_enabled`" pulumi-lang-yaml="`mdnsEnabled`" pulumi-lang-java="`mdnsEnabled`" pulumi-lang-hcl="`mdns_enabled`">`mdnsEnabled`</span> flag and ignores writes to it, so choose the networks with <span pulumi-lang-nodejs="`multicastDns`" pulumi-lang-dotnet="`MulticastDns`" pulumi-lang-go="`multicastDns`" pulumi-lang-python="`multicast_dns`" pulumi-lang-yaml="`multicastDns`" pulumi-lang-java="`multicastDns`" pulumi-lang-hcl="`multicast_dns`">`multicastDns`</span> on <span pulumi-lang-nodejs="`unifi.Network`" pulumi-lang-dotnet="`unifi.Network`" pulumi-lang-go="`Network`" pulumi-lang-python="`Network`" pulumi-lang-yaml="`unifi.Network`" pulumi-lang-java="`unifi.Network`" pulumi-lang-hcl="`unifi_network`">`unifi.Network`</span>.
+     * IDs of the networks mDNS is enabled for when <span pulumi-lang-nodejs="`enabledFor`" pulumi-lang-dotnet="`EnabledFor`" pulumi-lang-go="`enabledFor`" pulumi-lang-python="`enabled_for`" pulumi-lang-yaml="`enabledFor`" pulumi-lang-java="`enabledFor`" pulumi-lang-hcl="`enabled_for`">`enabledFor`</span> is <span pulumi-lang-nodejs="`some`" pulumi-lang-dotnet="`Some`" pulumi-lang-go="`some`" pulumi-lang-python="`some`" pulumi-lang-yaml="`some`" pulumi-lang-java="`some`" pulumi-lang-hcl="`some`">`some`</span>. On Network 11 and later this is where the networks are chosen: the controller keeps the selection in its global network settings, and each network's <span pulumi-lang-nodejs="`mdnsEnabled`" pulumi-lang-dotnet="`MdnsEnabled`" pulumi-lang-go="`mdnsEnabled`" pulumi-lang-python="`mdns_enabled`" pulumi-lang-yaml="`mdnsEnabled`" pulumi-lang-java="`mdnsEnabled`" pulumi-lang-hcl="`mdns_enabled`">`mdnsEnabled`</span> flag (<span pulumi-lang-nodejs="`multicastDns`" pulumi-lang-dotnet="`MulticastDns`" pulumi-lang-go="`multicastDns`" pulumi-lang-python="`multicast_dns`" pulumi-lang-yaml="`multicastDns`" pulumi-lang-java="`multicastDns`" pulumi-lang-hcl="`multicast_dns`">`multicastDns`</span> on <span pulumi-lang-nodejs="`unifi.Network`" pulumi-lang-dotnet="`unifi.Network`" pulumi-lang-go="`Network`" pulumi-lang-python="`Network`" pulumi-lang-yaml="`unifi.Network`" pulumi-lang-java="`unifi.Network`" pulumi-lang-hcl="`unifi_network`">`unifi.Network`</span>) only mirrors it and ignores writes. Left unset, the current selection is kept. Earlier controllers derive this list from those flags instead, so there leave it unset and choose the networks with <span pulumi-lang-nodejs="`multicastDns`" pulumi-lang-dotnet="`MulticastDns`" pulumi-lang-go="`multicastDns`" pulumi-lang-python="`multicast_dns`" pulumi-lang-yaml="`multicastDns`" pulumi-lang-java="`multicastDns`" pulumi-lang-hcl="`multicast_dns`">`multicastDns`</span>.
      */
     enabledForNetworkIds: string[];
     /**
@@ -3661,6 +3968,17 @@ export interface SettingSyslogThisController {
      * Only send this controller's logs over an encrypted channel.
      */
     encryptedOnly: boolean;
+}
+
+export interface SettingTeleport {
+    /**
+     * Whether Teleport is enabled.
+     */
+    enabled: boolean;
+    /**
+     * The subnet Teleport clients get addresses from. Empty when the controller picks it.
+     */
+    subnetCidr: string;
 }
 
 export interface SettingTimeouts {
@@ -4392,9 +4710,17 @@ export interface WanDns {
      */
     primary?: string;
     /**
+     * Fourth DNS server (IPv4). Taken from the controller when not set; set it to `""` to clear it.
+     */
+    quaternary: string;
+    /**
      * Secondary DNS server
      */
     secondary?: string;
+    /**
+     * Third DNS server (IPv4). Taken from the controller when not set; set it to `""` to clear it.
+     */
+    tertiary: string;
 }
 
 export interface WanDnsIpv6 {
@@ -4475,6 +4801,68 @@ export interface WanProviderCapabilities {
     uploadKilobitsPerSecond: number;
 }
 
+export interface WanSlaMonitor {
+    /**
+     * DNS only: the name resolved against <span pulumi-lang-nodejs="`target`" pulumi-lang-dotnet="`Target`" pulumi-lang-go="`target`" pulumi-lang-python="`target`" pulumi-lang-yaml="`target`" pulumi-lang-java="`target`" pulumi-lang-hcl="`target`">`target`</span>.
+     */
+    domain?: string;
+    /**
+     * Seconds between probes (1-3600).
+     */
+    interval: number;
+    /**
+     * Jitter threshold in milliseconds (3-1500). Unset disables it.
+     */
+    jitterThreshold?: number;
+    /**
+     * Latency threshold in milliseconds (5-10000). Unset disables it.
+     */
+    latencyThreshold?: number;
+    /**
+     * Packet loss threshold in percent (1-100). Unset disables it.
+     */
+    lossThreshold?: number;
+    /**
+     * The controller's ID for this server.
+     */
+    monitorId: number;
+    /**
+     * ICMP: the host name or IPv4 address pinged. DNS: the IPv4 address of the DNS server queried.
+     */
+    target: string;
+    /**
+     * Which of the thresholds set must be exceeded for this server to breach: <span pulumi-lang-nodejs="`any`" pulumi-lang-dotnet="`Any`" pulumi-lang-go="`any`" pulumi-lang-python="`any`" pulumi-lang-yaml="`any`" pulumi-lang-java="`any`" pulumi-lang-hcl="`any`">`any`</span>, <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span>, `any-two`, `loss-or-all-others`, `latency-or-all-others`, `jitter-or-all-others`, `loss-plus-one`, `latency-plus-one` or `jitter-plus-one` (e.g. `loss-or-all-others` = packet loss, or both latency and jitter).
+     */
+    thresholdPolicy: string;
+    /**
+     * Seconds over which probe results are averaged (1-65535). The controller requires it to exceed twice the interval plus the latency threshold in seconds.
+     */
+    timePeriod: number;
+    /**
+     * `ICMP` (ping) or `DNS` (a query for <span pulumi-lang-nodejs="`domain`" pulumi-lang-dotnet="`Domain`" pulumi-lang-go="`domain`" pulumi-lang-python="`domain`" pulumi-lang-yaml="`domain`" pulumi-lang-java="`domain`" pulumi-lang-hcl="`domain`">`domain`</span>).
+     */
+    type: string;
+}
+
+export interface WanSlaTimeouts {
+    /**
+     * A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+     */
+    create?: string;
+    /**
+     * A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
+     */
+    delete?: string;
+    /**
+     * A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Read operations occur during any refresh or planning operation when refresh is enabled.
+     */
+    read?: string;
+    /**
+     * A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+     */
+    update?: string;
+}
+
 export interface WanSmartq {
     /**
      * Smart Queue download rate in kbps
@@ -4488,6 +4876,21 @@ export interface WanSmartq {
      * Smart Queue upload rate in kbps
      */
     upRate?: number;
+}
+
+export interface WanStatic {
+    /**
+     * The IPv4 gateway of the WAN.
+     */
+    gateway: string;
+    /**
+     * The IPv4 address of the WAN.
+     */
+    ip: string;
+    /**
+     * The subnet mask of the WAN, in dotted form (for example `255.255.255.0`).
+     */
+    netmask: string;
 }
 
 export interface WanTimeouts {

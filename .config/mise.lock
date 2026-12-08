@@ -4,7 +4,7 @@ lockfile_version = 1
 
 [[tools.1password-cli]]
 version = "2.43.0"
-backend = "asdf:1password-cli"
+backend = "vfox:jdx/vfox-1password"
 specifiers = ["2.43.0"]
 
 [[tools.actionlint]]
@@ -105,6 +105,7 @@ provenance = "github-attestations"
 version = "0.6.2"
 backend = "aqua:postfinance/topf"
 specifiers = ["0.6.2"]
+unsupported_platforms = ["windows-x64"]
 
 [tools."aqua:postfinance/topf"."platforms.linux-arm64"]
 checksum = "sha256:8f528bd90fc3d173a0a10609dbc1a5001ae002f44fd75c214b5e760aff3f0514"
@@ -184,9 +185,9 @@ url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/463101262"
 provenance = "github-attestations"
 
 [[tools.dotnet]]
-version = "10.0.402"
+version = "10.0.404"
 backend = "core:dotnet"
-specifiers = ["10.0.402"]
+specifiers = ["10.0.404"]
 
 [[tools.flux2]]
 version = "2.10.1"

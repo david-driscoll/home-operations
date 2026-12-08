@@ -54,6 +54,10 @@ export class PortProfile extends pulumi.CustomResource {
      */
     declare public readonly dot1x: pulumi.Output<outputs.PortProfileDot1x>;
     /**
+     * Enable Energy Efficient Ethernet (802.3az): the link enters a low-power state when traffic is low. The UI does not offer it together with a Pro AV <span pulumi-lang-nodejs="`qosProfile`" pulumi-lang-dotnet="`QosProfile`" pulumi-lang-go="`qosProfile`" pulumi-lang-python="`qos_profile`" pulumi-lang-yaml="`qosProfile`" pulumi-lang-java="`qosProfile`" pulumi-lang-hcl="`qos_profile`">`qosProfile`</span>. Taken from the controller when not set.
+     */
+    declare public readonly eeeEnabled: pulumi.Output<boolean>;
+    /**
      * Egress rate limiting for the port profile. Computed from the controller when not set; disable with `enabled = false` rather than by removing the block.
      */
     declare public readonly egressRateLimit: pulumi.Output<outputs.PortProfileEgressRateLimit>;
@@ -66,7 +70,11 @@ export class PortProfile extends pulumi.CustomResource {
      */
     declare public readonly fecMode: pulumi.Output<string | undefined>;
     /**
-     * The type forwarding to use for the port profile. Can be <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>. When unset it follows <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span>, which is what the controller stores for that mode: <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span> for <span pulumi-lang-nodejs="`blockAll`" pulumi-lang-dotnet="`BlockAll`" pulumi-lang-go="`blockAll`" pulumi-lang-python="`block_all`" pulumi-lang-yaml="`blockAll`" pulumi-lang-java="`blockAll`" pulumi-lang-hcl="`block_all`">`blockAll`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> for <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>. <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> requires a native network that carries a VLAN id, unless <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span> is <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>: otherwise the controller silently stores <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for a profile whose native network is untagged, which the provider rejects at plan time rather than letting the apply leave the resource tainted.
+     * Enable flow control (802.3x pause frames). Taken from the controller when not set.
+     */
+    declare public readonly flowControlEnabled: pulumi.Output<boolean>;
+    /**
+     * The type forwarding to use for the port profile. Can be <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>. When unset it follows <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span>, which is what the controller stores for that mode: <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span> for <span pulumi-lang-nodejs="`blockAll`" pulumi-lang-dotnet="`BlockAll`" pulumi-lang-go="`blockAll`" pulumi-lang-python="`block_all`" pulumi-lang-yaml="`blockAll`" pulumi-lang-java="`blockAll`" pulumi-lang-hcl="`block_all`">`blockAll`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> for <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>. <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> requires a native network that carries a VLAN id, unless <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span> is <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>: otherwise the controller silently stores <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for a profile whose native network is untagged, which the provider rejects at plan time rather than letting the apply leave the resource tainted. An unchanged imported profile is allowed because no write is planned.
      */
     declare public readonly forward: pulumi.Output<string>;
     /**
@@ -78,11 +86,19 @@ export class PortProfile extends pulumi.CustomResource {
      */
     declare public readonly isolation: pulumi.Output<boolean>;
     /**
+     * Link debounce for the port profile: delays link state changes to ignore brief interruptions and reduce link flapping. Higher values can improve stability but may slow failover or recovery. Taken from the controller when not set.
+     */
+    declare public readonly linkDebounce: pulumi.Output<outputs.PortProfileLinkDebounce>;
+    /**
      * LLDP-MED settings for the port profile. Taken from the controller when not set.
      */
     declare public readonly lldpmed: pulumi.Output<outputs.PortProfileLldpmed>;
     /**
-     * The IDs of networks designated as multicast routers for the port profile.
+     * Multicast router port mode (the UI's Multicast Router Port, with IGMP snooping): `NONE`, `ALL` (a multicast router port on every network of the port) or `CUSTOM` (on the networks in <span pulumi-lang-nodejs="`multicastRouterNetworkconfIds`" pulumi-lang-dotnet="`MulticastRouterNetworkconfIds`" pulumi-lang-go="`multicastRouterNetworkconfIds`" pulumi-lang-python="`multicast_router_networkconf_ids`" pulumi-lang-yaml="`multicastRouterNetworkconfIds`" pulumi-lang-java="`multicastRouterNetworkconfIds`" pulumi-lang-hcl="`multicast_router_networkconf_ids`">`multicastRouterNetworkconfIds`</span>, each of which needs IGMP snooping; the controller rejects the profile otherwise). Taken from the controller when not set; once set, it cannot be returned to unset, use `NONE`.
+     */
+    declare public readonly multicastRouterMode: pulumi.Output<string>;
+    /**
+     * The IDs of networks on which the port is a multicast router port, used when <span pulumi-lang-nodejs="`multicastRouterMode`" pulumi-lang-dotnet="`MulticastRouterMode`" pulumi-lang-go="`multicastRouterMode`" pulumi-lang-python="`multicast_router_mode`" pulumi-lang-yaml="`multicastRouterMode`" pulumi-lang-java="`multicastRouterMode`" pulumi-lang-hcl="`multicast_router_mode`">`multicastRouterMode`</span> is `CUSTOM`. Each network needs IGMP snooping.
      */
     declare public readonly multicastRouterNetworkconfIds: pulumi.Output<string[] | undefined>;
     /**
@@ -110,6 +126,10 @@ export class PortProfile extends pulumi.CustomResource {
      */
     declare public readonly portSecurity: pulumi.Output<outputs.PortProfilePortSecurity>;
     /**
+     * Enable Precision Time Protocol (PTP) on the port, for AV timing (AES67, SMPTE ST 2110). It needs PTP enabled in the switch's settings, and does not run over aggregated ports. Taken from the controller when not set.
+     */
+    declare public readonly precisionTimeProtocolEnabled: pulumi.Output<boolean>;
+    /**
      * The priority queue 1 level for the port profile. Can be between 0 and 100.
      */
     declare public readonly priorityQueue1Level: pulumi.Output<number | undefined>;
@@ -126,6 +146,10 @@ export class PortProfile extends pulumi.CustomResource {
      */
     declare public readonly priorityQueue4Level: pulumi.Output<number | undefined>;
     /**
+     * QoS profile for the port profile (the UI's Pro AV and custom QoS): a preset <span pulumi-lang-nodejs="`mode`" pulumi-lang-dotnet="`Mode`" pulumi-lang-go="`mode`" pulumi-lang-python="`mode`" pulumi-lang-yaml="`mode`" pulumi-lang-java="`mode`" pulumi-lang-hcl="`mode`">`mode`</span> for an AV protocol, or <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> with your own <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>. Taken from the controller when not set; <span pulumi-lang-nodejs="`qosProfile " pulumi-lang-dotnet="`QosProfile " pulumi-lang-go="`qosProfile " pulumi-lang-python="`qos_profile " pulumi-lang-yaml="`qosProfile " pulumi-lang-java="`qosProfile " pulumi-lang-hcl="`qos_profile ">`qosProfile </span>= {}` removes it. The UI does not offer Pro AV and EEE together on one port.
+     */
+    declare public readonly qosProfile: pulumi.Output<outputs.PortProfileQosProfile>;
+    /**
      * Whether the port profile settings are managed automatically or manually. Can be <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span> or <span pulumi-lang-nodejs="`manual`" pulumi-lang-dotnet="`Manual`" pulumi-lang-go="`manual`" pulumi-lang-python="`manual`" pulumi-lang-yaml="`manual`" pulumi-lang-java="`manual`" pulumi-lang-hcl="`manual`">`manual`</span>.
      */
     declare public readonly settingPreference: pulumi.Output<string>;
@@ -138,13 +162,29 @@ export class PortProfile extends pulumi.CustomResource {
      */
     declare public readonly speed: pulumi.Output<number | undefined>;
     /**
+     * The controller's <span pulumi-lang-nodejs="`stablePortEnabled`" pulumi-lang-dotnet="`StablePortEnabled`" pulumi-lang-go="`stablePortEnabled`" pulumi-lang-python="`stable_port_enabled`" pulumi-lang-yaml="`stablePortEnabled`" pulumi-lang-java="`stablePortEnabled`" pulumi-lang-hcl="`stable_port_enabled`">`stablePortEnabled`</span> setting. Network 11.0 defines it for port profiles but does not show it in its UI. Taken from the controller when not set.
+     */
+    declare public readonly stablePortEnabled: pulumi.Output<boolean>;
+    /**
      * Storm Control settings for the port profile. Computed from the controller when not set; disable a class with `enabled = false` rather than by removing the block.
      */
     declare public readonly stormctrl: pulumi.Output<outputs.PortProfileStormctrl>;
     /**
+     * Enable BPDU Guard: the switch shuts the port down if it receives STP BPDUs (a switch behind it), and the port stays down until it is re-enabled by hand. For ports facing end devices, typically with <span pulumi-lang-nodejs="`stpEdgeState " pulumi-lang-dotnet="`StpEdgeState " pulumi-lang-go="`stpEdgeState " pulumi-lang-python="`stp_edge_state " pulumi-lang-yaml="`stpEdgeState " pulumi-lang-java="`stpEdgeState " pulumi-lang-hcl="`stp_edge_state ">`stpEdgeState </span>= "enabled"`; the UI does not offer it on an <span pulumi-lang-nodejs="`stpUplink`" pulumi-lang-dotnet="`StpUplink`" pulumi-lang-go="`stpUplink`" pulumi-lang-python="`stp_uplink`" pulumi-lang-yaml="`stpUplink`" pulumi-lang-java="`stpUplink`" pulumi-lang-hcl="`stp_uplink`">`stpUplink`</span> port. Taken from the controller when not set.
+     */
+    declare public readonly stpBpduGuardEnabled: pulumi.Output<boolean>;
+    /**
+     * STP edge port mode: <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span> (the UI's STP Edge: the port forwards as soon as its link comes up and takes no part in STP convergence, for end devices) or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>. Taken from the controller when not set; a profile that never set it uses the switch's Auto STP Edge and reads as null. Once set, the controller only accepts <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>: it cannot be returned to Auto STP Edge through the API.
+     */
+    declare public readonly stpEdgeState: pulumi.Output<string>;
+    /**
      * Enable Spanning Tree Protocol (STP) for the port profile. Computed from the controller when not set.
      */
     declare public readonly stpPortMode: pulumi.Output<boolean>;
+    /**
+     * Mark the port as the preferred STP uplink (the UI's STP Uplink): on a non-root switch, the port STP keeps forwarding when it blocks redundant paths. Taken from the controller when not set.
+     */
+    declare public readonly stpUplink: pulumi.Output<boolean>;
     /**
      * The IDs of networks to tag traffic with for the port profile.
      */
@@ -174,13 +214,17 @@ export class PortProfile extends pulumi.CustomResource {
             const state = argsOrState as PortProfileState | undefined;
             resourceInputs["autoneg"] = state?.autoneg;
             resourceInputs["dot1x"] = state?.dot1x;
+            resourceInputs["eeeEnabled"] = state?.eeeEnabled;
             resourceInputs["egressRateLimit"] = state?.egressRateLimit;
             resourceInputs["excludedNetworkconfIds"] = state?.excludedNetworkconfIds;
             resourceInputs["fecMode"] = state?.fecMode;
+            resourceInputs["flowControlEnabled"] = state?.flowControlEnabled;
             resourceInputs["forward"] = state?.forward;
             resourceInputs["fullDuplex"] = state?.fullDuplex;
             resourceInputs["isolation"] = state?.isolation;
+            resourceInputs["linkDebounce"] = state?.linkDebounce;
             resourceInputs["lldpmed"] = state?.lldpmed;
+            resourceInputs["multicastRouterMode"] = state?.multicastRouterMode;
             resourceInputs["multicastRouterNetworkconfIds"] = state?.multicastRouterNetworkconfIds;
             resourceInputs["name"] = state?.name;
             resourceInputs["nativeNetworkconfId"] = state?.nativeNetworkconfId;
@@ -188,15 +232,21 @@ export class PortProfile extends pulumi.CustomResource {
             resourceInputs["poeMode"] = state?.poeMode;
             resourceInputs["portKeepaliveEnabled"] = state?.portKeepaliveEnabled;
             resourceInputs["portSecurity"] = state?.portSecurity;
+            resourceInputs["precisionTimeProtocolEnabled"] = state?.precisionTimeProtocolEnabled;
             resourceInputs["priorityQueue1Level"] = state?.priorityQueue1Level;
             resourceInputs["priorityQueue2Level"] = state?.priorityQueue2Level;
             resourceInputs["priorityQueue3Level"] = state?.priorityQueue3Level;
             resourceInputs["priorityQueue4Level"] = state?.priorityQueue4Level;
+            resourceInputs["qosProfile"] = state?.qosProfile;
             resourceInputs["settingPreference"] = state?.settingPreference;
             resourceInputs["site"] = state?.site;
             resourceInputs["speed"] = state?.speed;
+            resourceInputs["stablePortEnabled"] = state?.stablePortEnabled;
             resourceInputs["stormctrl"] = state?.stormctrl;
+            resourceInputs["stpBpduGuardEnabled"] = state?.stpBpduGuardEnabled;
+            resourceInputs["stpEdgeState"] = state?.stpEdgeState;
             resourceInputs["stpPortMode"] = state?.stpPortMode;
+            resourceInputs["stpUplink"] = state?.stpUplink;
             resourceInputs["taggedNetworkconfIds"] = state?.taggedNetworkconfIds;
             resourceInputs["taggedVlanMgmt"] = state?.taggedVlanMgmt;
             resourceInputs["timeouts"] = state?.timeouts;
@@ -205,13 +255,17 @@ export class PortProfile extends pulumi.CustomResource {
             const args = argsOrState as PortProfileArgs | undefined;
             resourceInputs["autoneg"] = args?.autoneg;
             resourceInputs["dot1x"] = args?.dot1x;
+            resourceInputs["eeeEnabled"] = args?.eeeEnabled;
             resourceInputs["egressRateLimit"] = args?.egressRateLimit;
             resourceInputs["excludedNetworkconfIds"] = args?.excludedNetworkconfIds;
             resourceInputs["fecMode"] = args?.fecMode;
+            resourceInputs["flowControlEnabled"] = args?.flowControlEnabled;
             resourceInputs["forward"] = args?.forward;
             resourceInputs["fullDuplex"] = args?.fullDuplex;
             resourceInputs["isolation"] = args?.isolation;
+            resourceInputs["linkDebounce"] = args?.linkDebounce;
             resourceInputs["lldpmed"] = args?.lldpmed;
+            resourceInputs["multicastRouterMode"] = args?.multicastRouterMode;
             resourceInputs["multicastRouterNetworkconfIds"] = args?.multicastRouterNetworkconfIds;
             resourceInputs["name"] = args?.name;
             resourceInputs["nativeNetworkconfId"] = args?.nativeNetworkconfId;
@@ -219,15 +273,21 @@ export class PortProfile extends pulumi.CustomResource {
             resourceInputs["poeMode"] = args?.poeMode;
             resourceInputs["portKeepaliveEnabled"] = args?.portKeepaliveEnabled;
             resourceInputs["portSecurity"] = args?.portSecurity;
+            resourceInputs["precisionTimeProtocolEnabled"] = args?.precisionTimeProtocolEnabled;
             resourceInputs["priorityQueue1Level"] = args?.priorityQueue1Level;
             resourceInputs["priorityQueue2Level"] = args?.priorityQueue2Level;
             resourceInputs["priorityQueue3Level"] = args?.priorityQueue3Level;
             resourceInputs["priorityQueue4Level"] = args?.priorityQueue4Level;
+            resourceInputs["qosProfile"] = args?.qosProfile;
             resourceInputs["settingPreference"] = args?.settingPreference;
             resourceInputs["site"] = args?.site;
             resourceInputs["speed"] = args?.speed;
+            resourceInputs["stablePortEnabled"] = args?.stablePortEnabled;
             resourceInputs["stormctrl"] = args?.stormctrl;
+            resourceInputs["stpBpduGuardEnabled"] = args?.stpBpduGuardEnabled;
+            resourceInputs["stpEdgeState"] = args?.stpEdgeState;
             resourceInputs["stpPortMode"] = args?.stpPortMode;
+            resourceInputs["stpUplink"] = args?.stpUplink;
             resourceInputs["taggedNetworkconfIds"] = args?.taggedNetworkconfIds;
             resourceInputs["taggedVlanMgmt"] = args?.taggedVlanMgmt;
             resourceInputs["timeouts"] = args?.timeouts;
@@ -251,6 +311,10 @@ export interface PortProfileState {
      */
     dot1x?: pulumi.Input<inputs.PortProfileDot1x | undefined>;
     /**
+     * Enable Energy Efficient Ethernet (802.3az): the link enters a low-power state when traffic is low. The UI does not offer it together with a Pro AV <span pulumi-lang-nodejs="`qosProfile`" pulumi-lang-dotnet="`QosProfile`" pulumi-lang-go="`qosProfile`" pulumi-lang-python="`qos_profile`" pulumi-lang-yaml="`qosProfile`" pulumi-lang-java="`qosProfile`" pulumi-lang-hcl="`qos_profile`">`qosProfile`</span>. Taken from the controller when not set.
+     */
+    eeeEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * Egress rate limiting for the port profile. Computed from the controller when not set; disable with `enabled = false` rather than by removing the block.
      */
     egressRateLimit?: pulumi.Input<inputs.PortProfileEgressRateLimit | undefined>;
@@ -263,7 +327,11 @@ export interface PortProfileState {
      */
     fecMode?: pulumi.Input<string | undefined>;
     /**
-     * The type forwarding to use for the port profile. Can be <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>. When unset it follows <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span>, which is what the controller stores for that mode: <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span> for <span pulumi-lang-nodejs="`blockAll`" pulumi-lang-dotnet="`BlockAll`" pulumi-lang-go="`blockAll`" pulumi-lang-python="`block_all`" pulumi-lang-yaml="`blockAll`" pulumi-lang-java="`blockAll`" pulumi-lang-hcl="`block_all`">`blockAll`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> for <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>. <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> requires a native network that carries a VLAN id, unless <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span> is <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>: otherwise the controller silently stores <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for a profile whose native network is untagged, which the provider rejects at plan time rather than letting the apply leave the resource tainted.
+     * Enable flow control (802.3x pause frames). Taken from the controller when not set.
+     */
+    flowControlEnabled?: pulumi.Input<boolean | undefined>;
+    /**
+     * The type forwarding to use for the port profile. Can be <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>. When unset it follows <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span>, which is what the controller stores for that mode: <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span> for <span pulumi-lang-nodejs="`blockAll`" pulumi-lang-dotnet="`BlockAll`" pulumi-lang-go="`blockAll`" pulumi-lang-python="`block_all`" pulumi-lang-yaml="`blockAll`" pulumi-lang-java="`blockAll`" pulumi-lang-hcl="`block_all`">`blockAll`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> for <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>. <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> requires a native network that carries a VLAN id, unless <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span> is <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>: otherwise the controller silently stores <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for a profile whose native network is untagged, which the provider rejects at plan time rather than letting the apply leave the resource tainted. An unchanged imported profile is allowed because no write is planned.
      */
     forward?: pulumi.Input<string | undefined>;
     /**
@@ -275,11 +343,19 @@ export interface PortProfileState {
      */
     isolation?: pulumi.Input<boolean | undefined>;
     /**
+     * Link debounce for the port profile: delays link state changes to ignore brief interruptions and reduce link flapping. Higher values can improve stability but may slow failover or recovery. Taken from the controller when not set.
+     */
+    linkDebounce?: pulumi.Input<inputs.PortProfileLinkDebounce | undefined>;
+    /**
      * LLDP-MED settings for the port profile. Taken from the controller when not set.
      */
     lldpmed?: pulumi.Input<inputs.PortProfileLldpmed | undefined>;
     /**
-     * The IDs of networks designated as multicast routers for the port profile.
+     * Multicast router port mode (the UI's Multicast Router Port, with IGMP snooping): `NONE`, `ALL` (a multicast router port on every network of the port) or `CUSTOM` (on the networks in <span pulumi-lang-nodejs="`multicastRouterNetworkconfIds`" pulumi-lang-dotnet="`MulticastRouterNetworkconfIds`" pulumi-lang-go="`multicastRouterNetworkconfIds`" pulumi-lang-python="`multicast_router_networkconf_ids`" pulumi-lang-yaml="`multicastRouterNetworkconfIds`" pulumi-lang-java="`multicastRouterNetworkconfIds`" pulumi-lang-hcl="`multicast_router_networkconf_ids`">`multicastRouterNetworkconfIds`</span>, each of which needs IGMP snooping; the controller rejects the profile otherwise). Taken from the controller when not set; once set, it cannot be returned to unset, use `NONE`.
+     */
+    multicastRouterMode?: pulumi.Input<string | undefined>;
+    /**
+     * The IDs of networks on which the port is a multicast router port, used when <span pulumi-lang-nodejs="`multicastRouterMode`" pulumi-lang-dotnet="`MulticastRouterMode`" pulumi-lang-go="`multicastRouterMode`" pulumi-lang-python="`multicast_router_mode`" pulumi-lang-yaml="`multicastRouterMode`" pulumi-lang-java="`multicastRouterMode`" pulumi-lang-hcl="`multicast_router_mode`">`multicastRouterMode`</span> is `CUSTOM`. Each network needs IGMP snooping.
      */
     multicastRouterNetworkconfIds?: pulumi.Input<pulumi.Input<string>[] | undefined>;
     /**
@@ -307,6 +383,10 @@ export interface PortProfileState {
      */
     portSecurity?: pulumi.Input<inputs.PortProfilePortSecurity | undefined>;
     /**
+     * Enable Precision Time Protocol (PTP) on the port, for AV timing (AES67, SMPTE ST 2110). It needs PTP enabled in the switch's settings, and does not run over aggregated ports. Taken from the controller when not set.
+     */
+    precisionTimeProtocolEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * The priority queue 1 level for the port profile. Can be between 0 and 100.
      */
     priorityQueue1Level?: pulumi.Input<number | undefined>;
@@ -323,6 +403,10 @@ export interface PortProfileState {
      */
     priorityQueue4Level?: pulumi.Input<number | undefined>;
     /**
+     * QoS profile for the port profile (the UI's Pro AV and custom QoS): a preset <span pulumi-lang-nodejs="`mode`" pulumi-lang-dotnet="`Mode`" pulumi-lang-go="`mode`" pulumi-lang-python="`mode`" pulumi-lang-yaml="`mode`" pulumi-lang-java="`mode`" pulumi-lang-hcl="`mode`">`mode`</span> for an AV protocol, or <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> with your own <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>. Taken from the controller when not set; <span pulumi-lang-nodejs="`qosProfile " pulumi-lang-dotnet="`QosProfile " pulumi-lang-go="`qosProfile " pulumi-lang-python="`qos_profile " pulumi-lang-yaml="`qosProfile " pulumi-lang-java="`qosProfile " pulumi-lang-hcl="`qos_profile ">`qosProfile </span>= {}` removes it. The UI does not offer Pro AV and EEE together on one port.
+     */
+    qosProfile?: pulumi.Input<inputs.PortProfileQosProfile | undefined>;
+    /**
      * Whether the port profile settings are managed automatically or manually. Can be <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span> or <span pulumi-lang-nodejs="`manual`" pulumi-lang-dotnet="`Manual`" pulumi-lang-go="`manual`" pulumi-lang-python="`manual`" pulumi-lang-yaml="`manual`" pulumi-lang-java="`manual`" pulumi-lang-hcl="`manual`">`manual`</span>.
      */
     settingPreference?: pulumi.Input<string | undefined>;
@@ -335,13 +419,29 @@ export interface PortProfileState {
      */
     speed?: pulumi.Input<number | undefined>;
     /**
+     * The controller's <span pulumi-lang-nodejs="`stablePortEnabled`" pulumi-lang-dotnet="`StablePortEnabled`" pulumi-lang-go="`stablePortEnabled`" pulumi-lang-python="`stable_port_enabled`" pulumi-lang-yaml="`stablePortEnabled`" pulumi-lang-java="`stablePortEnabled`" pulumi-lang-hcl="`stable_port_enabled`">`stablePortEnabled`</span> setting. Network 11.0 defines it for port profiles but does not show it in its UI. Taken from the controller when not set.
+     */
+    stablePortEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * Storm Control settings for the port profile. Computed from the controller when not set; disable a class with `enabled = false` rather than by removing the block.
      */
     stormctrl?: pulumi.Input<inputs.PortProfileStormctrl | undefined>;
     /**
+     * Enable BPDU Guard: the switch shuts the port down if it receives STP BPDUs (a switch behind it), and the port stays down until it is re-enabled by hand. For ports facing end devices, typically with <span pulumi-lang-nodejs="`stpEdgeState " pulumi-lang-dotnet="`StpEdgeState " pulumi-lang-go="`stpEdgeState " pulumi-lang-python="`stp_edge_state " pulumi-lang-yaml="`stpEdgeState " pulumi-lang-java="`stpEdgeState " pulumi-lang-hcl="`stp_edge_state ">`stpEdgeState </span>= "enabled"`; the UI does not offer it on an <span pulumi-lang-nodejs="`stpUplink`" pulumi-lang-dotnet="`StpUplink`" pulumi-lang-go="`stpUplink`" pulumi-lang-python="`stp_uplink`" pulumi-lang-yaml="`stpUplink`" pulumi-lang-java="`stpUplink`" pulumi-lang-hcl="`stp_uplink`">`stpUplink`</span> port. Taken from the controller when not set.
+     */
+    stpBpduGuardEnabled?: pulumi.Input<boolean | undefined>;
+    /**
+     * STP edge port mode: <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span> (the UI's STP Edge: the port forwards as soon as its link comes up and takes no part in STP convergence, for end devices) or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>. Taken from the controller when not set; a profile that never set it uses the switch's Auto STP Edge and reads as null. Once set, the controller only accepts <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>: it cannot be returned to Auto STP Edge through the API.
+     */
+    stpEdgeState?: pulumi.Input<string | undefined>;
+    /**
      * Enable Spanning Tree Protocol (STP) for the port profile. Computed from the controller when not set.
      */
     stpPortMode?: pulumi.Input<boolean | undefined>;
+    /**
+     * Mark the port as the preferred STP uplink (the UI's STP Uplink): on a non-root switch, the port STP keeps forwarding when it blocks redundant paths. Taken from the controller when not set.
+     */
+    stpUplink?: pulumi.Input<boolean | undefined>;
     /**
      * The IDs of networks to tag traffic with for the port profile.
      */
@@ -370,6 +470,10 @@ export interface PortProfileArgs {
      */
     dot1x?: pulumi.Input<inputs.PortProfileDot1x | undefined>;
     /**
+     * Enable Energy Efficient Ethernet (802.3az): the link enters a low-power state when traffic is low. The UI does not offer it together with a Pro AV <span pulumi-lang-nodejs="`qosProfile`" pulumi-lang-dotnet="`QosProfile`" pulumi-lang-go="`qosProfile`" pulumi-lang-python="`qos_profile`" pulumi-lang-yaml="`qosProfile`" pulumi-lang-java="`qosProfile`" pulumi-lang-hcl="`qos_profile`">`qosProfile`</span>. Taken from the controller when not set.
+     */
+    eeeEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * Egress rate limiting for the port profile. Computed from the controller when not set; disable with `enabled = false` rather than by removing the block.
      */
     egressRateLimit?: pulumi.Input<inputs.PortProfileEgressRateLimit | undefined>;
@@ -382,7 +486,11 @@ export interface PortProfileArgs {
      */
     fecMode?: pulumi.Input<string | undefined>;
     /**
-     * The type forwarding to use for the port profile. Can be <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>. When unset it follows <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span>, which is what the controller stores for that mode: <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span> for <span pulumi-lang-nodejs="`blockAll`" pulumi-lang-dotnet="`BlockAll`" pulumi-lang-go="`blockAll`" pulumi-lang-python="`block_all`" pulumi-lang-yaml="`blockAll`" pulumi-lang-java="`blockAll`" pulumi-lang-hcl="`block_all`">`blockAll`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> for <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>. <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> requires a native network that carries a VLAN id, unless <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span> is <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>: otherwise the controller silently stores <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for a profile whose native network is untagged, which the provider rejects at plan time rather than letting the apply leave the resource tainted.
+     * Enable flow control (802.3x pause frames). Taken from the controller when not set.
+     */
+    flowControlEnabled?: pulumi.Input<boolean | undefined>;
+    /**
+     * The type forwarding to use for the port profile. Can be <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>. When unset it follows <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span>, which is what the controller stores for that mode: <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span>, <span pulumi-lang-nodejs="`native`" pulumi-lang-dotnet="`Native`" pulumi-lang-go="`native`" pulumi-lang-python="`native`" pulumi-lang-yaml="`native`" pulumi-lang-java="`native`" pulumi-lang-hcl="`native`">`native`</span> for <span pulumi-lang-nodejs="`blockAll`" pulumi-lang-dotnet="`BlockAll`" pulumi-lang-go="`blockAll`" pulumi-lang-python="`block_all`" pulumi-lang-yaml="`blockAll`" pulumi-lang-java="`blockAll`" pulumi-lang-hcl="`block_all`">`blockAll`</span>, <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> for <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>. <span pulumi-lang-nodejs="`customize`" pulumi-lang-dotnet="`Customize`" pulumi-lang-go="`customize`" pulumi-lang-python="`customize`" pulumi-lang-yaml="`customize`" pulumi-lang-java="`customize`" pulumi-lang-hcl="`customize`">`customize`</span> requires a native network that carries a VLAN id, unless <span pulumi-lang-nodejs="`taggedVlanMgmt`" pulumi-lang-dotnet="`TaggedVlanMgmt`" pulumi-lang-go="`taggedVlanMgmt`" pulumi-lang-python="`tagged_vlan_mgmt`" pulumi-lang-yaml="`taggedVlanMgmt`" pulumi-lang-java="`taggedVlanMgmt`" pulumi-lang-hcl="`tagged_vlan_mgmt`">`taggedVlanMgmt`</span> is <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span>: otherwise the controller silently stores <span pulumi-lang-nodejs="`all`" pulumi-lang-dotnet="`All`" pulumi-lang-go="`all`" pulumi-lang-python="`all`" pulumi-lang-yaml="`all`" pulumi-lang-java="`all`" pulumi-lang-hcl="`all`">`all`</span> for a profile whose native network is untagged, which the provider rejects at plan time rather than letting the apply leave the resource tainted. An unchanged imported profile is allowed because no write is planned.
      */
     forward?: pulumi.Input<string | undefined>;
     /**
@@ -394,11 +502,19 @@ export interface PortProfileArgs {
      */
     isolation?: pulumi.Input<boolean | undefined>;
     /**
+     * Link debounce for the port profile: delays link state changes to ignore brief interruptions and reduce link flapping. Higher values can improve stability but may slow failover or recovery. Taken from the controller when not set.
+     */
+    linkDebounce?: pulumi.Input<inputs.PortProfileLinkDebounce | undefined>;
+    /**
      * LLDP-MED settings for the port profile. Taken from the controller when not set.
      */
     lldpmed?: pulumi.Input<inputs.PortProfileLldpmed | undefined>;
     /**
-     * The IDs of networks designated as multicast routers for the port profile.
+     * Multicast router port mode (the UI's Multicast Router Port, with IGMP snooping): `NONE`, `ALL` (a multicast router port on every network of the port) or `CUSTOM` (on the networks in <span pulumi-lang-nodejs="`multicastRouterNetworkconfIds`" pulumi-lang-dotnet="`MulticastRouterNetworkconfIds`" pulumi-lang-go="`multicastRouterNetworkconfIds`" pulumi-lang-python="`multicast_router_networkconf_ids`" pulumi-lang-yaml="`multicastRouterNetworkconfIds`" pulumi-lang-java="`multicastRouterNetworkconfIds`" pulumi-lang-hcl="`multicast_router_networkconf_ids`">`multicastRouterNetworkconfIds`</span>, each of which needs IGMP snooping; the controller rejects the profile otherwise). Taken from the controller when not set; once set, it cannot be returned to unset, use `NONE`.
+     */
+    multicastRouterMode?: pulumi.Input<string | undefined>;
+    /**
+     * The IDs of networks on which the port is a multicast router port, used when <span pulumi-lang-nodejs="`multicastRouterMode`" pulumi-lang-dotnet="`MulticastRouterMode`" pulumi-lang-go="`multicastRouterMode`" pulumi-lang-python="`multicast_router_mode`" pulumi-lang-yaml="`multicastRouterMode`" pulumi-lang-java="`multicastRouterMode`" pulumi-lang-hcl="`multicast_router_mode`">`multicastRouterMode`</span> is `CUSTOM`. Each network needs IGMP snooping.
      */
     multicastRouterNetworkconfIds?: pulumi.Input<pulumi.Input<string>[] | undefined>;
     /**
@@ -426,6 +542,10 @@ export interface PortProfileArgs {
      */
     portSecurity?: pulumi.Input<inputs.PortProfilePortSecurity | undefined>;
     /**
+     * Enable Precision Time Protocol (PTP) on the port, for AV timing (AES67, SMPTE ST 2110). It needs PTP enabled in the switch's settings, and does not run over aggregated ports. Taken from the controller when not set.
+     */
+    precisionTimeProtocolEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * The priority queue 1 level for the port profile. Can be between 0 and 100.
      */
     priorityQueue1Level?: pulumi.Input<number | undefined>;
@@ -442,6 +562,10 @@ export interface PortProfileArgs {
      */
     priorityQueue4Level?: pulumi.Input<number | undefined>;
     /**
+     * QoS profile for the port profile (the UI's Pro AV and custom QoS): a preset <span pulumi-lang-nodejs="`mode`" pulumi-lang-dotnet="`Mode`" pulumi-lang-go="`mode`" pulumi-lang-python="`mode`" pulumi-lang-yaml="`mode`" pulumi-lang-java="`mode`" pulumi-lang-hcl="`mode`">`mode`</span> for an AV protocol, or <span pulumi-lang-nodejs="`custom`" pulumi-lang-dotnet="`Custom`" pulumi-lang-go="`custom`" pulumi-lang-python="`custom`" pulumi-lang-yaml="`custom`" pulumi-lang-java="`custom`" pulumi-lang-hcl="`custom`">`custom`</span> with your own <span pulumi-lang-nodejs="`policies`" pulumi-lang-dotnet="`Policies`" pulumi-lang-go="`policies`" pulumi-lang-python="`policies`" pulumi-lang-yaml="`policies`" pulumi-lang-java="`policies`" pulumi-lang-hcl="`policies`">`policies`</span>. Taken from the controller when not set; <span pulumi-lang-nodejs="`qosProfile " pulumi-lang-dotnet="`QosProfile " pulumi-lang-go="`qosProfile " pulumi-lang-python="`qos_profile " pulumi-lang-yaml="`qosProfile " pulumi-lang-java="`qosProfile " pulumi-lang-hcl="`qos_profile ">`qosProfile </span>= {}` removes it. The UI does not offer Pro AV and EEE together on one port.
+     */
+    qosProfile?: pulumi.Input<inputs.PortProfileQosProfile | undefined>;
+    /**
      * Whether the port profile settings are managed automatically or manually. Can be <span pulumi-lang-nodejs="`auto`" pulumi-lang-dotnet="`Auto`" pulumi-lang-go="`auto`" pulumi-lang-python="`auto`" pulumi-lang-yaml="`auto`" pulumi-lang-java="`auto`" pulumi-lang-hcl="`auto`">`auto`</span> or <span pulumi-lang-nodejs="`manual`" pulumi-lang-dotnet="`Manual`" pulumi-lang-go="`manual`" pulumi-lang-python="`manual`" pulumi-lang-yaml="`manual`" pulumi-lang-java="`manual`" pulumi-lang-hcl="`manual`">`manual`</span>.
      */
     settingPreference?: pulumi.Input<string | undefined>;
@@ -454,13 +578,29 @@ export interface PortProfileArgs {
      */
     speed?: pulumi.Input<number | undefined>;
     /**
+     * The controller's <span pulumi-lang-nodejs="`stablePortEnabled`" pulumi-lang-dotnet="`StablePortEnabled`" pulumi-lang-go="`stablePortEnabled`" pulumi-lang-python="`stable_port_enabled`" pulumi-lang-yaml="`stablePortEnabled`" pulumi-lang-java="`stablePortEnabled`" pulumi-lang-hcl="`stable_port_enabled`">`stablePortEnabled`</span> setting. Network 11.0 defines it for port profiles but does not show it in its UI. Taken from the controller when not set.
+     */
+    stablePortEnabled?: pulumi.Input<boolean | undefined>;
+    /**
      * Storm Control settings for the port profile. Computed from the controller when not set; disable a class with `enabled = false` rather than by removing the block.
      */
     stormctrl?: pulumi.Input<inputs.PortProfileStormctrl | undefined>;
     /**
+     * Enable BPDU Guard: the switch shuts the port down if it receives STP BPDUs (a switch behind it), and the port stays down until it is re-enabled by hand. For ports facing end devices, typically with <span pulumi-lang-nodejs="`stpEdgeState " pulumi-lang-dotnet="`StpEdgeState " pulumi-lang-go="`stpEdgeState " pulumi-lang-python="`stp_edge_state " pulumi-lang-yaml="`stpEdgeState " pulumi-lang-java="`stpEdgeState " pulumi-lang-hcl="`stp_edge_state ">`stpEdgeState </span>= "enabled"`; the UI does not offer it on an <span pulumi-lang-nodejs="`stpUplink`" pulumi-lang-dotnet="`StpUplink`" pulumi-lang-go="`stpUplink`" pulumi-lang-python="`stp_uplink`" pulumi-lang-yaml="`stpUplink`" pulumi-lang-java="`stpUplink`" pulumi-lang-hcl="`stp_uplink`">`stpUplink`</span> port. Taken from the controller when not set.
+     */
+    stpBpduGuardEnabled?: pulumi.Input<boolean | undefined>;
+    /**
+     * STP edge port mode: <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span> (the UI's STP Edge: the port forwards as soon as its link comes up and takes no part in STP convergence, for end devices) or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>. Taken from the controller when not set; a profile that never set it uses the switch's Auto STP Edge and reads as null. Once set, the controller only accepts <span pulumi-lang-nodejs="`enabled`" pulumi-lang-dotnet="`Enabled`" pulumi-lang-go="`enabled`" pulumi-lang-python="`enabled`" pulumi-lang-yaml="`enabled`" pulumi-lang-java="`enabled`" pulumi-lang-hcl="`enabled`">`enabled`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>: it cannot be returned to Auto STP Edge through the API.
+     */
+    stpEdgeState?: pulumi.Input<string | undefined>;
+    /**
      * Enable Spanning Tree Protocol (STP) for the port profile. Computed from the controller when not set.
      */
     stpPortMode?: pulumi.Input<boolean | undefined>;
+    /**
+     * Mark the port as the preferred STP uplink (the UI's STP Uplink): on a non-root switch, the port STP keeps forwarding when it blocks redundant paths. Taken from the controller when not set.
+     */
+    stpUplink?: pulumi.Input<boolean | undefined>;
     /**
      * The IDs of networks to tag traffic with for the port profile.
      */

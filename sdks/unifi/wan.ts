@@ -135,9 +135,17 @@ export class Wan extends pulumi.CustomResource {
      */
     declare public readonly site: pulumi.Output<string>;
     /**
+     * ID of the WAN SLA profile (<span pulumi-lang-nodejs="`unifi.WanSla`" pulumi-lang-dotnet="`unifi.WanSla`" pulumi-lang-go="`WanSla`" pulumi-lang-python="`WanSla`" pulumi-lang-yaml="`unifi.WanSla`" pulumi-lang-java="`unifi.WanSla`" pulumi-lang-hcl="`unifi_wan_sla`">`unifi.WanSla`</span>) that decides whether this WAN is usable. When the profile is down, the WAN is taken out of load balancing or failover. Taken from the controller when not set; set it to `""` to detach the profile.
+     */
+    declare public readonly slaId: pulumi.Output<string>;
+    /**
      * Smart Queue configuration
      */
     declare public readonly smartq: pulumi.Output<outputs.WanSmartq>;
+    /**
+     * Static IPv4 address of the WAN, used when <span pulumi-lang-nodejs="`type`" pulumi-lang-dotnet="`Type`" pulumi-lang-go="`type`" pulumi-lang-python="`type`" pulumi-lang-yaml="`type`" pulumi-lang-java="`type`" pulumi-lang-hcl="`type`">`type`</span> is <span pulumi-lang-nodejs="`static`" pulumi-lang-dotnet="`Static`" pulumi-lang-go="`static`" pulumi-lang-python="`static`" pulumi-lang-yaml="`static`" pulumi-lang-java="`static`" pulumi-lang-hcl="`static`">`static`</span>. Taken from the controller when not set, so an adopted WAN keeps its address.
+     */
+    declare public readonly static: pulumi.Output<outputs.WanStatic>;
     declare public readonly timeouts: pulumi.Output<outputs.WanTimeouts | undefined>;
     /**
      * The WAN type (<span pulumi-lang-nodejs="`dhcp`" pulumi-lang-dotnet="`Dhcp`" pulumi-lang-go="`dhcp`" pulumi-lang-python="`dhcp`" pulumi-lang-yaml="`dhcp`" pulumi-lang-java="`dhcp`" pulumi-lang-hcl="`dhcp`">`dhcp`</span>, <span pulumi-lang-nodejs="`static`" pulumi-lang-dotnet="`Static`" pulumi-lang-go="`static`" pulumi-lang-python="`static`" pulumi-lang-yaml="`static`" pulumi-lang-java="`static`" pulumi-lang-hcl="`static`">`static`</span>, <span pulumi-lang-nodejs="`pppoe`" pulumi-lang-dotnet="`Pppoe`" pulumi-lang-go="`pppoe`" pulumi-lang-python="`pppoe`" pulumi-lang-yaml="`pppoe`" pulumi-lang-java="`pppoe`" pulumi-lang-hcl="`pppoe`">`pppoe`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>). Taken from the controller when not set: an imported or adopted static or PPPoE uplink keeps its type instead of being planned back to <span pulumi-lang-nodejs="`dhcp`" pulumi-lang-dotnet="`Dhcp`" pulumi-lang-go="`dhcp`" pulumi-lang-python="`dhcp`" pulumi-lang-yaml="`dhcp`" pulumi-lang-java="`dhcp`" pulumi-lang-hcl="`dhcp`">`dhcp`</span> (#544).
@@ -195,7 +203,9 @@ export class Wan extends pulumi.CustomResource {
             resourceInputs["settingPreference"] = state?.settingPreference;
             resourceInputs["singleNetworkLan"] = state?.singleNetworkLan;
             resourceInputs["site"] = state?.site;
+            resourceInputs["slaId"] = state?.slaId;
             resourceInputs["smartq"] = state?.smartq;
+            resourceInputs["static"] = state?.static;
             resourceInputs["timeouts"] = state?.timeouts;
             resourceInputs["type"] = state?.type;
             resourceInputs["typeV6"] = state?.typeV6;
@@ -226,7 +236,9 @@ export class Wan extends pulumi.CustomResource {
             resourceInputs["settingPreference"] = args?.settingPreference;
             resourceInputs["singleNetworkLan"] = args?.singleNetworkLan;
             resourceInputs["site"] = args?.site;
+            resourceInputs["slaId"] = args?.slaId;
             resourceInputs["smartq"] = args?.smartq;
+            resourceInputs["static"] = args?.static;
             resourceInputs["timeouts"] = args?.timeouts;
             resourceInputs["type"] = args?.type;
             resourceInputs["typeV6"] = args?.typeV6;
@@ -335,9 +347,17 @@ export interface WanState {
      */
     site?: pulumi.Input<string | undefined>;
     /**
+     * ID of the WAN SLA profile (<span pulumi-lang-nodejs="`unifi.WanSla`" pulumi-lang-dotnet="`unifi.WanSla`" pulumi-lang-go="`WanSla`" pulumi-lang-python="`WanSla`" pulumi-lang-yaml="`unifi.WanSla`" pulumi-lang-java="`unifi.WanSla`" pulumi-lang-hcl="`unifi_wan_sla`">`unifi.WanSla`</span>) that decides whether this WAN is usable. When the profile is down, the WAN is taken out of load balancing or failover. Taken from the controller when not set; set it to `""` to detach the profile.
+     */
+    slaId?: pulumi.Input<string | undefined>;
+    /**
      * Smart Queue configuration
      */
     smartq?: pulumi.Input<inputs.WanSmartq | undefined>;
+    /**
+     * Static IPv4 address of the WAN, used when <span pulumi-lang-nodejs="`type`" pulumi-lang-dotnet="`Type`" pulumi-lang-go="`type`" pulumi-lang-python="`type`" pulumi-lang-yaml="`type`" pulumi-lang-java="`type`" pulumi-lang-hcl="`type`">`type`</span> is <span pulumi-lang-nodejs="`static`" pulumi-lang-dotnet="`Static`" pulumi-lang-go="`static`" pulumi-lang-python="`static`" pulumi-lang-yaml="`static`" pulumi-lang-java="`static`" pulumi-lang-hcl="`static`">`static`</span>. Taken from the controller when not set, so an adopted WAN keeps its address.
+     */
+    static?: pulumi.Input<inputs.WanStatic | undefined>;
     timeouts?: pulumi.Input<inputs.WanTimeouts | undefined>;
     /**
      * The WAN type (<span pulumi-lang-nodejs="`dhcp`" pulumi-lang-dotnet="`Dhcp`" pulumi-lang-go="`dhcp`" pulumi-lang-python="`dhcp`" pulumi-lang-yaml="`dhcp`" pulumi-lang-java="`dhcp`" pulumi-lang-hcl="`dhcp`">`dhcp`</span>, <span pulumi-lang-nodejs="`static`" pulumi-lang-dotnet="`Static`" pulumi-lang-go="`static`" pulumi-lang-python="`static`" pulumi-lang-yaml="`static`" pulumi-lang-java="`static`" pulumi-lang-hcl="`static`">`static`</span>, <span pulumi-lang-nodejs="`pppoe`" pulumi-lang-dotnet="`Pppoe`" pulumi-lang-go="`pppoe`" pulumi-lang-python="`pppoe`" pulumi-lang-yaml="`pppoe`" pulumi-lang-java="`pppoe`" pulumi-lang-hcl="`pppoe`">`pppoe`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>). Taken from the controller when not set: an imported or adopted static or PPPoE uplink keeps its type instead of being planned back to <span pulumi-lang-nodejs="`dhcp`" pulumi-lang-dotnet="`Dhcp`" pulumi-lang-go="`dhcp`" pulumi-lang-python="`dhcp`" pulumi-lang-yaml="`dhcp`" pulumi-lang-java="`dhcp`" pulumi-lang-hcl="`dhcp`">`dhcp`</span> (#544).
@@ -455,9 +475,17 @@ export interface WanArgs {
      */
     site?: pulumi.Input<string | undefined>;
     /**
+     * ID of the WAN SLA profile (<span pulumi-lang-nodejs="`unifi.WanSla`" pulumi-lang-dotnet="`unifi.WanSla`" pulumi-lang-go="`WanSla`" pulumi-lang-python="`WanSla`" pulumi-lang-yaml="`unifi.WanSla`" pulumi-lang-java="`unifi.WanSla`" pulumi-lang-hcl="`unifi_wan_sla`">`unifi.WanSla`</span>) that decides whether this WAN is usable. When the profile is down, the WAN is taken out of load balancing or failover. Taken from the controller when not set; set it to `""` to detach the profile.
+     */
+    slaId?: pulumi.Input<string | undefined>;
+    /**
      * Smart Queue configuration
      */
     smartq?: pulumi.Input<inputs.WanSmartq | undefined>;
+    /**
+     * Static IPv4 address of the WAN, used when <span pulumi-lang-nodejs="`type`" pulumi-lang-dotnet="`Type`" pulumi-lang-go="`type`" pulumi-lang-python="`type`" pulumi-lang-yaml="`type`" pulumi-lang-java="`type`" pulumi-lang-hcl="`type`">`type`</span> is <span pulumi-lang-nodejs="`static`" pulumi-lang-dotnet="`Static`" pulumi-lang-go="`static`" pulumi-lang-python="`static`" pulumi-lang-yaml="`static`" pulumi-lang-java="`static`" pulumi-lang-hcl="`static`">`static`</span>. Taken from the controller when not set, so an adopted WAN keeps its address.
+     */
+    static?: pulumi.Input<inputs.WanStatic | undefined>;
     timeouts?: pulumi.Input<inputs.WanTimeouts | undefined>;
     /**
      * The WAN type (<span pulumi-lang-nodejs="`dhcp`" pulumi-lang-dotnet="`Dhcp`" pulumi-lang-go="`dhcp`" pulumi-lang-python="`dhcp`" pulumi-lang-yaml="`dhcp`" pulumi-lang-java="`dhcp`" pulumi-lang-hcl="`dhcp`">`dhcp`</span>, <span pulumi-lang-nodejs="`static`" pulumi-lang-dotnet="`Static`" pulumi-lang-go="`static`" pulumi-lang-python="`static`" pulumi-lang-yaml="`static`" pulumi-lang-java="`static`" pulumi-lang-hcl="`static`">`static`</span>, <span pulumi-lang-nodejs="`pppoe`" pulumi-lang-dotnet="`Pppoe`" pulumi-lang-go="`pppoe`" pulumi-lang-python="`pppoe`" pulumi-lang-yaml="`pppoe`" pulumi-lang-java="`pppoe`" pulumi-lang-hcl="`pppoe`">`pppoe`</span> or <span pulumi-lang-nodejs="`disabled`" pulumi-lang-dotnet="`Disabled`" pulumi-lang-go="`disabled`" pulumi-lang-python="`disabled`" pulumi-lang-yaml="`disabled`" pulumi-lang-java="`disabled`" pulumi-lang-hcl="`disabled`">`disabled`</span>). Taken from the controller when not set: an imported or adopted static or PPPoE uplink keeps its type instead of being planned back to <span pulumi-lang-nodejs="`dhcp`" pulumi-lang-dotnet="`Dhcp`" pulumi-lang-go="`dhcp`" pulumi-lang-python="`dhcp`" pulumi-lang-yaml="`dhcp`" pulumi-lang-java="`dhcp`" pulumi-lang-hcl="`dhcp`">`dhcp`</span> (#544).

@@ -56,6 +56,7 @@ export interface GetNetworkResult {
     readonly subnet: string;
     readonly thirdPartyGateway: boolean;
     readonly timeouts?: outputs.GetNetworkTimeouts;
+    readonly upnpLanEnabled: boolean;
     readonly vlan: number;
     readonly wan: outputs.GetNetworkWan;
 }

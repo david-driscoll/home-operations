@@ -54,6 +54,10 @@ export class Client extends pulumi.CustomResource {
      */
     declare public readonly blocked: pulumi.Output<boolean>;
     /**
+     * The device type this client is shown as, as set with **Change Device Type** in the UniFi UI: the ID of a fingerprint in the controller's device database, which picks the client's name and icon. <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> clears the override so the controller's own fingerprint applies again. Taken from the controller when not set.
+     */
+    declare public readonly devIdOverride: pulumi.Output<number>;
+    /**
      * The display name of the client.
      */
     declare public readonly displayName: pulumi.Output<string>;
@@ -65,6 +69,10 @@ export class Client extends pulumi.CustomResource {
      * A fixed IPv4 address for this client. Set to an empty string to clear a previously assigned fixed IP.
      */
     declare public readonly fixedIp: pulumi.Output<string>;
+    /**
+     * ID of the network the fixed IP reservation belongs to (the <span pulumi-lang-nodejs="`networkId`" pulumi-lang-dotnet="`NetworkId`" pulumi-lang-go="`networkId`" pulumi-lang-python="`network_id`" pulumi-lang-yaml="`networkId`" pulumi-lang-java="`networkId`" pulumi-lang-hcl="`network_id`">`networkId`</span> the controller stores next to <span pulumi-lang-nodejs="`fixedIp`" pulumi-lang-dotnet="`FixedIp`" pulumi-lang-go="`fixedIp`" pulumi-lang-python="`fixed_ip`" pulumi-lang-yaml="`fixedIp`" pulumi-lang-java="`fixedIp`" pulumi-lang-hcl="`fixed_ip`">`fixedIp`</span>). It is distinct from <span pulumi-lang-nodejs="`networkId`" pulumi-lang-dotnet="`NetworkId`" pulumi-lang-go="`networkId`" pulumi-lang-python="`network_id`" pulumi-lang-yaml="`networkId`" pulumi-lang-java="`networkId`" pulumi-lang-hcl="`network_id`">`networkId`</span>, which is the network override. Read as null while the controller has none. The controller API omits an empty value, so once set the ID cannot be cleared through the provider; change it to another network ID instead.
+     */
+    declare public readonly fixedIpNetworkId: pulumi.Output<string>;
     /**
      * List of network members group names for this client.
      */
@@ -126,9 +134,11 @@ export class Client extends pulumi.CustomResource {
             const state = argsOrState as ClientState | undefined;
             resourceInputs["allowExisting"] = state?.allowExisting;
             resourceInputs["blocked"] = state?.blocked;
+            resourceInputs["devIdOverride"] = state?.devIdOverride;
             resourceInputs["displayName"] = state?.displayName;
             resourceInputs["fixedApMac"] = state?.fixedApMac;
             resourceInputs["fixedIp"] = state?.fixedIp;
+            resourceInputs["fixedIpNetworkId"] = state?.fixedIpNetworkId;
             resourceInputs["groups"] = state?.groups;
             resourceInputs["hostname"] = state?.hostname;
             resourceInputs["lastIp"] = state?.lastIp;
@@ -148,9 +158,11 @@ export class Client extends pulumi.CustomResource {
             }
             resourceInputs["allowExisting"] = args?.allowExisting;
             resourceInputs["blocked"] = args?.blocked;
+            resourceInputs["devIdOverride"] = args?.devIdOverride;
             resourceInputs["displayName"] = args?.displayName;
             resourceInputs["fixedApMac"] = args?.fixedApMac;
             resourceInputs["fixedIp"] = args?.fixedIp;
+            resourceInputs["fixedIpNetworkId"] = args?.fixedIpNetworkId;
             resourceInputs["groups"] = args?.groups;
             resourceInputs["localDnsRecord"] = args?.localDnsRecord;
             resourceInputs["mac"] = args?.mac;
@@ -182,6 +194,10 @@ export interface ClientState {
      */
     blocked?: pulumi.Input<boolean | undefined>;
     /**
+     * The device type this client is shown as, as set with **Change Device Type** in the UniFi UI: the ID of a fingerprint in the controller's device database, which picks the client's name and icon. <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> clears the override so the controller's own fingerprint applies again. Taken from the controller when not set.
+     */
+    devIdOverride?: pulumi.Input<number | undefined>;
+    /**
      * The display name of the client.
      */
     displayName?: pulumi.Input<string | undefined>;
@@ -193,6 +209,10 @@ export interface ClientState {
      * A fixed IPv4 address for this client. Set to an empty string to clear a previously assigned fixed IP.
      */
     fixedIp?: pulumi.Input<string | undefined>;
+    /**
+     * ID of the network the fixed IP reservation belongs to (the <span pulumi-lang-nodejs="`networkId`" pulumi-lang-dotnet="`NetworkId`" pulumi-lang-go="`networkId`" pulumi-lang-python="`network_id`" pulumi-lang-yaml="`networkId`" pulumi-lang-java="`networkId`" pulumi-lang-hcl="`network_id`">`networkId`</span> the controller stores next to <span pulumi-lang-nodejs="`fixedIp`" pulumi-lang-dotnet="`FixedIp`" pulumi-lang-go="`fixedIp`" pulumi-lang-python="`fixed_ip`" pulumi-lang-yaml="`fixedIp`" pulumi-lang-java="`fixedIp`" pulumi-lang-hcl="`fixed_ip`">`fixedIp`</span>). It is distinct from <span pulumi-lang-nodejs="`networkId`" pulumi-lang-dotnet="`NetworkId`" pulumi-lang-go="`networkId`" pulumi-lang-python="`network_id`" pulumi-lang-yaml="`networkId`" pulumi-lang-java="`networkId`" pulumi-lang-hcl="`network_id`">`networkId`</span>, which is the network override. Read as null while the controller has none. The controller API omits an empty value, so once set the ID cannot be cleared through the provider; change it to another network ID instead.
+     */
+    fixedIpNetworkId?: pulumi.Input<string | undefined>;
     /**
      * List of network members group names for this client.
      */
@@ -253,6 +273,10 @@ export interface ClientArgs {
      */
     blocked?: pulumi.Input<boolean | undefined>;
     /**
+     * The device type this client is shown as, as set with **Change Device Type** in the UniFi UI: the ID of a fingerprint in the controller's device database, which picks the client's name and icon. <span pulumi-lang-nodejs="`0`" pulumi-lang-dotnet="`0`" pulumi-lang-go="`0`" pulumi-lang-python="`0`" pulumi-lang-yaml="`0`" pulumi-lang-java="`0`" pulumi-lang-hcl="`0`">`0`</span> clears the override so the controller's own fingerprint applies again. Taken from the controller when not set.
+     */
+    devIdOverride?: pulumi.Input<number | undefined>;
+    /**
      * The display name of the client.
      */
     displayName?: pulumi.Input<string | undefined>;
@@ -264,6 +288,10 @@ export interface ClientArgs {
      * A fixed IPv4 address for this client. Set to an empty string to clear a previously assigned fixed IP.
      */
     fixedIp?: pulumi.Input<string | undefined>;
+    /**
+     * ID of the network the fixed IP reservation belongs to (the <span pulumi-lang-nodejs="`networkId`" pulumi-lang-dotnet="`NetworkId`" pulumi-lang-go="`networkId`" pulumi-lang-python="`network_id`" pulumi-lang-yaml="`networkId`" pulumi-lang-java="`networkId`" pulumi-lang-hcl="`network_id`">`networkId`</span> the controller stores next to <span pulumi-lang-nodejs="`fixedIp`" pulumi-lang-dotnet="`FixedIp`" pulumi-lang-go="`fixedIp`" pulumi-lang-python="`fixed_ip`" pulumi-lang-yaml="`fixedIp`" pulumi-lang-java="`fixedIp`" pulumi-lang-hcl="`fixed_ip`">`fixedIp`</span>). It is distinct from <span pulumi-lang-nodejs="`networkId`" pulumi-lang-dotnet="`NetworkId`" pulumi-lang-go="`networkId`" pulumi-lang-python="`network_id`" pulumi-lang-yaml="`networkId`" pulumi-lang-java="`networkId`" pulumi-lang-hcl="`network_id`">`networkId`</span>, which is the network override. Read as null while the controller has none. The controller API omits an empty value, so once set the ID cannot be cleared through the provider; change it to another network ID instead.
+     */
+    fixedIpNetworkId?: pulumi.Input<string | undefined>;
     /**
      * List of network members group names for this client.
      */
