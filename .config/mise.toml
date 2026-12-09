@@ -69,7 +69,7 @@ pulumi = "3.279.0"
 "github:microsoft/apm" = { version = "v0.40.0", bin = "apm" }
 "github:eljulians/skillfile" = { version = "v1.10.0", bin = "skillfile" }
 "github:home-operations/flate" = "v0.8.2"
-dotnet = { version = "10.0.405" }
+dotnet = { version = "11.0.101" }
 # Secret-reference resolver for ref+openbao:// inside documents
 # (components/store/refs.ts, PLAN §D.1). Keep this version in step with the
 # vals initContainer in kubernetes/apps/pulumi/*/stack.yaml — the workspace
