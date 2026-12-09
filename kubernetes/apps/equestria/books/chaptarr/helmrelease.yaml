@@ -48,7 +48,7 @@ spec:
               # versions, no `v` prefix; 0.9.965 is the latest non-prerelease
               # and is what `latest`/`main` point at.
               repository: docker.io/chaptarr/chaptarr
-              tag: 0.9.1000@sha256:bacb27cc04abe1900412df45ad5ad4e392368fe3e783012824b2ad768c72daa1
+              tag: 0.9.1001@sha256:125405b7841eb6a316f9273b9ca6a15ee1b6367677d56920b0bc11a11eecbdbf
               pullPolicy: IfNotPresent
             env:
               # The image's entrypoint only acts on PUID/PGID when started as
