@@ -56,7 +56,7 @@ kind: MCPServer
 metadata:
   name: toolhive-maintainerr
 spec:
-  image: ghcr.io/gauranshmathur/arr-mcp:1.22.0@sha256:86888304475fb59b2ceb05dddec700292737d2ee71d3f23f55ed44f2c2f1d0a9
+  image: ghcr.io/gauranshmathur/arr-mcp:1.22.2@sha256:9ffa134cf3ffce0e871eb8c5a2667c411571690ad9ab09cf772d1e8176210136
   transport: streamable-http
   proxyPort: 8080
   mcpPort: 8080
