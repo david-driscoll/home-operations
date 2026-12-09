@@ -145,7 +145,7 @@ spec:
           mongo:
             image:
               repository: mongo
-              tag: 9.0.8@sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
+              tag: 9.0.9@sha256:0a914fea59146911ea5109112e93a7a2013d8f5c606aae12d86ad3c17b9df4ff
             # Habitica needs a replica set (it uses transactions), which is why
             # NODE_DB_URI above says `replicaSet=rs`. Upstream's compose starts
             # mongod this way and has its healthcheck call rs.initiate(); with
