@@ -6,7 +6,7 @@
 # the daemon and its native modules were built against -- still runs Paseo;
 # `node` below is for the `npm:` tools.
 [tools]
-node = "26.14.0"
+node = "26.15.0"
 python = "3.15.2"
 gh = "2.106.1"
 kubectl = "1.37.3"
