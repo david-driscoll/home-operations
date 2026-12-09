@@ -60,7 +60,7 @@ spec:
               # Same pin as database/valkey -- Renovate tracks both and moves
               # them together.
               repository: ghcr.io/valkey-io/valkey
-              tag: 9.2-trixie@sha256:1b0f8bddc9e92cfb06880738844dcfab84133c7b6a4825f5379cfcd7b8d53c70
+              tag: 9.2-trixie@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
             # `command` OVERRIDES the image's ENTRYPOINT, which is
             # docker-entrypoint.sh -- deliberately. That script re-execs as the
             # valkey user via gosu and chowns as it goes, which fights the
