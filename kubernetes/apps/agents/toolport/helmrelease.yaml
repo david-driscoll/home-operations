@@ -51,7 +51,7 @@ spec:
           *app :
             image:
               repository: ghcr.io/btsouth/toolport-gateway
-              tag: v2.4.6@sha256:a38683e01c20db0d067c6e32aa422cd6e361ef48f556185a48d57537dd983c51
+              tag: v2.4.7@sha256:7939740359d3809cfcca2cd50cb6c0bf47647ce3020dd966a9c9e50f670b54af
             # No command/args: the image's ENTRYPOINT is already
             # `docker-entrypoint.sh toolport-gateway --http 8765` (the script
             # only warns when /data is not writable, then execs). Use the
