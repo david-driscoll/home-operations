@@ -31,6 +31,7 @@
         "endpointsConnectorAgentEnrollmentToken.ts",
         "endpointsDeviceAccessGroup.ts",
         "endpointsGoogleChromeConnector.ts",
+        "endpointsMicrosoftIntuneConnector.ts",
         "enterpriseLicense.ts",
         "eventRule.ts",
         "eventTransport.ts",
@@ -104,8 +105,9 @@
         "providerScim.ts",
         "providerSsf.ts",
         "providerWsFederation.ts",
-        "racEndpoint.ts",
+        "rbacCustomPermission.ts",
         "rbacInitialPermissions.ts",
+        "rbacPermissionCheck.ts",
         "rbacPermissionRole.ts",
         "rbacPermissionUser.ts",
         "rbacRole.ts",
@@ -155,6 +157,7 @@
         "types/input.ts",
         "types/output.ts",
         "user.ts",
+        "userExpirationRule.ts",
         "userOffboarding.ts",
         "utilities.ts"
     ]
