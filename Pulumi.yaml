@@ -13,7 +13,7 @@ packages:
   authentik:
     source: terraform-provider
     version: 1.5.1
-    parameters: [registry.terraform.io/goauthentik/authentik, 2026.8.2]
+    parameters: [registry.terraform.io/goauthentik/authentik, 2026.11.0]
   unifi:
     source: terraform-provider
     version: 1.5.1
