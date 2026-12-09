@@ -5,7 +5,7 @@
 #:package Microsoft.Extensions.Logging@10.*
 #:package Dumpify@0.8.0
 #:package Lunet.Extensions.Logging.SpectreConsole@1.2.0
-#:package ProcessX@1.5.6
+#:package ProcessX@2.0.0
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 using System.Collections.Immutable;
 using System.ComponentModel.DataAnnotations;
@@ -15,7 +15,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using Cysharp.Diagnostics;
 using Dumpify;
 using gfs.YamlDotNet.YamlPath;
 using k8s;
@@ -26,6 +25,7 @@ using Microsoft.Extensions.Logging;
 using Spectre.Console;
 using YamlDotNet.RepresentationModel;
 using YamlDotNet.Serialization;
+using static ProcessX.Zx;
 
 var serializer = new SerializerBuilder().Build();
 var factory = LoggerFactory.Create(configure =>
@@ -81,12 +81,16 @@ static async IAsyncEnumerable<YamlMappingNode> ReadStream(string path)
 
 static async ValueTask<string> ReadFile(string path)
 {
-  return path.EndsWith(".sops.yaml", StringComparison.OrdinalIgnoreCase) ? (await ProcessX.StartAsync($"sops -d {path}".Dump(), workingDirectory: Directory.GetCurrentDirectory())
-    .AggregateAsync(new StringBuilder(), (sb, line, ct) =>
+  if (!path.EndsWith(".sops.yaml", StringComparison.OrdinalIgnoreCase))
   {
-    sb.AppendLine(line);
-    return ValueTask.FromResult(sb);
-  }, CancellationToken.None)).ToString() : File.ReadAllText(path);
+    return File.ReadAllText(path);
+  }
+
+  // Quiet(): ProcessX v2 echoes a command's stdout to the console by default,
+  // and this stdout is the decrypted secret.
+  $"sops -d {path}".Dump();
+  var result = await run($"sops -d {path}").Quiet();
+  return result.StdOut + Environment.NewLine;
 }
 
 
@@ -95,7 +99,8 @@ static async ValueTask WriteFile(string path, string content)
   await File.WriteAllTextAsync(path, content);
   if (path.EndsWith(".sops.yaml", StringComparison.OrdinalIgnoreCase))
   {
-    await ProcessX.StartAsync($"sops -e -i {path}".Dump(), workingDirectory: Directory.GetCurrentDirectory()).ToTask();
+    $"sops -e -i {path}".Dump();
+    await run($"sops -e -i {path}");
   }
 }
 
