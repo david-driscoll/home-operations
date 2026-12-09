@@ -2,7 +2,7 @@
 
 #:package ProcessX@2.0.0
 
-using Cysharp.Diagnostics;
+using static ProcessX.Zx;
 
 // Runs every `Update.cs` under kubernetes/. Each one is a file-based dotnet app
 // that regenerates part of the tree -- passwords in components/postgres, the
@@ -40,43 +40,14 @@ foreach (var item in scripts)
 {
   Console.WriteLine($"Processing: {item}");
 
-  var (process, stdout, stderr) = ProcessX.GetDualAsyncEnumerable(
-    $"dotnet run {item}",
-    workingDirectory: Directory.GetCurrentDirectory());
-
-  // Drain both streams CONCURRENTLY. ProcessX signals a non-zero exit by
-  // throwing ProcessErrorException out of the *stdout* enumerable, so draining
-  // stderr only after stdout has finished -- which is what this script did
-  // originally -- discards the child's error output at exactly the moment it is
-  // the only thing worth reading.
-  var drainStderr = Task.Run(async () =>
+  // Inherit(): the child writes straight to this console, stdout and stderr
+  // alike, so nothing has to be drained and a failing child's error output is
+  // never lost. NoThrow(): a non-zero exit is recorded below, not thrown.
+  var result = await run($"dotnet run {item}").Inherit().NoThrow();
+  if (result.ExitCode != 0)
   {
-    try
-    {
-      await foreach (var line in stderr)
-      {
-        Console.Error.WriteLine(line);
-      }
-    }
-    catch (ProcessErrorException)
-    {
-      // Same non-zero exit the stdout side reports; recorded once, below.
-    }
-  });
-
-  try
-  {
-    await foreach (var line in stdout)
-    {
-      Console.WriteLine(line);
-    }
+    failures.Add($"{item} (exit {result.ExitCode})");
   }
-  catch (ProcessErrorException ex)
-  {
-    failures.Add($"{item} (exit {ex.ExitCode})");
-  }
-
-  await drainStderr;
 }
 
 if (failures.Count > 0)
