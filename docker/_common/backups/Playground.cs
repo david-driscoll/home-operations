@@ -3,7 +3,7 @@
 #:package CliWrap@3.10.5
 #:package Dumpify@0.8.0
 #:package 1Password.Connect.Sdk@1.0.4
-#:package Microsoft.Extensions.Hosting@11.0.0
+#:package Microsoft.Extensions.Hosting@11.0.1
 #:package NCronJob@5.0.1
 #:package Humanizer.Core@*
 #:package System.Reactive@7.0.0
