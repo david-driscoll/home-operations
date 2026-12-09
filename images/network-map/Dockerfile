@@ -12,13 +12,13 @@
 #
 # The LAST FROM line is the base both builds use: the workflow reads its
 # digest from here, and Renovate bumps it.
-FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS build
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
 RUN apk add --no-cache bash
 # Only what ./inputs.sh lists gets this far (./Dockerfile.dockerignore).
 COPY . /src
 RUN /src/images/network-map/bake.sh /src /out
 
-FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
 COPY --from=build /out/app /app
 USER 1000
 CMD ["node", "/app/src/main.ts"]
