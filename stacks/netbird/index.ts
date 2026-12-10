@@ -774,6 +774,23 @@ pulumi.output(api).apply(async ({ managementUrl: url, token }) => {
       },
       opts,
     );
+    // NetBird SSH between the same person's devices. From v0.61.0 a peer's
+    // SSH server takes no connections without a `netbird-ssh` rule, whatever
+    // `protocol: "all"` above allows. The server only runs on peers whose
+    // client has "Allow SSH" on, so this opens nothing on the rest. No
+    // authorizedGroups: on your own machine any local user is fine. VNC needs
+    // no twin: policies have no VNC rule type, and NetBird's own VNC server
+    // grants each Dashboard session on its own (docs: manage/peers/vnc).
+    new netbird.Policy(
+      `${entry.resourceName}-ssh`,
+      {
+        name: `${entry.groupName}-ssh`,
+        description: "NetBird SSH between one person's devices (stacks/netbird/selfAccess.ts)",
+        enabled: true,
+        rules: [{ name: "self-ssh", action: "accept", bidirectional: false, protocol: "netbird-ssh", sources: [selfGroup.id], destinations: [selfGroup.id], enabled: true }],
+      },
+      opts,
+    );
   }
 });
 
