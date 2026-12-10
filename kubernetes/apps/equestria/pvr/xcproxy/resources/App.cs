@@ -4,7 +4,6 @@
 #:package Dumpify@0.8.0
 #:package Lunet.Extensions.Logging.SpectreConsole@1.2.0
 #:package System.Text.Json@11.0.1
-#:package System.Text.RegularExpressions@4.3.1
 #:package Xtream.Client@1.0.7
 #:package ZiggyCreatures.FusionCache@2.10.0
 #:package NeoSmart.Caching.Sqlite.AspNetCore@9.0.3
@@ -1177,7 +1176,6 @@ public class TmdbEnricher(
        | MovieMethods.ReleaseDates
        | MovieMethods.ExternalIds
        | MovieMethods.Keywords
-       | MovieMethods.Releases
        | MovieMethods.Changes
        );
 

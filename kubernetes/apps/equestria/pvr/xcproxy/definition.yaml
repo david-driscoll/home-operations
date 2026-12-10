@@ -1,0 +1,26 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/david-driscoll/home-operations/refs/heads/main/schemas/definition.schema.json
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: xcproxy
+  category: Media Management
+  description: Xtream Codes API over static M3U playlists, enriched from TMDb
+  # No `url`: xcproxy is an API for IPTV clients and has no browser UI, so it
+  # gets no launch URL in the authentik Library (see resolveLaunchUrl in
+  # components/authentik.ts). access_policy keeps the tile admin-only.
+  access_policy:
+    groups:
+      - admins
+  gatus:
+    # `/` answers 200 "OK" once `dotnet run` has compiled App.cs and Kestrel is
+    # listening, so this goes red when a package bump breaks the build (TMDbLib
+    # 4.0.0 did, 2026-12-09) and not only in the Kube* rollout alerts.
+    # The Deployment is `downscaler/exclude`, so no maintenance-windows block.
+    - group: "Applications"
+      url: https://${APP}.${CLUSTER_DOMAIN}/
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
