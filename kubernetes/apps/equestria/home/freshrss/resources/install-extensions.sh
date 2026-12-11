@@ -28,7 +28,7 @@ FRESHRSS_EXTENSIONS_SHA=78ade738ffa83804bdf47ff2b4191490f3f096a0
 FRESHRSS_EXTENSIONS_DIRS="xExtension-Webhook xExtension-TitleWrap xExtension-showFeedID xExtension-ReadingTime xExtension-QuickCollapse xExtension-ImageProxy xExtension-ColorfulList"
 
 # renovate: datasource=github-tags depName=featurecreep-cron/freshrss-extensions
-FEATURECREEP_VERSION=v0.7.1
+FEATURECREEP_VERSION=v0.7.2
 FEATURECREEP_DIRS="xExtension-ExtensionManager xExtension-RecentlyRead xExtension-RightClickActions xExtension-StickyReader xExtension-SilentRefresh"
 
 install_from() {
