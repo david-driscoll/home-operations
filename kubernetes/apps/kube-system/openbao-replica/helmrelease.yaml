@@ -196,7 +196,7 @@ spec:
               # moving on its own, and it carries the actual fix — PGDATA below.
               # Leave the renovate guard in place; it is doing its job.
               repository: docker.io/library/postgres
-              tag: 18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+              tag: 18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
               pullPolicy: IfNotPresent
             restartPolicy: Always
             env:
