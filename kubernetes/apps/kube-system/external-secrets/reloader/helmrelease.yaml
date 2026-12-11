@@ -83,6 +83,9 @@ spec:
           - apiGroups:
             - ""
             resources:
+            # v0.2.0+ adds the KubernetesConfigMap notification source and
+            # upstream's manager role grew `configmaps` with it.
+            - configmaps
             - secrets
             verbs:
             - get
@@ -296,8 +299,16 @@ spec:
             command:
             - /bin/reloader
             image:
-              repository: ghcr.io/external-secrets-inc/reloader
-              tag: 0.0.5-29.gfb00e3b@sha256:1a7d0fc9fe831c265420bc1fb3af297ad03a599c4802956c97d6e2de9deeabbf
+              # The project moved from `external-secrets-inc` to
+              # `external-secrets`, and the old image repository stopped at
+              # 0.0.5-29 (Oct 2025). Renovate had nothing newer to offer there,
+              # so the pin sat on a build whose Deployment handler passes a nil
+              # ListOption to client.List whenever an event carries no
+              # namespace -- which is every OpenBao audit event. Each KV write
+              # in OpenBao then panicked the controller. Fixed upstream in
+              # external-secrets/reloader#325, first released in v0.2.0.
+              repository: ghcr.io/external-secrets/reloader
+              tag: v0.3.0@sha256:94d3628a82996bc4e393aa87c97d96684f4041552ae38d2359a598cd41938a2d
             probes:
               # `enabled: true` AND `custom: true`, and this block had NEITHER.
               # They guard two different app-template behaviours, and missing
