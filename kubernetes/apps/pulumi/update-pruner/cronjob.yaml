@@ -30,7 +30,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: update-pruner
-              image: bitnami/kubectl@sha256:a34afebf8bf3b99cac63c1ff5d449b0cc66ce636c7451b95a00e91d3bab1330d
+              image: bitnami/kubectl@sha256:0f8dfc72d1fd8731347148ad1cb821c5053af1defea41d1500b37e5af9d61316
               command: ["/bin/bash", "-c"]
               args:
                 - |
