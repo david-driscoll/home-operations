@@ -19,6 +19,26 @@ spec:
     version: v1.14.8
   policy:
     rebootMode: default
+    # tuppr drains the node itself, BEFORE the upgrade Job exists, instead of
+    # leaving it to `talosctl upgrade` (tuppr 0.5.16: jobs.go passes
+    # `--drain=false` when this is set; the drain is in upgrade.go).
+    #
+    # Why (2026-12-11, v1.14.7): talosctl installs FIRST and drains second, with
+    # a fixed 5m drain timeout. On shining-armor an orphaned snapshot-controller
+    # attachment ticket held equestria/kometa attached, so Longhorn kept the
+    # instance-manager PDB and every drain timed out. talosctl returns before
+    # its uncordon runs, so the node stayed cordoned on v1.14.6 with v1.14.7
+    # installed but not booted, and the strict-local CNPG and Garage pods sat
+    # Pending for hours. (The ticket itself is longhorn-ticket-sweeper's job.)
+    #
+    # With this set, a failed drain installs nothing: tuppr uncordons the node
+    # and retries a minute later, so pods are not stranded. tuppr's drain
+    # respects PDBs and has a hard-coded 10m timeout; after it, tuppr waits up
+    # to 2m (best-effort, then proceeds) for the evicted pods' CSI volumes to
+    # detach. A node that can never drain flaps cordon/uncordon until
+    # `TalosUpgradeStuck` fires (1h). `spec.drain` is the deprecated route to
+    # the same tuppr-owned drain; this is its replacement.
+    waitForVolumeDetach: true
   healthChecks:
     # HOW tuppr USES THESE (read from internal/healthcheck/checker.go and the
     # talosupgrade controller at 0.5.7, then confirmed against the 1.14.1 rollout
