@@ -46,6 +46,11 @@ spec:
             - apiGroups: ["longhorn.io"]
               resources: ["snapshots"]
               verbs: ["get", "list"]
+            # Read-only, to decide whether to sweep at all. See the gate at
+            # the top of the script.
+            - apiGroups: ["tuppr.home-operations.com"]
+              resources: ["talosupgrades"]
+              verbs: ["get", "list"]
       bindings:
         *app :
           type: ClusterRoleBinding
@@ -65,6 +70,8 @@ spec:
           # Talos gives a node drain a fixed 5 minutes and tuppr retries the
           # upgrade Job a few times, so a 5-minute sweep clears a ticket inside
           # the retries even when it goes stale just before the drain starts.
+          # The schedule is unconditional but the script is not: it exits
+          # at its first step unless a TalosUpgrade is in flight or Failed.
           schedule: "*/5 * * * *"
           concurrencyPolicy: Forbid
           backoffLimit: 0
@@ -136,6 +143,24 @@ spec:
                     context: {cluster: in-cluster, user: sa}
                 current-context: in-cluster
                 EOF
+
+                # Only sweep while a Talos upgrade is in flight or has failed --
+                # the one time an orphaned ticket costs anything. Outside an
+                # upgrade the job exits here, having read one object.
+                #
+                # The gate fails OPEN: it skips only when every TalosUpgrade
+                # reports `Completed`. Pending, Upgrading, Draining, Rebooting,
+                # HealthChecking and Failed all sweep, and so do a phase this
+                # script has never heard of and the window where the object is
+                # missing (a failed upgrade is restarted by deleting it and
+                # letting Flux recreate it). A failed list fails the job.
+                phases=$(kubectl get talosupgrades.tuppr.home-operations.com --request-timeout=60s \
+                  -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}')
+                if [ -n "$phases" ] && ! printf '%s\n' "$phases" | grep -qvx 'Completed'; then
+                  echo "No Talos upgrade in flight or failed; nothing to do."
+                  exit 0
+                fi
+                echo "Talos upgrade phase(s): $(printf '%s' "$phases" | tr '\n' ' ')"
 
                 NS=longhorn-system
                 PREFIX=snapshot-controller-
