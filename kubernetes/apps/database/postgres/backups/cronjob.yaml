@@ -123,9 +123,13 @@ spec:
               - cp /usr/bin/restic /tools/restic
         containers:
           main:
+            # SDK 11: resources/App.cs pins ProcessX 2.x, which ships net11.0
+            # only (NU1202 on the 10.0 SDK). .NET 11's Ubuntu image is
+            # resolute (26.04), not noble; apt.postgresql.org.sh below picks
+            # the codename up itself, and PGDG publishes resolute-pgdg.
             image:
               repository: mcr.microsoft.com/dotnet/sdk
-              tag: '10.0-noble@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd'
+              tag: '11.0-resolute@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d'
               pullPolicy: IfNotPresent
             env:
               # Explicit in the manifest rather than inferred from the
