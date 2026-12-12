@@ -1709,7 +1709,28 @@
         "restic/restic",
         "docker.io/restic/restic",
         // kubernetes/apps/coder/forge-dashboard
-        "ghcr.io/alrayyes/forge-dashboard"
+        "ghcr.io/alrayyes/forge-dashboard",
+        // kubernetes/apps/kube-system/longhorn-ticket-sweeper: `latest`,
+        // tracked by digest, outside the app rules' paths
+        "bitnami/kubectl",
+        // components/package.json
+        "vscode-ws-jsonrpc",
+        // kubernetes/apps/agents/paseo (a 0.x image, so the app rule's minor
+        // half refuses it)
+        "ghcr.io/getpaseo/paseo",
+        // kubernetes/apps/network/crowdsec-ui: outside the app rules' paths
+        "ghcr.io/theduffman85/crowdsec-web-ui",
+        // kubernetes/apps/equestria/home/freshrss: the extensions tag pinned in
+        // install-extensions.sh (github-tags, not an image)
+        "featurecreep-cron/freshrss-extensions",
+        // npm Pulumi provider (root + stacks/*). Same caveat as the providers
+        // above: applied to live infrastructure by the next Stack run.
+        "@pulumi/kubernetes",
+        // paseo's mise.toml (a 0.x npm tool, by its npm name)
+        "@openai/codex",
+        // .config/mise.toml `powershell-core`: the mise registry resolves it
+        // to aqua:PowerShell/PowerShell, which Renovate looks up by that name
+        "PowerShell/PowerShell"
       ],
       automerge: true,
       automergeType: "pr",
@@ -1768,7 +1789,42 @@
         "cloudnative-pg/cloudnative-pg",
         "oven-sh/bun",
         // stacks/system/package.json (the Forgejo API client)
-        "@llamaduck/forgejo-ts"
+        "@llamaduck/forgejo-ts",
+        // kubernetes/apps/tailscale-system/idp (0.0.x, so every bump is a
+        // patch). Identity, hence patch-only. It is in the "Tailscale" group,
+        // so it merges itself only when it is the group's sole update.
+        "ghcr.io/tailscale/tsidp"
+      ],
+      automerge: true,
+      automergeType: "pr",
+      platformAutomerge: true,
+      ignoreTests: false,
+      minimumReleaseAge: "1 days",
+      minimumReleaseAgeBehaviour: "timestamp-optional",
+      timezone: "America/New_York",
+      rebaseWhen: "conflicted",
+      addLabels: [
+        "renovate/automerge"
+      ],
+    },
+    {
+      // MAJOR bumps, named one at a time. Everywhere else a major waits for a
+      // human; these are dependencies whose majors have been routine to merge.
+      // Same gate as the rules above. The `!` commit prefix still marks them.
+      description: "Automerge named dependencies (major too) once CI is green",
+      matchRepositories: [
+        "david-driscoll/home-operations",
+        "github-mirror/home-operations"
+      ],
+      matchUpdateTypes: [
+        "major"
+      ],
+      matchPackageNames: [
+        // kubernetes/apps/observability/repositories/kube-prometheus-stack.yaml.
+        // Majors are mostly CRD bumps the chart applies itself.
+        "ghcr.io/prometheus-community/charts/kube-prometheus-stack",
+        // kubernetes/apps/coder/forge-dashboard
+        "ghcr.io/alrayyes/forge-dashboard"
       ],
       automerge: true,
       automergeType: "pr",
