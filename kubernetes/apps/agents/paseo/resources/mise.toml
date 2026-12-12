@@ -23,7 +23,7 @@ uv = "0.13.14"
 # ./apm.yml at user scope -- see ./apm-refresh.sh.
 "pipx:apm-cli" = "0.40.1"
 "npm:@anthropic-ai/claude-code" = { version = "2.1.345", allow_builds = true }
-"npm:@openai/codex" = "0.174.0"
+"npm:@openai/codex" = "0.177.1"
 
 [settings]
 experimental = true
