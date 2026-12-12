@@ -1,0 +1,100 @@
+---
+# Sweeps orphaned Longhorn `snapshot-controller` attachment tickets, but only
+# while a Talos upgrade is in flight or has failed. What it removes and why
+# is at the top of ./resources/sweep.sh.
+#
+# WHY KEDA AND NOT A CRONJOB. An orphaned ticket costs nothing until a node
+# drains, so there is nothing to do outside an upgrade. This was a CronJob
+# that started a pod every five minutes all year (#3519). KEDA is already
+# running and already polling; with it, no pod of ours starts until tuppr
+# says an upgrade is under way.
+#
+# HOW IT DECIDES. tuppr exports `tuppr_talos_upgrade_phase{phase=...}`, one
+# series per phase, 1 for the current phase and 0 for the rest. The query
+# below is 1 whenever the current phase is anything but `Completed` --
+# Pending, HealthChecking, PreHook, Draining, Upgrading, Rebooting, PostHook,
+# MaintenanceWindow and Failed. `Failed` matters most: tuppr leaves the
+# failed node cordoned and does not retry, and the sweep has to keep running
+# until someone restarts the upgrade.
+#
+# CADENCE. KEDA wants ceil(metric / threshold) = 1 Job while the query is 1,
+# and starts one on any poll that finds none running. A sweep takes a few
+# seconds, so that is one sweep per `pollingInterval`. Five minutes matches
+# the drain: Talos gives a drain a fixed 5 minutes and tuppr retries the
+# upgrade Job a few times, so a ticket that goes stale just before a drain
+# is cleared inside the retries.
+#
+# WHAT IT DOES NOT COVER. The decision rides on Prometheus and on tuppr's
+# metrics endpoint, and a drain can evict either. A poll that gets no data
+# starts no Job (`ignoreNullValues` is on, so no data reads as 0 rather than
+# as an error). The long HealthChecking wait between nodes is when the sweep
+# gets its turns, so a missed poll mid-drain is not what decides the outcome.
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/keda.sh/scaledjob_v1alpha1.json
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: ${APP}
+spec:
+  pollingInterval: 300
+  minReplicaCount: 0
+  maxReplicaCount: 1
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  # A change to this file must not kill a sweep mid-patch.
+  rollout:
+    strategy: gradual
+  scalingStrategy:
+    strategy: default
+  triggers:
+    - type: prometheus
+      metadata:
+        # Prometheus itself, not Thanos Query: one hop fewer between a drain
+        # and this answer.
+        serverAddress: http://prometheus-operated.observability.svc.cluster.local:9090
+        query: max(tuppr_talos_upgrade_phase{phase!="Completed"})
+        threshold: "1"
+        ignoreNullValues: "true"
+  jobTargetRef:
+    backoffLimit: 0
+    activeDeadlineSeconds: 240
+    template:
+      metadata:
+        labels:
+          app.kubernetes.io/name: ${APP}
+      spec:
+        restartPolicy: Never
+        serviceAccountName: ${APP}-job
+        automountServiceAccountToken: true
+        enableServiceLinks: false
+        # Tier 0 for the length of an upgrade: it has to be placeable while
+        # workers are cordoned one after another.
+        tolerations:
+          - key: node-role.kubernetes.io/control-plane
+            operator: Exists
+            effect: NoSchedule
+        containers:
+          - name: main
+            image: bitnami/kubectl:latest@sha256:558420daf32bbc382e3e9af4537f4073085b336ddd47399a3b70e70087115978
+            imagePullPolicy: IfNotPresent
+            command: ["/bin/sh", "/scripts/sweep.sh"]
+            env:
+              # A ticket younger than this is left alone, however orphaned
+              # it looks.
+              - name: MIN_AGE_SECONDS
+                value: "600"
+            # Sized as ../vsc-retention: the kubectl binary alone is ~56Mi
+            # and a cold-cache pod needs ~95Mi.
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 256Mi
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+        volumes:
+          - name: scripts
+            configMap:
+              name: longhorn-ticket-sweeper-scripts

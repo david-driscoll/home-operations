@@ -12,6 +12,9 @@ spec:
   dependsOn:
     - name: longhorn
       namespace: longhorn-system
+    # The ScaledJob CRD and the webhook that admits it.
+    - name: keda
+      namespace: kube-system
   path: ./kubernetes/apps/kube-system/longhorn-ticket-sweeper
   prune: true
   wait: true
