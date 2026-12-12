@@ -171,7 +171,7 @@ spec:
           # container has.
           - name: dind
             restartPolicy: Always
-            image: data.forgejo.org/oci/docker:29-dind@sha256:637dfe00c0d4978768f4037864ecf8cb35f7a7ca6125f588fda21846f324141f
+            image: data.forgejo.org/oci/docker:29-dind@sha256:4dda1d83098d4c558ba4699e172b396c85b8c1f93e2f7bd8ad58ab266d902b34
             env:
               - name: DOCKER_TLS_CERTDIR
                 value: /certs
@@ -247,7 +247,7 @@ spec:
           # status never fails the Job.
           - name: janitor
             restartPolicy: Always
-            image: data.forgejo.org/oci/docker:29-dind@sha256:637dfe00c0d4978768f4037864ecf8cb35f7a7ca6125f588fda21846f324141f
+            image: data.forgejo.org/oci/docker:29-dind@sha256:4dda1d83098d4c558ba4699e172b396c85b8c1f93e2f7bd8ad58ab266d902b34
             command: ["sh", "/scripts/janitor.sh"]
             env:
               # What `ubuntu-latest`, `ubuntu-24.04` and `docker` resolve to
