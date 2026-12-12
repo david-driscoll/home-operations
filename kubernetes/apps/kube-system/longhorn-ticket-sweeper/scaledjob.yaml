@@ -74,7 +74,7 @@ spec:
             effect: NoSchedule
         containers:
           - name: main
-            image: bitnami/kubectl:latest@sha256:558420daf32bbc382e3e9af4537f4073085b336ddd47399a3b70e70087115978
+            image: bitnami/kubectl:latest@sha256:0f8dfc72d1fd8731347148ad1cb821c5053af1defea41d1500b37e5af9d61316
             imagePullPolicy: IfNotPresent
             command: ["/bin/sh", "/scripts/sweep.sh"]
             env:
