@@ -10,8 +10,8 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.19.6
-    digest: sha256:07a6b40a8598fcf06cad90a52a18d05750461e05157f306742be9401684b58e3
+    tag: 0.19.7
+    digest: sha256:53f6e4f4448b1db9a0badc9995a4c4bd7553438093c76694e987484aaafa290b
   url: oci://ghcr.io/n8n-io/n8n-sandbox-service/n8n-sandbox-service
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/helmrelease-helm-v2.json
