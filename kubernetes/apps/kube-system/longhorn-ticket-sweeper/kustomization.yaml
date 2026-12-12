@@ -2,4 +2,17 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - ./helmrelease.yaml
+  - ./rbac.yaml
+  - ./scaledjob.yaml
+configMapGenerator:
+  # Flux substitution is OFF for this ConfigMap, because envsubst would blank
+  # shell variables in the script -- which is also why the name is spelled
+  # out. No hash suffix: the ScaledJob names it literally, and every pod is
+  # new anyway.
+  - name: longhorn-ticket-sweeper-scripts
+    files:
+      - sweep.sh=./resources/sweep.sh
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -1,0 +1,42 @@
+---
+# Named `-job`, not after the app, on purpose. #3519 shipped this as an
+# app-template HelmRelease that owns a ServiceAccount, ClusterRole and
+# ClusterRoleBinding called `longhorn-ticket-sweeper`. Removing that
+# HelmRelease makes Helm delete them, and it would delete same-named objects
+# from this file along with them, leaving the Job without credentials until
+# the next reconcile.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ${APP}-job
+---
+# A ClusterRole because the Job runs in kube-system and the Longhorn objects
+# are in longhorn-system; TalosUpgrade is cluster-scoped.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ${APP}-job
+rules:
+  - apiGroups: ["longhorn.io"]
+    resources: ["volumeattachments"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: ["longhorn.io"]
+    resources: ["snapshots"]
+    verbs: ["get", "list"]
+  # Read-only, for the script's own check of the upgrade phase.
+  - apiGroups: ["tuppr.home-operations.com"]
+    resources: ["talosupgrades"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ${APP}-job
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ${APP}-job
+subjects:
+  - kind: ServiceAccount
+    name: ${APP}-job
+    namespace: ${NAMESPACE}
