@@ -31,5 +31,6 @@ resources:
   - ./sablier/ks.yaml
   - ./openbao/ks.yaml
   - ./openbao-replica/ks.yaml
+  - ./longhorn-ticket-sweeper/ks.yaml
   - ./vsc-retention/ks.yaml
   - ./keda/ks.yaml
