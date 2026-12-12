@@ -32,7 +32,7 @@ age = "1.4.0"
 # The OpenBao CLI, for bootstrap/openbao/*.sh and `mise run bao:policies`.
 # Same version as the server (kubernetes/apps/kube-system/openbao/helmrelease.yaml).
 openbao = "v2.7.3"
-gh = "2.106.1"
+gh = "2.107.0"
 # Git hook manager (see .config/hk.pkl). MUST stay pinned here: hk registers
 # itself as `hk run pre-commit --from-hook` via git config, and an unpinned mise
 # shim fails inside the hook with `mise ERROR No version is set for shim: hk`.
