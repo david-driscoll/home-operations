@@ -448,6 +448,24 @@
       allowedVersions: "/^3\\./",
     },
     {
+      // chrony (kubernetes/apps/stargate-command/chrony) runs on rockylinux
+      // and tolerates the control planes, which are VMs exposing only
+      // x86-64-v2. Rocky/EL 10 requires x86-64-v3, so the 9 -> 10 bump
+      // (c75ac58e4) crash-looped it with "Fatal glibc error: CPU does not
+      // support x86-64-v3" once it was rescheduled onto shining-armor. Lift
+      // this only after every node chrony can land on advertises
+      // feature.node.kubernetes.io/cpu-cpuid.X86_64_V3.
+      description: "Rocky Linux: hold on 9 until every node supports x86-64-v3",
+      matchDatasources: [
+        "docker"
+      ],
+      matchPackageNames: [
+        "docker.io/library/rockylinux",
+        "rockylinux"
+      ],
+      allowedVersions: "/^9(\\.|$)/",
+    },
+    {
       description: "CoreDNS Group",
       groupName: "CoreDNS",
       matchDatasources: [

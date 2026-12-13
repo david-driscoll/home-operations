@@ -61,8 +61,13 @@ spec:
         containers:
           app:
             image:
+              # Rocky 9, not 10: EL10 is built for x86-64-v3, and this pod
+              # tolerates the control planes, which are VMs with a generic
+              # (x86-64-v2) CPU model. On 10 it died at exec with "Fatal glibc
+              # error: CPU does not support x86-64-v3" whenever it landed on
+              # shining-armor. Renovate holds the major (.github/renovate.json5).
               repository: docker.io/library/rockylinux
-              tag: 10@sha256:48fbd5632d0593a347f3a36b30ae857b3a4a66862a013be9d2ce47d1eb94d61c
+              tag: 9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
             args:
               - "/bin/bash"
               - "-c"
