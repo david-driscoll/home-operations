@@ -60,7 +60,7 @@ spec:
           app:
             image:
               repository: thewicklowwolf/bookbounty
-              tag: latest@sha256:810f3d8332473aa43e6277298260cc773116fafa20735d1e15083a0889516ac9
+              tag: latest@sha256:6fa1f0eb519711c59b431c6b75cb4f13a7d8991e71b5aa8afbb84fd1b496a250
             # -- environment variables.
             # See [image docs](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template) for more details.
             env:
