@@ -86,7 +86,7 @@ install_tools() {
     fetch "https://github.com/kubescape/kubescape/releases/download/v${v}/kubescape_${v}_linux_amd64" \
       "$KUBESCAPE_SHA256" "$SECURITY_SCAN_BIN/kubescape"
     chmod +x "$SECURITY_SCAN_BIN/kubescape"
-    kubescape version 2>/dev/null | head -1 || true
+    kubescape version 2>/dev/null | sed -n 1p || true
     return 0
   fi
 
@@ -119,8 +119,11 @@ install_tools() {
   tar -xzf "$tmp/crane.tgz" -C "$SECURITY_SCAN_BIN" crane
 
   [[ -n "${GITHUB_PATH:-}" ]] && echo "$SECURITY_SCAN_BIN" >>"$GITHUB_PATH"
-  trivy --version | head -1
-  osv-scanner --version | head -1
+  # `sed -n 1p`, not `head -1`: head exits after one line, the next write
+  # gets SIGPIPE, and under pipefail the step fails with 141 (seen on the
+  # forge, 2026-12-14). sed reads to the end.
+  trivy --version | sed -n 1p
+  osv-scanner --version | sed -n 1p
   echo "crane $(crane version)"
 }
 
@@ -389,7 +392,7 @@ cmd_images() {
       continue
     fi
     failures=$((failures + 1))
-    out "| \`$ref\` | \`${target#*@}\` | :x: ${#introduced[@]} new fixable HIGH/CRITICAL: $(printf '%s\n' "${introduced[@]}" | head -10 | sed 's/|/ in /' | paste -sd ',' - | sed 's/,/, /g')$([[ ${#introduced[@]} -gt 10 ]] && echo ", …") |"
+    out "| \`$ref\` | \`${target#*@}\` | :x: ${#introduced[@]} new fixable HIGH/CRITICAL: $(printf '%s\n' "${introduced[@]:0:10}" | sed 's/|/ in /' | paste -sd ',' - | sed 's/,/, /g')$([[ ${#introduced[@]} -gt 10 ]] && echo ", …") |"
     annotate error "security-scan: $ref brings in ${#introduced[@]} fixable HIGH/CRITICAL vulnerabilities: $(printf '%s ' "${introduced[@]}")"
   done
   out ""
