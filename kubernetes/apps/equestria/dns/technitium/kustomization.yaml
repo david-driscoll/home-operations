@@ -24,7 +24,7 @@ configMapGenerator:
         kustomize.toolkit.fluxcd.io/substitute: disabled
 patches:
   # Query logs are not backed up. They are high-churn log rows the app trims to
-  # 30 days by itself, so the nightly pg_dump would spend most of its time on
+  # 14 days by itself, so the nightly pg_dump would spend most of its time on
   # them for data nobody restores. Same reasoning as the Servarr `<app>-log`
   # databases (kubernetes/components/postgres/AGENTS.md, "Extra databases").
   # Applied to the nested `technitium-postgres` Kustomization's own patch list,
@@ -47,4 +47,4 @@ patches:
               name: not-used
               annotations:
                 driscoll.dev/backup: "false"
-                driscoll.dev/backup-reason: Technitium DNS query logs; the app trims them to 30 days itself
+                driscoll.dev/backup-reason: Technitium DNS query logs; the app trims them to 14 days itself
