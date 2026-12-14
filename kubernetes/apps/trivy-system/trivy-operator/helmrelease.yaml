@@ -198,20 +198,11 @@ spec:
             cpu: null
             memory: 1536Mi
 
-    # Bundled checks (config audit). With useEmbeddedRegoPolicies "true" (the
-    # chart default) the operator uses the copy compiled into it, and this
-    # bundle is only fetched if that is switched off; pinned anyway.
-    policiesBundle:
-      registry: ghcr.io
-      repository: aquasecurity/trivy-checks
-      tag: 1@sha256:a55ef4122a1683407bb0f85cbfa95b5b4622376292463b908f71230ae1534b02
-
-    # Unused while infraAssessmentScannerEnabled is false; pinned so that
-    # enabling it later does not pull an unpinned image.
-    nodeCollector:
-      registry: ghcr.io
-      repository: aquasecurity/node-collector
-      tag: 0.3.1@sha256:f4702ce4667388f0219d6248d623a7e816231c2d4561d6af01c3ae053e524025
+    # No policiesBundle / nodeCollector pins. The operator uses the checks
+    # compiled into it (useEmbeddedRegoPolicies, the chart default), and the
+    # node-collector only runs for infra assessment, which is off. Neither image
+    # is ever pulled, and scripts/security-scan cannot scan the trivy-checks OPA
+    # bundle as an image. Pin both again if either feature is switched on.
 
     resources:
       requests:
