@@ -59,6 +59,7 @@ jobs:
           persist-credentials: false
 
       - name: Install scanners (checksum + cosign)
+        id: install
         run: scripts/security-scan install
 
       - name: OSV-Scanner
@@ -110,7 +111,7 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          OUTCOME: ${{ (steps.osv.outcome == 'failure' || steps.nuget.outcome == 'failure' || steps.images.outcome == 'failure') && 'failure' || 'success' }}
+          OUTCOME: ${{ (steps.install.outcome == 'failure' || steps.osv.outcome == 'failure' || steps.nuget.outcome == 'failure' || steps.images.outcome == 'failure') && 'failure' || 'success' }}
         run: scripts/security-scan comment "$OUTCOME"
 
   kubescape:

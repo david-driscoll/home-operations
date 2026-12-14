@@ -20,6 +20,7 @@ Two shapes are read, line by line (no YAML parser: these files hold Flux
 resolve wrongly):
 
     image: ghcr.io/owner/app:1.2.3@sha256:...      Kubernetes, Compose, values
+    imageName: ghcr.io/owner/postgres:18.1          CloudNativePG
     image:                                          app-template and most charts
       repository: ghcr.io/owner/app                 (also `registry:` and `digest:`
       tag: 1.2.3@sha256:...                          siblings)
@@ -88,7 +89,8 @@ def extract(text: str) -> set[str]:
             continue
         key, value = m.group("key"), clean(m.group("value"))
 
-        if key == "image" and looks_like_image(value):
+        # `imageName`: CloudNativePG's Cluster and Pooler.
+        if key in ("image", "imageName") and looks_like_image(value):
             refs.add(value)
             continue
 
