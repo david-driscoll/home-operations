@@ -31,7 +31,7 @@ configMapGenerator:
       disableNameSuffixHash: true
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
-# The postgres component (ks.yaml) uses `commonLabels`, which also writes
+# The postgres component (ks.yaml) uses `labels` with includeSelectors, which also writes
 # driscoll.dev/name into every Service SELECTOR. The chart's LAPI pods do not
 # carry it, so ./tailnet-service.yaml would select nothing and the operator
 # would stop advertising svc:crowdsec-lapi -- what happened to thanos-receive
