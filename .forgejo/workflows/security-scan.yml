@@ -1,0 +1,131 @@
+---
+# The forge's copy of .github/workflows/security-scan.yaml: the supply-chain
+# gate in front of Renovate's automerge. GitHub never reads this directory and
+# Forgejo never reads that one, so the two files are kept in step by hand (see
+# ./flate.yml for why there are two). The work is scripts/security-scan, the
+# same script on both; docs/security-scan.md is the long version.
+#
+# THIS is the copy that matters for automerge. Renovate's branches and pull
+# requests exist only here, and what merges here is pushed to GitHub's main
+# past any GitHub check. Branch protection on this main must require
+# `security-scan / Security Scan (pull_request)` for it to hold anything
+# (stacks/system/forgejo-github-mirror.ts, statusCheckContexts).
+#
+# Where it differs from the GitHub file, and why:
+#
+#   * No SARIF and no upload job: the forge has no code-scanning UI.
+#   * No `push` to main: that run exists on GitHub only to feed code scanning.
+#   * No `permissions:` block, as ./pulumi-sdk-regen.yml. The job token is
+#     scoped to this repository; it reaches only the comment step's env, and
+#     the scanners run with every token variable stripped (`untrusted` in the
+#     script), since on a same-repository branch that token can push.
+#   * The comment step's server is the forge's (MIRROR_FORGEJO_URL, as
+#     ./flate.yml), and the script switches to /api/v1 on FORGEJO_ACTIONS.
+#
+# Scanners are checksum-verified binaries, not `docker://` steps and not
+# aquasecurity/trivy-action or setup-trivy (compromised March 2026,
+# CVE-2026-33634). `uses:` refs are bare and full-SHA pinned; this instance
+# sets DEFAULT_ACTIONS_URL=github (kubernetes/apps/coder/forgejo/helmrelease.yaml),
+# so they resolve against github.com exactly as on GitHub.
+#
+# `pull_request`, NEVER `pull_request_target`.
+name: security-scan
+
+on:
+  pull_request:
+    branches: ["main"]
+  # A branch Renovate automerges without a pull request (automergeType:
+  # branch) gets its status from this; Renovate waits for it.
+  push:
+    branches: ["renovate/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    # Posts `security-scan / Security Scan (pull_request)` (and `(push)` for
+    # the branch run). Require the pull_request one.
+    name: Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE: origin/${{ github.base_ref || 'main' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install scanners (checksum + cosign)
+        run: scripts/security-scan install
+
+      - name: OSV-Scanner
+        id: osv
+        if: ${{ !cancelled() }}
+        run: scripts/security-scan osv "$BASE"
+
+      - name: Find .NET inputs
+        id: dotnet
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -n "$(scripts/security-scan nuget-files "$BASE")" ]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            sed -n -E 's/^dotnet = \{ version = "([^"]+)".*/version=\1/p' .config/mise.toml >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup .NET
+        if: ${{ !cancelled() && steps.dotnet.outputs.needed == 'true' }}
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ steps.dotnet.outputs.version }}
+
+      - name: NuGetAudit
+        id: nuget
+        if: ${{ !cancelled() }}
+        run: scripts/security-scan nuget "$BASE"
+
+      - name: Trivy (changed images)
+        id: images
+        if: ${{ !cancelled() }}
+        run: scripts/security-scan images "$BASE"
+
+      - name: Comment on the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        env:
+          # `github.*` is Forgejo's own context under its compatibility name.
+          TOKEN: ${{ github.token }}
+          SERVER: ${{ vars.MIRROR_FORGEJO_URL || github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
+          OUTCOME: ${{ (steps.osv.outcome == 'failure' || steps.nuget.outcome == 'failure' || steps.images.outcome == 'failure') && 'failure' || 'success' }}
+        run: scripts/security-scan comment "$OUTCOME"
+
+  kubescape:
+    # Advisory: see the GitHub copy. Not a required check -- and its context,
+    # `security-scan / Kubescape (advisory) (pull_request)`, does not match
+    # the required one.
+    name: Kubescape (advisory)
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Kubescape (checksum)
+        run: scripts/security-scan install kubescape
+
+      - name: Kubescape (changed manifests)
+        env:
+          BASE: origin/${{ github.base_ref }}
+          KUBESCAPE_ENFORCE: ${{ vars.SECURITY_SCAN_KUBESCAPE_ENFORCE || 'false' }}
+        run: scripts/security-scan kubescape "$BASE"

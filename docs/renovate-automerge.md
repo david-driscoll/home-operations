@@ -26,7 +26,7 @@ it off GitHub.
 | named dependencies, minor/patch/digest, under "Automerge named dependencies": external-dns (chart + mirror), yq, pulumi, gh, hk, the UniFi network/protect/access MCP images, pulumi-nodejs, renovate-operator, renovate, unpoller, claude-code, biome, the mise image, 1password-cli, Dumpify, kube-prometheus-stack, immich server + machine-learning (its database stays manual), the Forgejo Helm chart (not the server image), dynacat, blackbox-exporter (the docker image and the Helm chart), k8s-sidecar, the openebs chart, dispatcharr, the alloy chart mirror, the coder chart, typos, graphify, the npm Pulumi providers `@axnic/pulumi-garage` and `@pulumi/cloudflare`, thanos, fnox, uv, the meilisearch and reflector charts, golink, the unifi provider pin in `Pulumi.yaml` (merges once `pulumi-sdk-regen` has regenerated the SDK onto the branch), skillfile, apm (`github:` and `pipx:`), pkl, the npm Pulumi providers proxmoxve, azure-native and oci, FusionCache, the ToolHive group, aurral, the restic group, forge-dashboard, `bitnami/kubectl` (digest), `vscode-ws-jsonrpc`, paseo, crowdsec-web-ui, the freshrss-extensions tag, `@pulumi/kubernetes`, `@openai/codex` and powershell-core (`PowerShell/PowerShell`) | the other `Pulumi.yaml` provider pins, which stay manual |
 | named dependencies, **patch/digest only**, under "Automerge named dependencies (patch/digest only)": the n8n sandbox chart, the Flux Operator group and the Flux distribution pin, flux2, flate, the toolport group, the authentik group (not its chart or provider), OpenBao (chart, images, CLI), the loki chart, the cnpg kubectl plugin, bun, `@llamaduck/forgejo-ts` and tsidp (only when it is alone in the Tailscale group PR) | their minors |
 | named dependencies, **major too**, under "Automerge named dependencies (major too)": kube-prometheus-stack and forge-dashboard | |
-| GitHub Actions minor/patch/digest (the older rule, `automergeType: branch`) | databases and anything that migrates on start (postgres, timescale, CNPG, mongo, couchdb, valkey/redis, mariadb/mysql, neo4j, meilisearch (its chart is opted in), immich's database, nextcloud, opencloud) |
+| GitHub Actions minor/patch/digest (a pull request, like the rest; never `actions/checkout` while the scan workflow uses it) | databases and anything that migrates on start (postgres, timescale, CNPG, mongo, couchdb, valkey/redis, mariadb/mysql, neo4j, meilisearch (its chart is opted in), immich's database, nextcloud, opencloud) |
 | | identity, secrets, ingress, DNS, tailnet, storage, backups, registry (authentik, openbao, garage, traefik, tailscale, technitium, keepalived, zot, docker-socket-proxy, backrest, rclone, arcane, toolport) |
 | | everything else: Talos, Kubernetes, Flux, CRDs, cluster infrastructure, mise tools, npm, Pulumi |
 
@@ -42,6 +42,13 @@ date. ghcr.io images pinned to a full `X.Y.Z` get one from the forge's
 `custom.ghcr` datasource; anything still undated is let through at once by
 `minimumReleaseAgeBehaviour: timestamp-optional`, rather than held forever.
 
+npm, NuGet and container images wait **three days** instead, on both copies
+(the two "Three-day soak" rules, after the automerge rules so that they win).
+npm and NuGet use `timestamp-required`: both registries date every release, so
+an undated one is held. Images keep `timestamp-optional`, for the ghcr reason
+above. Vulnerability fixes skip the wait. With `osvVulnerabilityAlerts: true`,
+Renovate raises them from the OSV database on the forge too.
+
 ## Layer 1: before merge
 
 The forge's copies of the GitHub checks, run on the estate's own runner. A check
@@ -52,12 +59,18 @@ changed in `.github/workflows` has to be changed in `.forgejo/workflows` too.
 | flate test + diff | `.forgejo/workflows/flate.yml` | manifests that don't render or build |
 | rendered images | `flate.yml` → `scripts/image-check flate` | a tag or digest that does not exist, or no linux/amd64 build |
 | compose + images | `.forgejo/workflows/image-check.yml` → `scripts/image-check compose` | a compose file that no longer parses, and the same image problems for `docker/**` |
+| security-scan | `.forgejo/workflows/security-scan.yml` → `scripts/security-scan` | a malicious package, or a new fixable HIGH/CRITICAL vulnerability, in a lockfile, a .NET file-based app or an added image ([security-scan.md](./security-scan.md)) |
 
 ## Layer 2: the merge
 
-`automergeType: pr` with `platformAutomerge: true`. Renovate labels the pull
-request `renovate/automerge`, turns on Forgejo's **Merge when checks succeed**,
-and leaves the merge to Forgejo. Forgejo merges once every **required** status
+`automergeType: pr`. **For now with `platformAutomerge: false`**: Renovate
+merges the pull request itself, and it waits for every status, `security-scan`
+included. Forgejo's own merge waits only for the required statuses, and
+`security-scan` is not one of them yet. Once it is added to
+`statusCheckContexts`, set `platformAutomerge` back to `true` in "Settings for
+the Forgejo copy". From then on, Renovate labels the pull request
+`renovate/automerge`, turns on Forgejo's **Merge when checks succeed**, and
+leaves the merge to Forgejo. Forgejo merges once every **required** status
 is green. Branch protection on the forge's `main`
 (`stacks/system/forgejo-github-mirror.ts`) requires three:
 
@@ -88,11 +101,11 @@ instead of merging, and a run merged one PR. On 2026-10-02 two runs merged two
 of 31 ready PRs. The forge's branch protection does not require an up-to-date
 branch, so a green PR merges as it is.
 
-**GitHub Actions updates** automerge as a branch, not a pull request
-(`automergeType: branch`, `ignoreTests: true`). The `renovate` account pushes
-straight to the forge's `main`, which branch protection allows it. A required
-status gates merging a pull request, not a push, so these wait for no check
-and no window.
+**GitHub Actions updates** automerge as pull requests, gated like the rest.
+Until 2026-12 they were a branch automerge with `ignoreTests: true`, which
+pushed straight to the forge's `main` past every check and the window. The
+`renovate` account is still on the push allow-list in
+`stacks/system/forgejo-github-mirror.ts`, but no rule needs it now.
 
 ## Layer 3: after merge
 
