@@ -1,0 +1,65 @@
+---
+# Trivy Operator (trivy-system) and Falco (falco-system).
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata:
+  name: security
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: "grafana"
+  title: "Security"
+---
+# grafana.com 17813, "Trivy Operator Dashboard": a DS_PROMETHEUS input.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: trivy-operator
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: "grafana"
+  folder: "security"
+  datasources:
+    - datasourceName: Prometheus
+      inputName: DS_PROMETHEUS
+  grafanaCom:
+    id: 17813
+---
+# The dashboards Falco's charts maintain, pinned to the chart release tags in
+# use (falco-9.2.2 and its bundled falcosidekick-0.14.1); bump the tags with
+# the chart. Each picks its datasource through a `datasource` template
+# variable, so they take no `datasources:` inputs.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: falco
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: "grafana"
+  folder: "security"
+  url: https://raw.githubusercontent.com/falcosecurity/charts/falco-9.2.2/charts/falco/dashboards/falco-dashboard.json
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: falcosidekick
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: "grafana"
+  folder: "security"
+  url: https://raw.githubusercontent.com/falcosecurity/charts/falcosidekick-0.14.1/charts/falcosidekick/dashboards/falcosidekick-grafana-dashboard.json
+---
+# Falco events in Loki, as pushed by falcosidekick.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: falcosidekick-loki
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: "grafana"
+  folder: "security"
+  url: https://raw.githubusercontent.com/falcosecurity/charts/falcosidekick-0.14.1/charts/falcosidekick/dashboards/falcosidekick-loki-dashboard.json

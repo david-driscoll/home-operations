@@ -221,6 +221,12 @@ spec:
       - ^system-upgrade$
       - ^database$
       - ^agents$
+      # Security tooling has to watch around the clock. trivy-server is a
+      # StatefulSet the chart gives no annotation hook for, and falcosidekick
+      # scaled to 0 would drop every Falco detection for six hours a night.
+      # Neither namespace hosts an admission webhook.
+      - ^trivy-system$
+      - ^falco-system$
 
     # This controller IS the Low Power shed mechanism, and Battery is entered
     # *from* Low Power -- so it has to be placeable on a control plane, or the

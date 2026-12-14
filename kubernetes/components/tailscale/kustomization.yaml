@@ -2,9 +2,14 @@
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
-commonLabels:
-  app.kubernetes.io/name: "${APP}"
-  driscoll.dev/name: "${APP}"
+# `labels` with includeSelectors is the non-deprecated spelling of the old
+# `commonLabels`: it still writes these into selectors and pod templates, so
+# the rendered output (immutable workload selectors included) is unchanged.
+labels:
+  - includeSelectors: true
+    pairs:
+      app.kubernetes.io/name: "${APP}"
+      driscoll.dev/name: "${APP}"
 resources:
   # The Traefik router, in the app's own namespace.
   - ./ingressroute.yaml

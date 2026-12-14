@@ -7,7 +7,7 @@
 # `network`, an HTTPRoute in the app's namespace). See ./ks.yaml for why, for
 # the variables, and for the three allow-list lines publishing also needs.
 #
-# NO commonLabels, unlike ../tailscale. kustomize's commonLabels also rewrites
+# NO labels block, unlike ../tailscale. Its includeSelectors labels also rewrite
 # every NetworkPolicy podSelector in the consuming app, so attaching this to
 # (say) flux-instance would silently point its source-controller policy at
 # nothing. ./ks.yaml labels its objects through commonMetadata.

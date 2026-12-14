@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# Falco runtime threat detection + falcosidekick (alert fan-out to Alertmanager
+# and Loki).
+#
+# PRIVILEGED: the Falco DaemonSet runs with hostPath mounts of /proc,
+# /sys/kernel, /boot, /lib/modules, /usr, /etc and the containerd socket
+# directory, and the BPF/PERFMON/SYS_RESOURCE/SYS_PTRACE capabilities -- all
+# beyond PodSecurity `baseline`. falcosidekick itself would pass `restricted`;
+# it shares the namespace because the chart deploys it as a subchart.
+#
+# (Today the label documents intent more than it enforces anything:
+# talos/control-plane/10-cluster.yaml deletes the PodSecurity admission
+# config, so the cluster default is already privileged. See
+# components/privileged-namespace.)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: falco-system
+components:
+  - ../../components/alerts
+  - ../../components/common
+  - ../../components/privileged-namespace
+resources:
+  - ./falco/ks.yaml

@@ -1980,6 +1980,60 @@
       automerge: false,
     },
     {
+      // SECURITY TOOLING NEVER MERGES UNATTENDED. Trivy was itself the
+      // supply-chain attack in March 2026 (CVE-2026-33634: a malicious v0.69.4
+      // binary, poisoned Docker Hub images 0.69.5/0.69.6, force-pushed action
+      // tags) -- a scanner runs with read access to every image and a
+      // runtime sensor runs privileged on every node, so a bad release of
+      // either is worse than most. Nothing here opts these paths in today
+      // (the app-image automerge rules cover equestria, stargate-command and
+      // agents only); this rule keeps it that way if a broader rule is added
+      // above, since later rules win.
+      //
+      // One PR per tool, so a chart bump and the image pins it implies are
+      // reviewed together. Every image is pinned tag@digest and the docker
+      // datasource refreshes both.
+      description: "Security tooling: Trivy Operator, manual review only",
+      matchRepositories: [
+        "david-driscoll/home-operations",
+        "github-mirror/home-operations"
+      ],
+      matchFileNames: [
+        "kubernetes/apps/trivy-system/**"
+      ],
+      groupName: "Trivy Operator",
+      automerge: false,
+    },
+    {
+      description: "Security tooling: Falco, manual review only",
+      matchRepositories: [
+        "david-driscoll/home-operations",
+        "github-mirror/home-operations"
+      ],
+      matchFileNames: [
+        "kubernetes/apps/falco-system/**"
+      ],
+      groupName: "Falco",
+      automerge: false,
+    },
+    {
+      // The same packages wherever else they might be referenced (a CI scan
+      // step, a mise pin), so they cannot slip in through another path.
+      description: "Security tooling: Trivy/Falco packages anywhere, manual review only",
+      matchRepositories: [
+        "david-driscoll/home-operations",
+        "github-mirror/home-operations"
+      ],
+      matchPackageNames: [
+        "/aquasecurity/",
+        "/aquasec/",
+        "/falcosecurity/",
+        "trivy-operator",
+        "falco"
+      ],
+      automerge: false,
+    },
+    {
       // EVERYTHING THAT IS DIFFERENT ON THE FORGE'S COPY, in one rule. No
       // matcher but the repository, so it covers every update there, and last
       // in the list so that each value below wins over the same setting in

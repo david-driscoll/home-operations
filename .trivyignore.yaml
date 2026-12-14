@@ -6,4 +6,61 @@
 #     purls: ["pkg:apk/alpine/openssl"]   # optional: narrow it to a package
 #     statement: "Not reachable: <why>. Re-check when <image> moves."
 #     expired_at: 2027-01-31
-vulnerabilities: []
+vulnerabilities:
+  # falco, falcosidekick, trivy: openssl: OpenSSL: Denial of Service via unbounded QUIC frame queueing
+  - id: CVE-2026-107494
+    purls:
+      - "pkg:apk/wolfi/openssl-4.0@4.0.3-r8"
+      - "pkg:apk/wolfi/openssl-4.0-libcrypto@4.0.3-r8"
+      - "pkg:apk/wolfi/openssl-4.0-libssl@4.0.3-r8"
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r0"
+      - "pkg:apk/alpine/libssl3@3.5.9-r0"
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r2"
+      - "pkg:apk/alpine/libssl3@3.5.9-r2"
+    statement: "OpenSSL QUIC DoS. None of falco, falcosidekick or trivy (built-in server: plain HTTP on 4954, in-cluster) uses QUIC. HIGH, no CRITICAL. Latest upstream releases (falco 0.45.2, falcosidekick 2.35.1, trivy 0.77.0) still ship it as of 2026-12-14; the version-pinned purl lapses when Renovate bumps the image."
+    expired_at: 2027-01-31
+  # falco, falcosidekick: openssl: openssl: Denial of Service via memory leak in QUIC stream handling
+  - id: CVE-2026-124709
+    purls:
+      - "pkg:apk/wolfi/openssl-4.0@4.0.3-r8"
+      - "pkg:apk/wolfi/openssl-4.0-libcrypto@4.0.3-r8"
+      - "pkg:apk/wolfi/openssl-4.0-libssl@4.0.3-r8"
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r0"
+      - "pkg:apk/alpine/libssl3@3.5.9-r0"
+    statement: "OpenSSL QUIC DoS. Falco and falcosidekick do not use QUIC (plain HTTP to Alertmanager/Loki in-cluster). HIGH, no CRITICAL. Latest upstream releases (falco 0.45.2, falcoctl 0.14.3, falcosidekick 2.35.1) still ship it as of 2026-12-14; the version-pinned purl lapses when Renovate bumps the image."
+    expired_at: 2027-01-31
+  # falcoctl, falcosidekick: github.com/go-jose/go-jose: go-jose: Denial of Service via crafted RSA parameters in JWKs
+  - id: CVE-2026-116587
+    purls:
+      - "pkg:golang/github.com/go-jose/go-jose/v4@v4.1.5"
+      - "pkg:golang/github.com/go-jose/go-jose/v4@v4.1.4"
+    statement: "go-jose DoS via crafted RSA input. falcoctl/falcosidekick parse no untrusted JWS/JWE here. HIGH, no CRITICAL. Latest upstream releases (falco 0.45.2, falcoctl 0.14.3, falcosidekick 2.35.1) still ship it as of 2026-12-14; the version-pinned purl lapses when Renovate bumps the image."
+    expired_at: 2027-01-31
+  # falcoctl, falcosidekick: github.com/klauspost/compress/zstd: klauspost/compress: Denial of Service via crafted zstd
+  - id: CVE-2026-116591
+    purls:
+      - "pkg:golang/github.com/klauspost/compress@v1.19.2"
+      - "pkg:golang/github.com/klauspost/compress@v1.18.7"
+    statement: "klauspost/compress zstd DoS. Inputs are the pinned Falco rules artifact and in-cluster Falco events. HIGH, no CRITICAL. Latest upstream releases (falco 0.45.2, falcoctl 0.14.3, falcosidekick 2.35.1) still ship it as of 2026-12-14; the version-pinned purl lapses when Renovate bumps the image."
+    expired_at: 2027-01-31
+  # falcoctl, falcosidekick: golang.org/x/net/html: golang.org/x/net/html: Denial of Service via crafted HTML input
+  - id: CVE-2026-78661
+    purls:
+      - "pkg:golang/golang.org/x/net@v0.61.0"
+      - "pkg:golang/golang.org/x/net@v0.58.0"
+    statement: "x/net/html DoS. Neither binary parses untrusted HTML. HIGH, no CRITICAL. Latest upstream releases (falco 0.45.2, falcoctl 0.14.3, falcosidekick 2.35.1) still ship it as of 2026-12-14; the version-pinned purl lapses when Renovate bumps the image."
+    expired_at: 2027-01-31
+  # falcosidekick: busybox: BusyBox: Information disclosure via unconfigured HTTP daemon document root
+  - id: CVE-2026-140044
+    purls:
+      - "pkg:apk/alpine/busybox@1.37.0-r20"
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r20"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r20"
+    statement: "BusyBox httpd info disclosure. falcosidekick never runs busybox httpd. HIGH, no CRITICAL. Latest upstream releases (falco 0.45.2, falcoctl 0.14.3, falcosidekick 2.35.1) still ship it as of 2026-12-14; the version-pinned purl lapses when Renovate bumps the image."
+    expired_at: 2027-01-31
+  # falcosidekick: net/http: net/http/internal/http2: golang.org/x/net/http2: net/http: Denial of Service via
+  - id: CVE-2026-78669
+    purls:
+      - "pkg:golang/golang.org/x/net@v0.58.0"
+    statement: "x/net http2 DoS. falcosidekick's listener is a ClusterIP Service, not exposed outside the cluster. HIGH, no CRITICAL. Latest upstream releases (falco 0.45.2, falcoctl 0.14.3, falcosidekick 2.35.1) still ship it as of 2026-12-14; the version-pinned purl lapses when Renovate bumps the image."
+    expired_at: 2027-01-31

@@ -7,7 +7,7 @@ resources:
   - ./cronjob.yaml
   - ./definition.yaml
   - ./tailnet-service.yaml
-# The volsync component this app's ks.yaml adds uses `commonLabels`, which
+# The volsync component this app's ks.yaml adds uses `labels` with includeSelectors, which
 # also writes `driscoll.dev/name` and `kustomize.toolkit.fluxcd.io/force` into
 # every Service SELECTOR. The chart's pods carry neither, so
 # ./tailnet-service.yaml selected nothing

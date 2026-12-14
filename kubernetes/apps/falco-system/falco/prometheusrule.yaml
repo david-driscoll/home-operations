@@ -1,0 +1,86 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+#
+# Health of the detection pipeline itself. The DETECTIONS do not come through
+# here: falcosidekick posts them straight to Alertmanager (Warning and up).
+#
+# `source: falco` on a warning routes it to pushover-quiet, the same as
+# falcosidekick's own Warning events (observability/alertmanager/config.yaml).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: falco-rules
+spec:
+  groups:
+    - name: falco.health
+      rules:
+        # A node without Falco is a blind spot.
+        - alert: FalcoNotRunningOnAllNodes
+          expr: |
+            kube_daemonset_status_desired_number_scheduled{namespace="falco-system", daemonset="falco"}
+              - kube_daemonset_status_number_ready{namespace="falco-system", daemonset="falco"}
+            > 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: Falco is not running on every node
+            description: >-
+              {{ $value | humanize }} node(s) have no ready Falco pod. Runtime
+              detection is off there. On a fresh start, check the pod log for
+              the modern eBPF probe failing to load (see driver.modernEbpf in
+              falco-system/falco/helmrelease.yaml).
+        - alert: FalcosidekickDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="falco-system", deployment="falco-falcosidekick"} < 1
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: falcosidekick has no available replica
+            description: >-
+              Falco events are not reaching Alertmanager or Loki. They are still
+              written to the Falco pods' stdout (and so to Loki via Alloy).
+        - alert: FalcosidekickOutputErrors
+          expr: |
+            sum by (destination) (
+              rate(falcosecurity_falcosidekick_outputs_total{status="error"}[10m])
+            ) > 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: falcosidekick cannot deliver to {{ $labels.destination }}
+            description: >-
+              Posts from falcosidekick to {{ $labels.destination }} are failing.
+              If that is Alertmanager, Falco detections are not being alerted on.
+        # Kernel-side drops: the ring buffers filled faster than Falco drained
+        # them, so some syscalls were never evaluated. A sustained ratio
+        # usually means a busy node needs a bigger driver.modernEbpf
+        # bufSizePreset or more CPU for Falco.
+        - alert: FalcoKernelEventDrops
+          expr: |
+            sum by (pod) (rate(falcosecurity_scap_n_drops_total[10m]))
+              /
+            sum by (pod) (rate(falcosecurity_scap_n_evts_total[10m]))
+            > 0.01
+          for: 30m
+          labels:
+            severity: warning
+            source: falco
+          annotations:
+            summary: Falco is dropping kernel events
+            description: >-
+              {{ $labels.pod }} dropped {{ $value | humanizePercentage }} of
+              syscall events over the last 10 minutes.
+        - alert: FalcoOutputQueueDrops
+          expr: sum by (pod) (rate(falcosecurity_falco_outputs_queue_num_drops_total[10m])) > 0
+          for: 15m
+          labels:
+            severity: warning
+            source: falco
+          annotations:
+            summary: Falco is dropping alerts before output
+            description: >-
+              {{ $labels.pod }} is discarding detections from its output queue;
+              falcosidekick is slow or unreachable.

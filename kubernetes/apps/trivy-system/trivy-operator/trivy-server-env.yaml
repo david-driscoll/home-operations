@@ -1,0 +1,18 @@
+---
+# Extra TRIVY_* environment for the built-in trivy-server StatefulSet, wired in
+# through the chart's `trivy.valuesFromConfigMap` (an envFrom on the server).
+#
+# The scan JOBS get the same two settings from `trivy.configFile` in the
+# HelmRelease, which the operator mounts and passes as `--config`; the chart has
+# no env hook for jobs. Trivy reads both from either source: the flags are
+# `--skip-version-check` / `--disable-telemetry`, config keys
+# `scan.skip-version-check` / `scan.disable-telemetry`, env TRIVY_<FLAG>.
+# With BOTH true, trivy 0.77's pkg/notification skips the request to
+# check.trivy.dev entirely; either one alone still sends it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trivy-server-env
+data:
+  TRIVY_SKIP_VERSION_CHECK: "true"
+  TRIVY_DISABLE_TELEMETRY: "true"

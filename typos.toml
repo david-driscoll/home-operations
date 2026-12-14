@@ -92,6 +92,9 @@ flate = "flate"
 # music policy (docs/kubernetes/assets/tdarr/music-policy.cjs) matches it.
 tak = "tak"
 TAK = "TAK"
+# libscap, Falco's capture library: the `falcosecurity_scap_*` metrics
+# (kubernetes/apps/falco-system/falco/prometheusrule.yaml).
+scap = "scap"
 # Home Assistant's env-var prefix (HASS_*).
 HASS = "HASS"
 # StremThru, the Stremio companion service -- split on the case boundary, like
