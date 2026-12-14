@@ -23,6 +23,14 @@
   ],
   dependencyDashboard: true,
   dependencyDashboardTitle: "Renovate Dashboard 🤖",
+  // Vulnerability-fix pull requests from the OSV database, on any platform.
+  // `vulnerabilityAlerts` (the shared preset's) reads GitHub's Dependabot
+  // alerts and so does nothing on the forge, where the automerging bot runs.
+  // Experimental, and DIRECT dependencies only (npm and nuget here); a
+  // transitive one is still caught at merge time by scripts/security-scan.
+  // It also makes Renovate refuse to propose a version OSV marks malicious.
+  // Fixes skip `minimumReleaseAge` (the three-day rules below).
+  osvVulnerabilityAlerts: true,
   // The rules below that set `minimumReleaseAgeBehaviour: timestamp-optional`
   // make Renovate warn, on every run and on the Dependency Dashboard, that
   // some release had no timestamp and was let through anyway. That is the
@@ -1100,19 +1108,29 @@
       automerge: false,
     },
     {
+      // A pull request, like every other automerge, and never `ignoreTests`.
+      // This used to be `automergeType: branch` + `ignoreTests: true`: the
+      // `renovate` account pushed the bump straight onto the forge's main
+      // with no check run at all -- no flate, no security-scan, no merge
+      // window. An Actions bump is exactly the kind of update a
+      // force-pushed tag (trivy-action, March 2026) arrives through.
       description: "Auto-merge GitHub Actions",
       matchManagers: [
         "github-actions"
       ],
       automerge: true,
-      automergeType: "branch",
+      automergeType: "pr",
       matchUpdateTypes: [
         "minor",
         "patch",
         "digest"
       ],
       minimumReleaseAge: "1 days",
-      ignoreTests: true,
+      ignoreTests: false,
+      rebaseWhen: "conflicted",
+      addLabels: [
+        "renovate/automerge"
+      ],
     },
     {
       // App images and charts on the apps clusters and the Docker hosts:
@@ -1882,6 +1900,86 @@
       ],
     },
     {
+      // THREE DAYS for npm, NuGet and container images, on both copies --
+      // most malicious package versions are found and pulled within that
+      // time (docs/security-scan.md). After every automerge rule on purpose,
+      // so it wins over their one day.
+      //
+      // Security fixes do not wait: Renovate builds a vulnerability-fix
+      // update with `force: { ...vulnerabilityAlerts }`, whose default
+      // carries `minimumReleaseAge: null`, and `force` beats every
+      // packageRule (lib/workers/repository/process/vulnerabilities.ts).
+      //
+      // npm and NuGet: `timestamp-required`. Both registries date every
+      // release, so a release WITHOUT a date is the anomaly, and is held.
+      description: "Three-day soak for npm and NuGet; undated releases are held",
+      matchRepositories: [
+        "david-driscoll/home-operations",
+        "github-mirror/home-operations"
+      ],
+      matchDatasources: [
+        "npm",
+        "nuget"
+      ],
+      minimumReleaseAge: "3 days",
+      minimumReleaseAgeBehaviour: "timestamp-required",
+    },
+    {
+      // Container images: three days too, but `timestamp-optional`, the
+      // same decision as the automerge rules above and for the same reason.
+      // The `docker` datasource dates Docker Hub tags only; a ghcr.io tag is
+      // dated only when it is a full X.Y.Z on the forge (`custom.ghcr`, the
+      // last rule but one), and a digest-only update never is. Under
+      // `timestamp-required` every one of those would be held for ever.
+      // `custom.ghcr` is named for the reason given in the app-image rules:
+      // the wait is read DURING the lookup, after the datasource has changed.
+      description: "Three-day soak for container images",
+      matchRepositories: [
+        "david-driscoll/home-operations",
+        "github-mirror/home-operations"
+      ],
+      matchDatasources: [
+        "docker",
+        "custom.ghcr"
+      ],
+      minimumReleaseAge: "3 days",
+      minimumReleaseAgeBehaviour: "timestamp-optional",
+    },
+    {
+      // THE SCANNERS NEVER MERGE THEMSELVES. An update to the thing that
+      // decides whether updates are safe is read by a person: Trivy's own
+      // release channel was compromised in March 2026 (CVE-2026-33634). The
+      // pins in scripts/security-scan.env also need their checksum filled in
+      // by hand, so their pull requests fail until someone does.
+      description: "Security scanners: never automerge (by name)",
+      matchPackageNames: [
+        "aquasecurity/trivy",
+        "aquasecurity/trivy-action",
+        "aquasecurity/setup-trivy",
+        "aquasec/trivy",
+        "ghcr.io/aquasecurity/trivy",
+        "google/osv-scanner",
+        "google/osv-scanner-action",
+        "ghcr.io/google/osv-scanner",
+        "kubescape/kubescape",
+        "quay.io/kubescape/kubescape",
+        "sigstore/cosign",
+        "github/codeql-action"
+      ],
+      automerge: false,
+    },
+    {
+      // ...and nothing the gate itself is built from, whatever its name:
+      // actions/checkout in the scan workflow, crane in the pins file.
+      description: "Security scanners: never automerge (by file)",
+      matchFileNames: [
+        "scripts/security-scan.env",
+        ".github/workflows/security-scan.yaml",
+        ".forgejo/workflows/security-scan.yml"
+      ],
+      automerge: false,
+    },
+    {
       // SECURITY TOOLING NEVER MERGES UNATTENDED. Trivy was itself the
       // supply-chain attack in March 2026 (CVE-2026-33634: a malicious v0.69.4
       // binary, poisoned Docker Hub images 0.69.5/0.69.6, force-pushed action
@@ -1976,7 +2074,16 @@
       // forever), so a docker/** update can merge with it red or pending. The
       // rule that once gave those back to Renovate's own merge was removed on
       // 2026-10-18.
-      platformAutomerge: true,
+      //
+      // FALSE UNTIL security-scan IS A REQUIRED CHECK. Forgejo's own merge
+      // waits only for the required statuses, so with `true` it would merge
+      // over a red security-scan. Renovate's merge waits for EVERY status --
+      // security-scan, Image Check, and `merge-window`, which stays pending
+      // outside the window -- at the cost of merging only when Renovate runs
+      // (hourly, and after each sync). Set this back to `true` in the same
+      // change that adds `security-scan / Security Scan (pull_request)` to
+      // statusCheckContexts in stacks/system/forgejo-github-mirror.ts.
+      platformAutomerge: false,
     },
     {
       // RELEASE DATES FOR GHCR IMAGES: look these up through

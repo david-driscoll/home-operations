@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""security-scan-image-refs -- the container images a branch adds, for scripts/security-scan.
+
+Usage: security-scan-image-refs <base-ref>
+
+Reads every YAML file under kubernetes/ and docker/ that changed between the
+merge base of <base-ref> and HEAD, extracts the image references from the
+base and the head version of each, and prints one line per reference that
+the head has and the base did not:
+
+    <new-ref>\t<old-ref>
+
+<old-ref> is the reference the same file held for the same repository at the
+base (what Renovate bumped FROM), or empty for an image that is new
+altogether. security-scan uses it to fail only on vulnerabilities the bump
+brings in.
+
+Two shapes are read, line by line (no YAML parser: these files hold Flux
+`${...}` placeholders and Helm templates that a parser would choke on or
+resolve wrongly):
+
+    image: ghcr.io/owner/app:1.2.3@sha256:...      Kubernetes, Compose, values
+    image:                                          app-template and most charts
+      repository: ghcr.io/owner/app                 (also `registry:` and `digest:`
+      tag: 1.2.3@sha256:...                          siblings)
+
+A `repository:` counts only with a `tag:` or `digest:` sibling at the same
+indentation, which keeps Helm chart repositories and git URLs out.
+References still holding `${` or `{{` are printed as they are; the caller
+skips them (Flux and Compose substitute those at apply time).
+
+Standard library only, so it runs under `python3 -I` on either forge's runner.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+
+PATHSPECS = [
+    "kubernetes/**/*.yaml",
+    "kubernetes/**/*.yml",
+    "docker/**/*.yaml",
+    "docker/**/*.yml",
+]
+
+KEY_RE = re.compile(r"^(?P<indent>\s*)(?:-\s+)?(?P<key>[A-Za-z_][\w.-]*):(?:\s+(?P<value>.*))?$")
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def clean(value: str | None) -> str:
+    if not value:
+        return ""
+    value = value.split(" #", 1)[0].strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return value.strip()
+
+
+def looks_like_image(ref: str) -> bool:
+    if not ref or ref in ("|", ">", "|-", ">-") or ref.startswith(("{", "[", "&", "*")):
+        return False
+    if "://" in ref or " " in ref:
+        return False
+    return bool(re.match(r"^[\w${}.\-/:@]+$", ref))
+
+
+def repo_of(ref: str) -> str:
+    """The repository part of a reference: no digest, no tag (a registry port is kept)."""
+    name = ref.split("@", 1)[0]
+    last = name.rsplit("/", 1)[-1]
+    if ":" in last:
+        name = name[: len(name) - len(last)] + last.split(":", 1)[0]
+    return name
+
+
+def extract(text: str) -> set[str]:
+    refs: set[str] = set()
+    lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+    parsed = [KEY_RE.match(ln) for ln in lines]
+
+    for i, m in enumerate(parsed):
+        if not m:
+            continue
+        key, value = m.group("key"), clean(m.group("value"))
+
+        if key == "image" and looks_like_image(value):
+            refs.add(value)
+            continue
+
+        if key != "repository" or not looks_like_image(value):
+            continue
+
+        # Siblings: same indentation, inside the same block. Walk both ways
+        # until a line indented less than this one.
+        indent = len(m.group("indent")) + (2 if lines[i].lstrip().startswith("- ") else 0)
+        siblings: dict[str, str] = {}
+        for step in (-1, 1):
+            j = i + step
+            while 0 <= j < len(lines):
+                if not lines[j].strip():
+                    j += step
+                    continue
+                n = parsed[j]
+                line_indent = len(lines[j]) - len(lines[j].lstrip())
+                if line_indent < indent:
+                    break
+                if n and line_indent == indent:
+                    siblings.setdefault(n.group("key"), clean(n.group("value")))
+                j += step
+
+        tag, digest, registry = siblings.get("tag", ""), siblings.get("digest", ""), siblings.get("registry", "")
+        if not tag and not digest:
+            continue
+        ref = f"{registry.rstrip('/')}/{value}" if registry else value
+        if tag:
+            ref += f":{tag}"
+        if digest and "@" not in ref:
+            ref += f"@{digest}"
+        refs.add(ref)
+    return refs
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    base = git("merge-base", sys.argv[1], "HEAD").strip()
+    files = git("diff", "--name-only", "--diff-filter=AMR", f"{base}...HEAD", "--", *PATHSPECS).split()
+
+    seen: set[str] = set()
+    for path in files:
+        try:
+            old_text = git("show", f"{base}:{path}")
+        except subprocess.CalledProcessError:
+            old_text = ""
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            new_text = fh.read()
+        old, new = extract(old_text), extract(new_text)
+        for ref in sorted(new - old):
+            if ref in seen:
+                continue
+            seen.add(ref)
+            replaced = sorted(r for r in old - new if repo_of(r) == repo_of(ref))
+            print(f"{ref}\t{replaced[0] if replaced else ''}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

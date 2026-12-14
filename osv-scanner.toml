@@ -1,0 +1,15 @@
+# OSV-Scanner ignores for scripts/security-scan (docs/security-scan.md).
+#
+# Every entry MUST expire: `effectiveUntil` (an unquoted TOML date) makes the
+# ignore lapse on its own, so an accepted risk is re-read rather than
+# forgotten. The key is `effectiveUntil`; the older `ignoreUntil` still works
+# but warns. Never ignore a `MAL-` id -- remove the package instead.
+#
+# Applied to both sides of the base-vs-head comparison, from the branch's own
+# copy of this file, so a change here is a reviewed change: Renovate never
+# edits it, and the forge only merges Renovate's pull requests unattended.
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# effectiveUntil = 2027-01-31
+# reason = "Not reachable: <why>. Re-check when <dependency> moves."
