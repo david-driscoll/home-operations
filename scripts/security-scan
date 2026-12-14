@@ -1,0 +1,500 @@
+#!/usr/bin/env bash
+# security-scan -- the supply-chain gate in front of Renovate's automerge.
+#
+# WHY. flate proves a bump renders and image-check proves its image exists;
+# neither asks whether the new version is KNOWN BAD. This fails a branch that
+# brings in a malicious package (any OSV `MAL-` record) or a new HIGH/CRITICAL
+# vulnerability that already has a fix, before Forgejo's "merge when checks
+# succeed" can merge it. docs/security-scan.md is the long version.
+#
+# Both forges run this same script from their own copy of the workflow
+# (.github/workflows/security-scan.yaml, .forgejo/workflows/security-scan.yml);
+# the scanner pins live in ./security-scan.env.
+#
+# Usage:
+#   security-scan install [kubescape]  download, checksum and (Trivy) cosign-verify
+#                                      the pinned scanners into $SECURITY_SCAN_BIN
+#   security-scan osv <base-ref>       OSV-Scanner over the repo's lockfiles: base vs head
+#   security-scan nuget-files <base>   print the .NET files `nuget` would restore
+#   security-scan nuget <base-ref>     NuGetAudit over the changed .NET inputs
+#   security-scan images <base-ref>    Trivy over every image reference the branch adds
+#   security-scan kubescape <base-ref> Kubescape over changed manifests (advisory)
+#   security-scan comment <outcome>    upsert the PR comment (outcome: success|failure)
+#
+# "New" is always relative to the merge base of <base-ref> and HEAD, so a
+# branch behind main is read correctly and a vulnerability main already has
+# does not fail an unrelated bump (main's package-lock.json carries ~28
+# HIGH/CRITICAL advisories as of 2026-12-13). The one exception is `MAL-`:
+# a malicious package in the head fails the scan even if main has it too.
+#
+# Exit codes: 0 clean, 1 findings, 2 usage error, 3 a scanner could not run
+# (fail closed: a gate that cannot look must not say yes).
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/security-scan.env
+source "$here/security-scan.env"
+
+work="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/security-scan"
+SECURITY_SCAN_BIN="${SECURITY_SCAN_BIN:-$work/bin}"
+REPORT="${SECURITY_SCAN_REPORT:-$work/report.md}"
+summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+mkdir -p "$work" "$SECURITY_SCAN_BIN"
+export PATH="$SECURITY_SCAN_BIN:$PATH"
+export TRIVY_CACHE_DIR="${TRIVY_CACHE_DIR:-$work/trivy-cache}"
+export TRIVY_NO_PROGRESS=true KS_SKIP_UPDATE_CHECK=true
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+
+# HIGH and CRITICAL, as a CVSS score (OSV groups carry the highest score of
+# the group, formatted %.1f; CVSS v3/v4 put HIGH at 7.0).
+OSV_FAIL_SCORE="${OSV_FAIL_SCORE:-7.0}"
+
+out() { printf '%s\n' "$*" | tee -a "$summary" >>"$REPORT"; }
+
+annotate() { # level message
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::$1::$2"; else echo "$1: $2" >&2; fi
+}
+
+# Scanners and package restores run WITHOUT the forge's tokens in their
+# environment. On Forgejo the job token can push to a same-repository branch,
+# and a restore reads package metadata an attacker may control.
+untrusted() {
+  env -u GITHUB_TOKEN -u GITEA_TOKEN -u FORGEJO_TOKEN -u TOKEN \
+    -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+    "$@"
+}
+
+merge_base() { git merge-base "$1" HEAD; }
+
+# ---------------------------------------------------------------- install
+
+fetch() { # url sha256 dest
+  curl -fsSL --retry 3 --retry-delay 5 -o "$3" "$1"
+  echo "$2  $3" | sha256sum -c --quiet - || {
+    annotate error "security-scan: checksum mismatch for $1"
+    exit 3
+  }
+}
+
+install_tools() {
+  local tmp v
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' RETURN
+
+  if [[ "${1:-}" == "kubescape" ]]; then
+    v="${KUBESCAPE_VERSION#v}"
+    fetch "https://github.com/kubescape/kubescape/releases/download/v${v}/kubescape_${v}_linux_amd64" \
+      "$KUBESCAPE_SHA256" "$SECURITY_SCAN_BIN/kubescape"
+    chmod +x "$SECURITY_SCAN_BIN/kubescape"
+    kubescape version 2>/dev/null | head -1 || true
+    return 0
+  fi
+
+  fetch "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64" \
+    "$COSIGN_SHA256" "$SECURITY_SCAN_BIN/cosign"
+  chmod +x "$SECURITY_SCAN_BIN/cosign"
+
+  # Trivy: the checksum pins the bytes; cosign proves those bytes came out of
+  # aquasecurity/trivy's own release workflow AT THIS TAG. The identity is
+  # exact on purpose -- the March 2026 compromise (CVE-2026-33634) published
+  # through stolen credentials, and a looser regexp would accept a signature
+  # from any workflow in the organisation.
+  v="${TRIVY_VERSION#v}"
+  local base="https://github.com/aquasecurity/trivy/releases/download/v${v}"
+  fetch "$base/trivy_${v}_Linux-64bit.tar.gz" "$TRIVY_SHA256" "$tmp/trivy.tgz"
+  curl -fsSL --retry 3 -o "$tmp/trivy.tgz.sigstore.json" "$base/trivy_${v}_Linux-64bit.tar.gz.sigstore.json"
+  cosign verify-blob "$tmp/trivy.tgz" \
+    --bundle "$tmp/trivy.tgz.sigstore.json" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity "https://github.com/aquasecurity/trivy/.github/workflows/reusable-release.yaml@refs/tags/v${v}" ||
+    { annotate error "security-scan: Trivy v${v} failed cosign verification"; exit 3; }
+  tar -xzf "$tmp/trivy.tgz" -C "$SECURITY_SCAN_BIN" trivy
+
+  fetch "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64" \
+    "$OSV_SCANNER_SHA256" "$SECURITY_SCAN_BIN/osv-scanner"
+  chmod +x "$SECURITY_SCAN_BIN/osv-scanner"
+
+  fetch "https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz" \
+    "$CRANE_SHA256" "$tmp/crane.tgz"
+  tar -xzf "$tmp/crane.tgz" -C "$SECURITY_SCAN_BIN" crane
+
+  [[ -n "${GITHUB_PATH:-}" ]] && echo "$SECURITY_SCAN_BIN" >>"$GITHUB_PATH"
+  trivy --version | head -1
+  osv-scanner --version | head -1
+  echo "crane $(crane version)"
+}
+
+# ---------------------------------------------------------------- osv
+
+# Every lockfile OSV-Scanner reads that git tracks. Named explicitly rather
+# than `-r .`, which follows .gitignore from wherever the checkout sits.
+lockfiles() { # treeish
+  git ls-tree -r --name-only "$1" |
+    grep -E '(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock|packages\.lock\.json|deps\.json|packages\.config|Directory\.Packages\.props|go\.mod|Cargo\.lock|poetry\.lock|uv\.lock|pdm\.lock|Pipfile\.lock|requirements[^/]*\.txt|Gemfile\.lock|composer\.lock|pubspec\.lock|mix\.lock)$' |
+    grep -v -E '(^|/)node_modules/' || true
+}
+
+osv_scan() { # dir json-out [sarif-out] -- lockfiles relative to dir
+  local dir="$1" json="$2" sarif="${3:-}" rc=0 args=()
+  local -a files
+  mapfile -t files < <(cd "$dir" && lockfiles HEAD)
+  [[ ${#files[@]} -eq 0 ]] && { echo '{"results":[]}' >"$json"; return 0; }
+  for f in "${files[@]}"; do args+=(-L "$dir/$f"); done
+  # The HEAD's ignore list for both sides, so an ignore cancels out of the
+  # comparison instead of turning up as "fixed".
+  [[ -f osv-scanner.toml ]] && args+=(--config "$PWD/osv-scanner.toml")
+  untrusted osv-scanner scan source "${args[@]}" --format json --output-file "$json" --verbosity warn || rc=$?
+  if [[ -n "$sarif" ]]; then
+    untrusted osv-scanner scan source "${args[@]}" --format sarif --output-file "$sarif" --verbosity error || true
+  fi
+  # 0 clean, 1 findings, 128 no packages -- anything else is the scanner failing.
+  case "$rc" in 0 | 1 | 128) return 0 ;; *) annotate error "security-scan: osv-scanner exited $rc in $dir"; return 3 ;; esac
+}
+
+# One row per (package, advisory group): ecosystem, name, version, ids,
+# score, and whether the group contains a MAL- record.
+# shellcheck disable=SC2016 # a jq program: the $ are jq's
+OSV_ROWS='
+  [.results[]? as $r | $r.packages[]? as $p | $p.groups[]? |
+    { key: "\($p.package.ecosystem)|\($p.package.name)|\(.ids | sort | join(","))",
+      ecosystem: $p.package.ecosystem, name: $p.package.name, version: $p.package.version,
+      ids: .ids, aliases: (.aliases // []),
+      score: ((.max_severity // "") | if . == "" then null else tonumber end),
+      malicious: ((.ids + (.aliases // [])) | any(startswith("MAL-"))) } ]'
+
+cmd_osv() {
+  local base head_json="$work/osv-head.json" base_json="$work/osv-base.json" mb
+  mb="$(merge_base "$1")"
+  out "### OSV-Scanner (lockfiles)"
+  if [[ -f osv-scanner.toml ]] && grep -qE '^[[:space:]]*id[[:space:]]*=[[:space:]]*"MAL-' osv-scanner.toml; then
+    annotate error "security-scan: osv-scanner.toml ignores a MAL- (malicious package) id; remove the package instead"
+    out ":x: \`osv-scanner.toml\` ignores a \`MAL-\` id. A malicious package is never an accepted risk."
+    return 1
+  fi
+  osv_scan "$PWD" "$head_json" "$work/osv.sarif" || return 3
+
+  local -a head_locks
+  mapfile -t head_locks < <(lockfiles HEAD)
+  if git diff --quiet "$mb" HEAD -- "${head_locks[@]}" osv-scanner.toml &&
+    [[ -z "$(comm -13 <(lockfiles "$mb" | sort) <(printf '%s\n' "${head_locks[@]}" | sort))" ]]; then
+    # Lockfiles untouched: nothing new can have come in through them. Still
+    # refuse a malicious package outright.
+    echo '{"results":[]}' >"$base_json"
+    out "No lockfile changed since \`${mb:0:12}\`; checking the head for \`MAL-\` only."
+    base=""
+  else
+    base="$work/base-tree"
+    rm -rf "$base"
+    git worktree add --detach --quiet "$base" "$mb"
+    osv_scan "$base" "$base_json" || { git worktree remove --force "$base"; return 3; }
+    git worktree remove --force "$base"
+  fi
+
+  local verdict
+  verdict="$(jq -n --argjson fail "$OSV_FAIL_SCORE" --arg baseline "${base:+yes}" \
+    --slurpfile head "$head_json" --slurpfile base "$base_json" "
+    def rows(\$doc): \$doc | $OSV_ROWS;
+    (rows(\$head[0])) as \$h | ([rows(\$base[0])[] | .key]) as \$bkeys |
+    {
+      malicious: [\$h[] | select(.malicious)],
+      new_high: (if \$baseline == \"yes\" then
+                   [\$h[] | select((.malicious | not) and (.score // 0) >= \$fail and ((.key as \$k | \$bkeys | index(\$k)) == null))]
+                 else [] end),
+      unscored_new: (if \$baseline == \"yes\" then
+                   [\$h[] | select((.malicious | not) and .score == null and ((.key as \$k | \$bkeys | index(\$k)) == null))]
+                 else [] end),
+      existing_high: [\$h[] | select((.score // 0) >= \$fail)] | length
+    }" <<<'null')"
+
+  local nmal nhigh nunscored nexisting
+  nmal="$(jq '.malicious | length' <<<"$verdict")"
+  nhigh="$(jq '.new_high | length' <<<"$verdict")"
+  nunscored="$(jq '.unscored_new | length' <<<"$verdict")"
+  nexisting="$(jq '.existing_high' <<<"$verdict")"
+
+  if [[ "$nmal" -gt 0 || "$nhigh" -gt 0 ]]; then
+    out ""
+    out "| Package | Version | Advisory | Score | Why |"
+    out "| --- | --- | --- | --- | --- |"
+    jq -r '(.malicious[] | "| `\(.name)` (\(.ecosystem)) | \(.version) | \(.ids | join(", ")) | \(.score // "–") | :skull: **malicious package** |"),
+           (.new_high[]  | "| `\(.name)` (\(.ecosystem)) | \(.version) | \(.ids | join(", ")) | \(.score) | :x: new HIGH/CRITICAL |")' \
+      <<<"$verdict" | while IFS= read -r l; do out "$l"; done
+    jq -r '.malicious[] | "::error::security-scan: MALICIOUS package \(.name)@\(.version) (\(.ids | join(",")))"' <<<"$verdict"
+    jq -r '.new_high[]  | "::error::security-scan: \(.name)@\(.version) brings in \(.ids | join(",")) (CVSS \(.score))"' <<<"$verdict"
+  fi
+  if [[ "$nunscored" -gt 0 ]]; then
+    jq -r '.unscored_new[] | "::warning::security-scan: \(.name)@\(.version) brings in unscored advisory \(.ids | join(","))"' <<<"$verdict"
+    out ""
+    out "_${nunscored} new advisory group(s) carry no CVSS score and do not fail the gate; see the job log._"
+  fi
+  out ""
+  out "OSV: ${nmal} malicious, ${nhigh} new HIGH/CRITICAL; ${nexisting} HIGH/CRITICAL in the lockfiles that were already there and are not counted."
+  out ""
+  [[ "$nmal" -eq 0 && "$nhigh" -eq 0 ]]
+}
+
+# ---------------------------------------------------------------- nuget
+
+# What `dotnet restore` has to see: .NET file-based apps with `#:package`
+# directives (the only NuGet consumers in this repo as of 2026-12), plus any
+# project or Central Package Management file, should one appear.
+nuget_files() {
+  local mb
+  mb="$(merge_base "$1")"
+  {
+    git diff --name-only --diff-filter=AMR "$mb...HEAD" -- '*.cs' |
+      while IFS= read -r f; do grep -qE '^#:(package|sdk) ' "$f" 2>/dev/null && echo "$f"; done
+    git diff --name-only --diff-filter=AMR "$mb...HEAD" -- '*.csproj' '*.fsproj' '*.vbproj'
+    # A CPM or lock file change re-audits every project under it.
+    git diff --name-only --diff-filter=AMR "$mb...HEAD" -- '**/Directory.Packages.props' 'Directory.Packages.props' '**/packages.lock.json' 'packages.lock.json' |
+      while IFS= read -r f; do git ls-files -- "$(dirname "$f")/*.csproj" "$(dirname "$f")/**/*.csproj"; done
+  } | sort -u
+}
+
+cmd_nuget() {
+  local -a files
+  mapfile -t files < <(nuget_files "$1")
+  out "### NuGetAudit"
+  if [[ ${#files[@]} -eq 0 ]]; then
+    out "No .NET project or file-based app changed."
+    out ""
+    return 0
+  fi
+  command -v dotnet >/dev/null || { annotate error "security-scan: dotnet not found"; return 3; }
+
+  # NU1903 high, NU1904 critical: errors. NU1900 (the vulnerability data could
+  # not be read) too, or an unreachable nuget.org would pass the gate. NU1901
+  # low and NU1902 moderate stay warnings, to match the HIGH/CRITICAL bar the
+  # other scanners use.
+  local failures=0 f log rc
+  out "| Input | Result |"
+  out "| --- | --- |"
+  for f in "${files[@]}"; do
+    log="$work/nuget-$(echo "$f" | tr '/' '_').log"
+    rc=0
+    untrusted dotnet restore "$f" \
+      -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low \
+      '-p:WarningsAsErrors=NU1900%3BNU1903%3BNU1904' >"$log" 2>&1 || rc=$?
+    grep -oE '(warning|error) NU19[0-9]{2}: [^[]*' "$log" | sort -u | sed 's/^/  /' || true
+    if [[ "$rc" -eq 0 ]]; then
+      out "| \`$f\` | :white_check_mark: |"
+    elif grep -qE 'error NU19(00|03|04)' "$log"; then
+      out "| \`$f\` | :x: $(grep -oE "Package '[^']+' [^ ]+ has a known [a-z]+ severity vulnerability" "$log" | sort -u | paste -sd ';' -) |"
+      grep -oE 'error NU19[0-9]{2}: [^[]*' "$log" | sort -u | sed 's/^/::error::security-scan: /'
+      failures=$((failures + 1))
+    else
+      out "| \`$f\` | :x: restore failed (not an audit finding; see the log) |"
+      tail -20 "$log"
+      failures=$((failures + 1))
+    fi
+  done
+  out ""
+  [[ "$failures" -eq 0 ]]
+}
+
+# ---------------------------------------------------------------- images
+
+skip_reason() { # ref -> prints a reason when the reference cannot be scanned
+  local ref="$1" host="${1%%/*}"
+  if [[ "$ref" == *'$'* || "$ref" == *'{{'* ]]; then
+    echo "substituted at apply time"
+  elif [[ "$ref" == */* && "$host" == *.* && ("$host" == *. || "$host" == .* || "$host" == *..*) ]]; then
+    echo "private registry host"
+  elif [[ "$host" == git.* ]]; then
+    echo "the forge's own registry"
+  fi
+}
+
+resolve() { # ref -> repo@sha256:... (the exact manifest that will be scanned)
+  local ref="$1" name repo
+  name="${ref%%@*}"
+  repo="$name"
+  [[ "${name##*/}" == *:* ]] && repo="${name%:*}"
+  if [[ "$ref" == *@sha256:* ]]; then
+    echo "$repo@${ref#*@}"
+  else
+    echo "$repo@$(crane digest --platform linux/amd64 "$name")"
+  fi
+}
+
+trivy_scan() { # target json -> rc (0 clean, 1 findings, other error)
+  local rc=0 args=()
+  [[ -f .trivyignore.yaml ]] && args+=(--ignorefile .trivyignore.yaml)
+  untrusted trivy image --image-src remote --platform linux/amd64 --scanners vuln \
+    --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+    --format json --output "$2" --quiet "${args[@]}" "$1" || rc=$?
+  return "$rc"
+}
+
+vuln_keys() { jq -r '[.Results[]?.Vulnerabilities[]? | "\(.VulnerabilityID)|\(.PkgName)"] | unique[]' "$1"; }
+
+cmd_images() {
+  local -a pairs
+  mapfile -t pairs < <(python3 -I "$here/security-scan-image-refs" "$1")
+  out "### Trivy (images this branch adds)"
+  if [[ ${#pairs[@]} -eq 0 ]]; then
+    out "No image reference changed."
+    out ""
+    return 0
+  fi
+
+  local failures=0 checked=0 pair ref old reason target old_target n rc new_json old_json
+  out "| Image | Scanned | Result |"
+  out "| --- | --- | --- |"
+  for pair in "${pairs[@]}"; do
+    ref="${pair%%$'\t'*}"
+    old="${pair#*$'\t'}"
+    if reason="$(skip_reason "$ref")" && [[ -n "$reason" ]]; then
+      out "| \`$ref\` | – | skipped ($reason) |"
+      continue
+    fi
+    checked=$((checked + 1))
+    if ! target="$(resolve "$ref" 2>"$work/crane.err")"; then
+      annotate error "security-scan: cannot resolve $ref: $(cat "$work/crane.err")"
+      out "| \`$ref\` | – | :x: does not resolve |"
+      failures=$((failures + 1))
+      continue
+    fi
+    n=$((checked))
+    new_json="$work/trivy-$n-new.json"
+    rc=0
+    trivy_scan "$target" "$new_json" || rc=$?
+    if [[ "$rc" -eq 0 ]]; then
+      out "| \`$ref\` | \`${target#*@}\` | :white_check_mark: |"
+      continue
+    elif [[ "$rc" -ne 1 ]]; then
+      annotate error "security-scan: trivy exited $rc on $target"
+      out "| \`$ref\` | \`${target#*@}\` | :x: scanner error |"
+      failures=$((failures + 1))
+      continue
+    fi
+
+    # Findings. Fail only on those the image it replaces did not have.
+    local -a introduced
+    if [[ -n "$old" && -z "$(skip_reason "$old")" ]] && old_target="$(resolve "$old" 2>/dev/null)"; then
+      old_json="$work/trivy-$n-old.json"
+      rc=0
+      trivy_scan "$old_target" "$old_json" || rc=$?
+      if [[ "$rc" -gt 1 ]]; then
+        echo '{}' >"$old_json"
+      fi
+      mapfile -t introduced < <(comm -23 <(vuln_keys "$new_json") <(vuln_keys "$old_json"))
+    else
+      mapfile -t introduced < <(vuln_keys "$new_json")
+    fi
+    local total
+    total="$(vuln_keys "$new_json" | wc -l)"
+    if [[ ${#introduced[@]} -eq 0 ]]; then
+      out "| \`$ref\` | \`${target#*@}\` | :white_check_mark: ${total} fixable HIGH/CRITICAL, all already in \`$old\` |"
+      continue
+    fi
+    failures=$((failures + 1))
+    out "| \`$ref\` | \`${target#*@}\` | :x: ${#introduced[@]} new fixable HIGH/CRITICAL: $(printf '%s\n' "${introduced[@]}" | head -10 | sed 's/|/ in /' | paste -sd ',' - | sed 's/,/, /g')$([[ ${#introduced[@]} -gt 10 ]] && echo ", …") |"
+    annotate error "security-scan: $ref brings in ${#introduced[@]} fixable HIGH/CRITICAL vulnerabilities: $(printf '%s ' "${introduced[@]}")"
+  done
+  out ""
+  out "Trivy: ${checked} image(s) scanned, ${failures} failed."
+  out ""
+  [[ "$failures" -eq 0 ]]
+}
+
+# ---------------------------------------------------------------- kubescape
+
+# Advisory: raw manifests only. Most workloads here are HelmReleases, which
+# Kubescape cannot see unrendered, and a manifest still holding Flux's
+# `${...}` placeholders often fails to parse (an `int64` field reading
+# "${UID}"); those are listed as skipped. Measured 2026-12-13 on four of this
+# repo's CronJobs: every one trips six HIGH controls, so this does not gate
+# until KUBESCAPE_ENFORCE=true (repository variable
+# SECURITY_SCAN_KUBESCAPE_ENFORCE).
+cmd_kubescape() {
+  local mb threshold="${KUBESCAPE_SEVERITY_THRESHOLD:-high}" rc f failed=0 counts
+  local -a files
+  mb="$(merge_base "$1")"
+  mapfile -t files < <(git diff --name-only --diff-filter=AMR "$mb...HEAD" -- 'kubernetes/**/*.yaml' 'kubernetes/**/*.yml' |
+    xargs -r grep -lE '^kind: (Deployment|StatefulSet|DaemonSet|Job|CronJob|Pod|ReplicaSet)$' 2>/dev/null || true)
+  out "### Kubescape (advisory, threshold: $threshold)"
+  if [[ ${#files[@]} -eq 0 ]]; then
+    out "No raw workload manifest changed (HelmReleases are not rendered here)."
+    out ""
+    return 0
+  fi
+  out "| Manifest | Critical | High | Medium | Low |"
+  out "| --- | --- | --- | --- | --- |"
+  for f in "${files[@]}"; do
+    rc=0
+    untrusted kubescape scan "$f" --severity-threshold "$threshold" \
+      --format json --output "$work/kubescape.json" >"$work/kubescape.log" 2>&1 || rc=$?
+    if grep -q 'failed to load' "$work/kubescape.log"; then
+      out "| \`$f\` | skipped: does not parse unrendered | | | |"
+      continue
+    fi
+    counts="$(jq -r '.summaryDetails.controlsSeverityCounters | "\(.criticalSeverity) | \(.highSeverity) | \(.mediumSeverity) | \(.lowSeverity)"' "$work/kubescape.json" 2>/dev/null || echo "? | ? | ? | ?")"
+    out "| \`$f\` | $counts |"
+    jq -r '.summaryDetails.controls[]? | select(.status.status == "failed") | "  \(.controlID) \(.name)"' "$work/kubescape.json" 2>/dev/null | sort -u || true
+    [[ "$rc" -ne 0 ]] && failed=$((failed + 1))
+  done
+  out ""
+  if [[ "${KUBESCAPE_ENFORCE:-false}" == "true" ]]; then
+    [[ "$failed" -eq 0 ]]
+    return
+  fi
+  [[ "$failed" -eq 0 ]] || annotate warning "security-scan: kubescape: $failed manifest(s) at or above $threshold (advisory only)"
+  return 0
+}
+
+# ---------------------------------------------------------------- comment
+
+# Upserts one comment per pull request, found again by its marker: written
+# when the scan fails, rewritten to say so when a later push passes, and
+# never created for a pass. The two forges share the endpoint
+# (/repos/{owner}/{repo}/issues/{n}/comments) but not the base or the header.
+cmd_comment() {
+  local outcome="$1" marker='<!-- security-scan -->' api auth existing body payload list
+  : "${TOKEN:?}" "${REPOSITORY:?}" "${NUMBER:?}"
+  if [[ "${FORGEJO_ACTIONS:-}" == "true" ]]; then
+    api="${SERVER:?}"
+    api="${api%/}/api/v1"
+    auth="Authorization: token ${TOKEN}"
+    list="?limit=50"
+  else
+    api="${GITHUB_API_URL:-https://api.github.com}"
+    auth="Authorization: Bearer ${TOKEN}"
+    list="?per_page=100"
+  fi
+  echo "security-scan: comment API ${api} (GITHUB_API_URL=${GITHUB_API_URL:-unset})"
+  api="${api}/repos/${REPOSITORY}"
+
+  existing="$(curl -fsS -H "$auth" "${api}/issues/${NUMBER}/comments${list}" |
+    jq -r --arg m "$marker" '[.[] | select(.body | startswith($m))][-1].id // empty')"
+
+  if [[ "$outcome" == "success" ]]; then
+    [[ -z "$existing" ]] && return 0
+    body="${marker}"$'\n'"### :white_check_mark: security-scan passed on \`${SHA:-HEAD}\`"$'\n\n'"An earlier commit on this branch failed it."
+  else
+    body="${marker}"$'\n'"### :x: security-scan failed on \`${SHA:-HEAD}\`"$'\n\n'
+    body+="$(head -c 55000 "$REPORT" 2>/dev/null || echo "_No report was written; see the job log._")"
+    body+=$'\n\n'"[Job log](${RUN_URL:-}) · ignores: \`osv-scanner.toml\`, \`.trivyignore.yaml\` (docs/security-scan.md)"
+  fi
+  payload="$(jq -n --arg body "$body" '{body: $body}')"
+  if [[ -n "$existing" ]]; then
+    curl -fsS -o /dev/null -X PATCH -H "$auth" -H "Content-Type: application/json" --data "$payload" "${api}/issues/comments/${existing}"
+  else
+    curl -fsS -o /dev/null -X POST -H "$auth" -H "Content-Type: application/json" --data "$payload" "${api}/issues/${NUMBER}/comments"
+  fi
+}
+
+# ---------------------------------------------------------------- main
+
+need_base() { [[ $# -eq 1 ]] || { sed -n '14,24p' "$0" >&2; exit 2; }; }
+
+case "${1:-}" in
+  install) shift; install_tools "$@" ;;
+  osv) shift; need_base "$@"; cmd_osv "$1" ;;
+  nuget-files) shift; need_base "$@"; nuget_files "$1" ;;
+  nuget) shift; need_base "$@"; cmd_nuget "$1" ;;
+  images) shift; need_base "$@"; cmd_images "$1" ;;
+  kubescape) shift; need_base "$@"; cmd_kubescape "$1" ;;
+  comment) shift; need_base "$@"; cmd_comment "$1" ;;
+  *) sed -n '2,34p' "$0" >&2; exit 2 ;;
+esac

@@ -1,0 +1,9 @@
+# Trivy ignores for scripts/security-scan's image scan (docs/security-scan.md).
+# Every entry MUST carry `expired_at`, so an accepted risk lapses on its own.
+#
+# vulnerabilities:
+#   - id: CVE-2026-00000
+#     purls: ["pkg:apk/alpine/openssl"]   # optional: narrow it to a package
+#     statement: "Not reachable: <why>. Re-check when <image> moves."
+#     expired_at: 2027-01-31
+vulnerabilities: []
