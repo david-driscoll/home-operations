@@ -1,0 +1,108 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+#
+# Label `source: trivy` on the warnings is what the Alertmanager route in
+# observability/alertmanager/config.yaml matches to send them quietly
+# (pushover-quiet) -- critical images are a standing condition to work
+# through, not a page. The operator/server/scan alerts are `critical` and page.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trivy-operator-rules
+spec:
+  groups:
+    - name: trivy-operator.vulnerabilities
+      rules:
+        # One alert per (namespace, workload, container, image). The series is
+        # refreshed on every rescan (scannerReportTTL 24h), so `for: 1h` only
+        # holds back the first pass and short-lived workloads.
+        - alert: TrivyCriticalVulnerabilities
+          expr: |
+            max by (namespace, resource_kind, resource_name, container_name, image_registry, image_repository, image_tag) (
+              trivy_image_vulnerabilities{severity="Critical"}
+            ) > 0
+          for: 1h
+          labels:
+            severity: warning
+            source: trivy
+          annotations:
+            summary: Critical vulnerabilities in a running image
+            description: >-
+              {{ $labels.resource_kind }}/{{ $labels.resource_name }} in {{ $labels.namespace }}
+              (container {{ $labels.container_name }}) runs
+              {{ $labels.image_registry }}/{{ $labels.image_repository }}:{{ $labels.image_tag }},
+              which has {{ $value | humanize }} critical vulnerabilities.
+              `kubectl get vulnerabilityreports -n {{ $labels.namespace }}` lists them.
+        - alert: TrivyExposedSecrets
+          expr: |
+            max by (namespace, resource_kind, resource_name, container_name, image_repository, image_tag) (
+              trivy_image_exposedsecrets{severity=~"Critical|High"}
+            ) > 0
+          for: 1h
+          labels:
+            severity: warning
+            source: trivy
+          annotations:
+            summary: Secret baked into a running image
+            description: >-
+              {{ $labels.image_repository }}:{{ $labels.image_tag }}
+              ({{ $labels.resource_kind }}/{{ $labels.resource_name }} in {{ $labels.namespace }})
+              contains {{ $value | humanize }} high/critical exposed secrets.
+              `kubectl get exposedsecretreports -n {{ $labels.namespace }}`.
+
+    - name: trivy-operator.health
+      rules:
+        - alert: TrivyOperatorDown
+          expr: absent(up{namespace="trivy-system", job="trivy-operator"} == 1)
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: Trivy Operator is not being scraped
+            description: >-
+              No healthy trivy-operator target for 15 minutes. Vulnerability
+              reports are not being refreshed and their metrics are going stale.
+        - alert: TrivyServerDown
+          expr: |
+            kube_statefulset_status_replicas_ready{namespace="trivy-system", statefulset="trivy-server"} < 1
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: The built-in Trivy server has no ready replica
+            description: >-
+              Every scan job runs in ClientServer mode against trivy-server;
+              with it down, all scans fail. Check the pod's logs -- usually a
+              failed DB download from ghcr.io.
+        # Scan jobs are deleted once the operator has read their result, so a
+        # failed one is only visible for a scrape or two: hence a window, and
+        # a count of distinct jobs rather than a current state. The operator
+        # retries a failed scan after scanJobsRetryDelay (30s), so a broken
+        # image shows up here repeatedly under the same job name.
+        - alert: TrivyScanJobsFailing
+          expr: |
+            count(
+              max_over_time(kube_job_status_failed{namespace="trivy-system", job_name=~"scan-.*"}[1h]) > 0
+            ) > 5
+          for: 30m
+          labels:
+            severity: critical
+          annotations:
+            summary: Trivy scan jobs are failing
+            description: >-
+              {{ $value | humanize }} distinct scan jobs failed in the last hour.
+              Look at the operator's logs: an egress block
+              (ciliumnetworkpolicy.yaml), registry auth, or an OOM at the 1G
+              scan-job limit are the usual causes.
+        - alert: TrivyNoVulnerabilityReports
+          expr: absent(trivy_image_vulnerabilities)
+          # Generous: the first full pass over ~270 images takes an hour or two.
+          for: 6h
+          labels:
+            severity: critical
+          annotations:
+            summary: Trivy has produced no vulnerability reports
+            description: >-
+              The operator is up but exports no trivy_image_vulnerabilities
+              series. Scans are not completing; see TrivyScanJobsFailing and the
+              operator's logs.

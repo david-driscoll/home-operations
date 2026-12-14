@@ -1,0 +1,221 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/helmrepository-source-v1.json
+#
+# A plain HelmRepository, NOT the OCIRepository this repo otherwise prefers.
+# Aqua's OCI copy of the chart (oci://ghcr.io/aquasecurity/helm-charts/
+# trivy-operator) stopped at 0.32.1 / operator 0.30.1 -- the publish workflow
+# in aquasecurity/helm-charts no longer pushes to OCI -- while the HTTPS index
+# below carries the current release. An HTTP Helm repo has no chart digest to
+# pin; the chart version is pinned exactly and every image below is pinned by
+# digest, which is what the supply-chain concern is about.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: aquasecurity
+spec:
+  interval: 1h
+  url: https://aquasecurity.github.io/helm-charts/
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/helm.toolkit.fluxcd.io/helmrelease_v2.json
+#
+# SUPPLY CHAIN (CVE-2026-33634, March 2026): Trivy v0.69.4's binary was
+# malicious, Docker Hub's aquasec/trivy 0.69.5 and 0.69.6 were poisoned, and
+# the GitHub Action tags were force-pushed. So:
+#   * Every image is pinned tag@digest. Renovate refreshes both and NEVER
+#     automerges them (.github/renovate.json5, "Security tooling").
+#   * No image comes from Docker Hub, nor from mirror.gcr.io -- the chart's
+#     default, which is Google's pull-through mirror OF Docker Hub and so
+#     carried the poisoned tags too.
+#     - trivy (scanner + server), trivy-db, trivy-java-db, trivy-checks,
+#       node-collector: ghcr.io/aquasecurity.
+#     - trivy-operator: public.ecr.aws. The operator is not published to
+#       ghcr.io (its .goreleaser.yaml has the ghcr targets commented out); ECR
+#       Public is its only non-Docker-Hub home.
+#   * Trivy 0.77.0 (2026-12-01) and operator 0.37.0 (2026-12-07), both well
+#     past the incident. The chart's own default scanner pin is 0.77.0 too.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app trivy-operator
+spec:
+  chart:
+    spec:
+      chart: trivy-operator
+      version: 0.39.0
+      sourceRef:
+        kind: HelmRepository
+        name: aquasecurity
+  maxHistory: 2
+  interval: 1h
+  timeout: 10m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: 7
+  upgrade:
+    # The chart ships its CRDs (VulnerabilityReport, ConfigAuditReport, ...)
+    # in crds/; CreateReplace keeps them in step with the operator.
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: 7
+      strategy: rollback
+  rollback:
+    force: false
+    cleanupOnFail: true
+  uninstall:
+    keepHistory: false
+  driftDetection:
+    mode: enabled
+  values:
+    fullnameOverride: *app
+
+    image:
+      registry: public.ecr.aws
+      repository: aquasecurity/trivy-operator
+      tag: 0.37.0@sha256:4dfe61ed257069e865b695f4bf9b7a03c858507aa14a281358902c7716048a46
+
+    operator:
+      replicas: 1
+      # Homelab pacing: ~270 distinct images in the cluster. Three scans at a
+      # time keeps the first full pass to roughly an hour or two without
+      # leaning on the nodes; each job is bounded by trivy.resources below.
+      scanJobsConcurrentLimit: 3
+      # Job deadline, above trivy.timeout so Trivy reports its own timeout.
+      scanJobTimeout: 15m
+      # Reports expire and are rescanned daily, so new CVEs against unchanged
+      # images still surface within a day.
+      scannerReportTTL: 24h
+
+      # --- What is scanned -------------------------------------------------
+      vulnerabilityScannerEnabled: true
+      configAuditScannerEnabled: true
+      exposedSecretScannerEnabled: true
+      # SBOMs are large CRs held in etcd, one per image, and nothing here
+      # consumes them. etcd on this cluster already shares an SSD with zot
+      # (milky-way); keep it lean. Flip on if an SBOM consumer appears.
+      sbomGenerationEnabled: false
+      # Out of the requested scope. Cheap (evaluated in-process, no jobs) --
+      # turn on if RBAC findings become interesting.
+      rbacAssessmentScannerEnabled: false
+      # node-collector + infra assessment: OFF. The collector reads kubeadm
+      # paths (/etc/kubernetes/manifests, /var/lib/etcd, /etc/systemd,
+      # /var/lib/kube-scheduler, ...). Talos runs the control plane as static
+      # pods from its own config, has no systemd and keeps etcd under
+      # /var/lib/etcd only on control planes; most CIS file checks would come
+      # back "not found" and read as failures. It is also the only component
+      # needing hostPID + hostPath, i.e. the only reason this namespace would
+      # need the privileged PodSecurity label. Not tried on the cluster --
+      # see the PR notes.
+      infraAssessmentScannerEnabled: false
+      # The CIS spec is built from node-collector output; NSA/PSS ones from
+      # config audit. With infra assessment off the compliance reports would
+      # be half empty, so leave them off too.
+      clusterComplianceEnabled: false
+
+      # --- Built-in Trivy server (ClientServer mode) ------------------------
+      # One StatefulSet downloads and holds the vulnerability DB; scan jobs
+      # send their analysis to it instead of each pulling the ~80 MB DB.
+      builtInTrivyServer: true
+
+      # --- Metrics ----------------------------------------------------------
+      metricsFindingsEnabled: true
+      # Per-CVE series: one per (image, CVE). Unbounded cardinality. OFF.
+      metricsVulnIdEnabled: false
+      metricsExposedSecretInfo: false
+      metricsConfigAuditInfo: false
+
+    serviceMonitor:
+      # Prometheus selects every ServiceMonitor in every namespace
+      # (serviceMonitorSelectorNilUsesHelmValues: false,
+      # observability/prometheus/values.yaml), so no selector label is needed.
+      enabled: true
+      honorLabels: true
+
+    trivyOperator:
+      # Scan jobs live in trivy-system with the operator, where the
+      # NetworkPolicy and the scan-job failure alert can see them.
+      scanJobsInSameNamespace: false
+      scanJobCompressLogs: true
+      reportRecordFailedChecksOnly: true
+      # The chart default scanJobPodTemplateContainerSecurityContext is
+      # already drop-ALL, no privilege escalation, read-only rootfs; kept.
+      scanJobAutomountServiceAccountToken: false
+
+    trivy:
+      image:
+        registry: ghcr.io
+        repository: aquasecurity/trivy
+        tag: 0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+      # Off Docker Hub / mirror.gcr.io for the databases too.
+      dbRegistry: ghcr.io
+      dbRepository: aquasecurity/trivy-db
+      javaDbRegistry: ghcr.io
+      javaDbRepository: aquasecurity/trivy-java-db
+
+      # `image` mode: the job pulls the image's manifest and layers from its
+      # registry (using the workload's imagePullSecrets) and analyses it.
+      command: image
+
+      # Actionable findings only. LOW/MEDIUM multiply the size of every
+      # VulnerabilityReport (all stored in etcd) for little action value.
+      # Widen to "MEDIUM,HIGH,CRITICAL" if you want the dashboard's medium
+      # panel populated.
+      severity: HIGH,CRITICAL
+      ignoreUnfixed: false
+      timeout: 10m0s
+
+      # Telemetry OFF for every scan job: mounted into each job and passed
+      # as `--config`. See ./trivy-server-env.yaml for the server's copy and
+      # why BOTH keys are needed.
+      configFile:
+        scan:
+          skip-version-check: true
+          disable-telemetry: true
+
+      # Per scan job. The chart default limit (500M) OOM-kills on big images
+      # (ML runtimes, CUDA bases); 1G covers everything running today.
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256M
+        limits:
+          cpu: null
+          memory: 1G
+
+      # The DB is a cache: re-downloaded (~1 min) if the pod moves. An
+      # emptyDir instead of a Longhorn PVC keeps it off replicated storage.
+      storageClassEnabled: false
+      valuesFromConfigMap: trivy-server-env
+      server:
+        replicas: 1
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            cpu: null
+            memory: 1536Mi
+
+    # Bundled checks (config audit). With useEmbeddedRegoPolicies "true" (the
+    # chart default) the operator uses the copy compiled into it, and this
+    # bundle is only fetched if that is switched off; pinned anyway.
+    policiesBundle:
+      registry: ghcr.io
+      repository: aquasecurity/trivy-checks
+      tag: 1@sha256:a55ef4122a1683407bb0f85cbfa95b5b4622376292463b908f71230ae1534b02
+
+    # Unused while infraAssessmentScannerEnabled is false; pinned so that
+    # enabling it later does not pull an unpinned image.
+    nodeCollector:
+      registry: ghcr.io
+      repository: aquasecurity/node-collector
+      tag: 0.3.1@sha256:f4702ce4667388f0219d6248d623a7e816231c2d4561d6af01c3ae053e524025
+
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 1Gi

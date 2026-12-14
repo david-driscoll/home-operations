@@ -34,6 +34,24 @@ spec:
           - name: alertname
             value: Netbird.*
             matchType: "=~"
+      # Security tooling warnings, quiet like the NetBird ones above:
+      #   * Falco detections at Warning/Error priority, posted straight here by
+      #     falcosidekick, which sets `source: falco` on every alert
+      #     (falco-system/falco/helmrelease.yaml) -- the default ruleset is
+      #     untuned for this estate and would otherwise page with sound;
+      #   * Trivy findings (`source: trivy`, trivy-system/trivy-operator/
+      #     prometheusrule.yaml) -- a critical CVE in an image is a standing
+      #     condition to work through, not an emergency.
+      # Falco Critical and above, and both tools' own health alerts (severity
+      # critical), still fall through to `pushover`.
+      - receiver: pushover-quiet
+        matchers:
+          - name: severity
+            value: warning
+            matchType: '='
+          - name: source
+            value: falco|trivy
+            matchType: "=~"
       - receiver: pushover
         continue: true
         matchers:

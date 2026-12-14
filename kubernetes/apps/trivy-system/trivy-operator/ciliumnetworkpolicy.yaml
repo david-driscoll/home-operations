@@ -1,0 +1,169 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cilium.io/ciliumnetworkpolicy_v2.json
+#
+# Egress allowlists for Trivy. Defence in depth behind the telemetry settings
+# in helmrelease.yaml: none of these pods may reach check.trivy.dev (Aqua's
+# version-check / telemetry endpoint), whatever a future Trivy defaults to.
+#
+# CNI is Cilium (kube-proxy replacement, L7 proxy and transparent DNS proxy
+# on), so FQDN rules work: the DNS rule sends lookups through Cilium's DNS
+# proxy, which records which IPs each allowed name resolved to, and
+# `toFQDNs` then admits connections to exactly those IPs. Cilium has no FQDN
+# *deny* (egressDeny takes CIDRs/entities only), so "block check.trivy.dev"
+# can only be expressed as "allow a list that does not include it".
+#
+# Selecting a pod in an egress rule puts it into default-deny for EGRESS only.
+# Ingress is left alone except on trivy-server, which has no auth of its own.
+#
+# The first such egress policy in this repo -- if a scan or the DB download
+# fails after this lands, look here first (`hubble observe -n trivy-system
+# --verdict DROPPED`).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: trivy-server
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: trivy-server
+  ingress:
+    # Scan jobs (ClientServer mode) and the operator's health check.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/managed-by: trivy-operator
+        - matchLabels:
+            app.kubernetes.io/name: trivy-operator
+      toPorts:
+        - ports:
+            - port: "4954"
+              protocol: TCP
+    # Kubelet probes.
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "4954"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    # The vulnerability DBs: ghcr.io/aquasecurity/trivy-db and trivy-java-db.
+    # ghcr.io redirects blob downloads to pkg-containers.githubusercontent.com.
+    - toFQDNs:
+        - matchName: ghcr.io
+        - matchName: pkg-containers.githubusercontent.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: trivy-operator
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: trivy-operator
+  egress:
+    - toEntities:
+        - kube-apiserver
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: trivy-server
+      toPorts:
+        - ports:
+            - port: "4954"
+              protocol: TCP
+    # The trivy-checks bundle, only fetched if embedded checks are disabled.
+    - toFQDNs:
+        - matchName: ghcr.io
+        - matchName: pkg-containers.githubusercontent.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cilium.io/ciliumnetworkpolicy_v2.json
+#
+# Scan jobs run in `image` mode: each pulls the scanned image's manifest and
+# layers straight from that image's registry, so unlike the server they need
+# every registry the estate pulls from. The patterns are deliberately TLD-wide
+# (`**.` = any depth of subdomain) because registries redirect blob downloads
+# to CDNs and object stores whose names change (registry.k8s.io -> *.pkg.dev
+# and *.amazonaws.com, quay.io -> *.quay.io / cloudfront, Docker Hub ->
+# production.cloudflare.docker.com, ...).
+#
+# What that buys: `.dev` is not in the list, so check.trivy.dev is unreachable,
+# with *.pkg.dev let back in for registry.k8s.io / Artifact Registry. A new
+# registry on a TLD missing here fails its scans and fires
+# TrivyScanJobsFailing; add the TLD (or name) below.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: trivy-scan-jobs
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: trivy-operator
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: trivy-server
+      toPorts:
+        - ports:
+            - port: "4954"
+              protocol: TCP
+    - toFQDNs:
+        # ghcr.io, quay.io, docker.io, lscr.io, codeberg-adjacent, ...
+        - matchPattern: "**.io"
+        - matchPattern: "**.com"
+        - matchPattern: "**.org"
+        - matchPattern: "**.net"
+        # public.ecr.aws
+        - matchPattern: "**.aws"
+        # registry.k8s.io and Google Artifact Registry blob hosts
+        - matchPattern: "**.pkg.dev"
+        # The forge's registry (estate-images). Only effective while that name
+        # resolves to an address outside the cluster: toFQDNs matches world
+        # IPs, so if it resolves to a LoadBalancer IP that Cilium translates
+        # to the Traefik pods, the connection is to an in-cluster endpoint and
+        # this rule does not admit it (UNVERIFIED -- watch for a failed scan of
+        # estate-images/*).
+        - matchPattern: "**.${ROOT_DOMAIN}"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

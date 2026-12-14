@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./helmrelease.yaml
+  - ./prometheusrule.yaml
+# The homelab tuning rules, mounted into Falco at /etc/falco/rules.homelab.d
+# (helmrelease.yaml `mounts`) and loaded last. A fixed name, because the
+# HelmRelease refers to it by name. Reloader rolls the DaemonSet when it
+# changes (the `configmap.reloader.stakater.com/reload` annotation there):
+# Falco's own `watch_config_files` uses inotify, which is not reliable across
+# the symlink swap a ConfigMap volume update does.
+configMapGenerator:
+  - name: falco-homelab-rules
+    files:
+      - homelab-tuning.yaml=./rules/homelab-tuning.yaml
+generatorOptions:
+  disableNameSuffixHash: true

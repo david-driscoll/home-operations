@@ -1,0 +1,109 @@
+# =============================================================================
+#  FALCO HOMELAB TUNING -- edit me
+# =============================================================================
+#
+# Loaded LAST (falco.rules_files in ../helmrelease.yaml), after the stock
+# falco-rules 5.2.0, so the `override:` blocks below extend the stock lists and
+# macros. Changing this file rolls the Falco DaemonSet via Reloader.
+#
+# This is a STARTING POINT written before Falco has run here, from what this
+# estate is known to do -- not from observed events. Watch it for a week:
+#
+#   Loki:   {source="syscall"} | json   (stream labels: rule, priority, k8s_ns_name)
+#   Grafana: Security folder -> "Falcosidekick Loki"
+#   Count by rule: sum by (rule) (count_over_time({source="syscall"}[24h]))
+#
+# then add exceptions here for the rules that fire on known-good behaviour.
+# Prefer the narrowest match that works: a process name or image repository
+# before a whole namespace.
+#
+# Syntax reference: https://falco.org/docs/concepts/rules/overriding/
+#   lists:  override: { items: append }
+#   macros: override: { condition: append }  -- appends ` <text>` verbatim, so
+#           start with `or` to widen an exception macro
+#           override: { condition: replace }
+#   rules:  override: { condition: append, exceptions: append, enabled: replace }
+#
+# Fields used below come from the container plugin (k8s.ns.name,
+# container.image.repository) and need no k8s-metacollector.
+#
+# Flux note: this file passes through Flux postBuild substitution. Do not write
+# a dollar sign followed by a brace anywhere in it, comments included.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Namespaces whose job is to install and run tools at runtime.
+#
+# agentboard / paseo / coder workspaces and the Actions runners install CLIs
+# with mise, npm, bun, pip and go -- every one of which writes a binary into
+# the container's writable layer and executes it, which is exactly what
+# "Drop and execute new binary in container" (CRITICAL, i.e. a loud page)
+# detects. In these namespaces it would page many times a day.
+#
+# TRADE-OFF: these are also the namespaces running the least-trusted code (AI
+# agents, CI jobs). The exception below mutes ONE rule here; every other rule
+# still applies. If you would rather see it at a lower volume than not at all,
+# delete this override and instead route alertname="Drop and execute new
+# binary in container" + these namespaces to pushover-quiet in Alertmanager.
+# -----------------------------------------------------------------------------
+- list: homelab_tool_install_namespaces
+  items: [agents, coder, github-actions]
+
+- macro: homelab_tool_install_container
+  condition: >
+    (k8s.ns.name in (homelab_tool_install_namespaces)
+     or k8s.ns.name startswith "ws-")
+
+- macro: known_drop_and_execute_activities
+  condition: or homelab_tool_install_container
+  override:
+    condition: append
+
+# -----------------------------------------------------------------------------
+# Kubernetes API clients.
+#
+# "Contact K8S API Server From Container" (NOTICE -> Loki only) fires on every
+# new connection to the API server from a container whose image is not on the
+# stock allowlist. Here that is every operator and controller in the estate.
+# Namespaces that exist to run controllers are excluded; application
+# namespaces (equestria, stargate-command, database, ...) keep the rule,
+# which is where an unexpected API client would mean something.
+# -----------------------------------------------------------------------------
+- list: homelab_controller_namespaces
+  items:
+    - kube-system
+    - flux-system
+    - cert-manager
+    - cloudnative-pg
+    - longhorn-system
+    - openebs-system
+    - nfs-system
+    - volsync-system
+    - system-upgrade
+    - tailscale-system
+    - netbird-system
+    - observability
+    - trivy-system
+    - falco-system
+    - pulumi
+    - garage-system
+    - network
+
+- macro: user_known_contact_k8s_api_server_activities
+  condition: or k8s.ns.name in (homelab_controller_namespaces)
+  override:
+    condition: append
+
+# -----------------------------------------------------------------------------
+# Packet sockets.
+#
+# "Packet socket created in container" (NOTICE) is how raw-L2 tools look, and
+# this estate runs several on purpose: keepalived (the authentik VIP, gratuitous
+# ARP), the NetBird and Tailscale clients, and Cilium's agent. Process names
+# below are the binaries' usual names; confirm against the first week's
+# events (`proc.name` in the output) and trim what never shows up.
+# -----------------------------------------------------------------------------
+- list: user_known_packet_socket_binaries
+  items: [keepalived, tailscaled, netbird, cilium-agent, cilium-envoy]
+  override:
+    items: append

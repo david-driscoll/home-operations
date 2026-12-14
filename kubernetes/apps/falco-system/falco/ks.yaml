@@ -1,0 +1,36 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/refs/heads/main/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app falco
+  namespace: &namespace falco-system
+  labels:
+    app.kubernetes.io/name: *app
+    driscoll.dev/name: *app
+spec:
+  targetNamespace: *namespace
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+      driscoll.dev/name: *app
+  # ServiceMonitor / PrometheusRule CRDs.
+  dependsOn:
+    - name: prometheus
+      namespace: observability
+  path: ./kubernetes/apps/falco-system/falco
+  prune: true
+  wait: true
+  force: false
+  interval: 1h
+  retryInterval: 2m
+  # A DaemonSet on 7 nodes, each pulling rules + the container plugin at start.
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  postBuild:
+    substitute:
+      APP: *app
+      NAMESPACE: *namespace

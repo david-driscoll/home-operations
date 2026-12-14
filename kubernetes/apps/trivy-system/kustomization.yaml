@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+#
+# Trivy Operator: continuous vulnerability, config-audit and exposed-secret
+# reports for running workloads (docs: kubernetes/apps/trivy-system/trivy-operator).
+#
+# NOT privileged. Nothing here needs the label: the operator, the built-in
+# trivy-server and the image-mode scan jobs all run unprivileged, and the one
+# component that would need host access -- node-collector (hostPID + hostPath
+# mounts of kubeadm paths) -- is disabled because infra assessment is off.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: trivy-system
+components:
+  - ../../components/alerts
+  - ../../components/common
+resources:
+  - ./trivy-operator/ks.yaml

@@ -13,6 +13,7 @@ resources:
   - ./network.yaml
   - ./node-monitoring.yaml
   - ./pecron.yaml
+  - ./security.yaml
   - ./services.yaml
   - ./thanos.yaml
 generatorOptions:
