@@ -8,7 +8,7 @@ services:
   #
   # Pairs with the wyoming stack (whisper STT + piper TTS) on this host.
   llama-voice:
-    image: ghcr.io/ggml-org/llama.cpp:server-vulkan@sha256:7790c70a847127e1a86337bbe992273ed5448baea9c25d8eab12084ea7c4344b
+    image: ghcr.io/ggml-org/llama.cpp:server-vulkan@sha256:c257dbd409cf1c7648a0caeaf478fae944d1593bf4851fb14998e12becd3a871
     container_name: llama-voice
     restart: unless-stopped
     ports:
