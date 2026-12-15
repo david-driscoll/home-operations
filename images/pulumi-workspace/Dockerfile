@@ -17,7 +17,7 @@
 # the job container, and Renovate bumps it. No digest: pulumi-nodejs tags are
 # immutable releases, and the workflow resolves and records the digest it
 # built on.
-FROM ghcr.io/pulumi/pulumi-nodejs:3.279.0@sha256:7a163f73116245ef1aa1d49c2822d1d3576f118b432d6be1f60fcdfbb9a59ede
+FROM ghcr.io/pulumi/pulumi-nodejs:3.280.0@sha256:98b6a29038044829b46801cc92ae560577685844e9d9b5f276d1240d91bf757f
 
 # Only what ./inputs.sh lists gets this far (./Dockerfile.dockerignore).
 COPY . /tmp/bake-context
