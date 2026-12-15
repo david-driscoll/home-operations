@@ -65,6 +65,21 @@ spec:
               # Note: /config/config/.env overrides these if set in the UI.
               WS_CRON_IMPORT_AT: "0 */6 * * *"
               WS_CRON_EXPORT_AT: "30 */6 * * *"
+              # Export in full (paged) mode, never push mode. Push mode GETs
+              # every changed item from Jellyfin in parallel and ignores
+              # WS_HTTP_SYNC_REQUESTS (v1.11.1): the 2026-12-15 12:30 export
+              # sent ~5.7k item GETs per user in 2 minutes -> 22,883 failed
+              # (500/502, Npgsql pool exhausted) vs 508 ok, then hung.
+              # --force-full pages the libraries sequentially instead. It
+              # does not add overwrite risk: Export.php still skips any item
+              # whose backend date is >= WatchState's (only --ignore-date
+              # removes that guard).
+              # Also on the PVC, not in git: /config/config/config.yaml caps
+              # every WatchState HTTP client at 4 connections per host over
+              # HTTP/1.1 (http.default.maxHostConnections /
+              # options.http_version; no WS_* env reaches them) as a backstop
+              # for the remaining parallel paths (progress, webhook pushes).
+              WS_CRON_EXPORT_ARGS: "-v --force-full"
 
             securityContext:
               allowPrivilegeEscalation: false
