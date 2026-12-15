@@ -1942,7 +1942,7 @@
         "docker",
         "custom.ghcr"
       ],
-      minimumReleaseAge: "3 days",
+      minimumReleaseAge: "1 days",
       minimumReleaseAgeBehaviour: "timestamp-optional",
     },
     {
