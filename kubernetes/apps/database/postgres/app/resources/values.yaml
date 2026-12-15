@@ -327,6 +327,14 @@ cluster:
       # decrease has to be done replicas-last.
       max_connections: "500"
       shared_buffers: "${POSTGRES_SHARED_BUFFERS}"
+      # Planner costs for SSD/NVMe. The data volumes are longhorn-local on solid
+      # state, but the defaults (random_page_cost 4, effective_io_concurrency 1)
+      # assume spinning disks, which overprices index scans -- Jellyfin's nested
+      # AncestorIds/BaseItems EXISTS queries are where that hurts most. Both are
+      # reload-only; no restart. Shipped on its own, apart from any image or
+      # resources change (see the TimescaleDB note below).
+      random_page_cost: "1.1"
+      effective_io_concurrency: "200"
       pg_stat_statements.max: "10000"
       pg_stat_statements.track: all
       wal_keep_size: "1GB"
