@@ -50,9 +50,7 @@ export class PortForward extends pulumi.CustomResource {
      */
     declare public readonly destinationIps: pulumi.Output<outputs.PortForwardDestinationIp[] | undefined>;
     /**
-     * Specifies whether the port forwarding rule is enabled or not. Taken from the controller when not set: a rule disabled on the controller stays disabled, rather than being re-enabled by a plan that does not mention it (#544).
-     *
-     * @deprecated Deprecated
+     * Specifies whether the port forwarding rule is enabled. A new rule is created enabled when this is not set. For an existing or imported rule the controller's value is kept when this is not set, so a rule disabled on the controller is never re-enabled by a plan that does not mention it (#544).
      */
     declare public readonly enabled: pulumi.Output<boolean>;
     /**
@@ -135,9 +133,7 @@ export interface PortForwardState {
      */
     destinationIps?: pulumi.Input<pulumi.Input<inputs.PortForwardDestinationIp>[] | undefined>;
     /**
-     * Specifies whether the port forwarding rule is enabled or not. Taken from the controller when not set: a rule disabled on the controller stays disabled, rather than being re-enabled by a plan that does not mention it (#544).
-     *
-     * @deprecated Deprecated
+     * Specifies whether the port forwarding rule is enabled. A new rule is created enabled when this is not set. For an existing or imported rule the controller's value is kept when this is not set, so a rule disabled on the controller is never re-enabled by a plan that does not mention it (#544).
      */
     enabled?: pulumi.Input<boolean | undefined>;
     /**
@@ -180,9 +176,7 @@ export interface PortForwardArgs {
      */
     destinationIps?: pulumi.Input<pulumi.Input<inputs.PortForwardDestinationIp>[] | undefined>;
     /**
-     * Specifies whether the port forwarding rule is enabled or not. Taken from the controller when not set: a rule disabled on the controller stays disabled, rather than being re-enabled by a plan that does not mention it (#544).
-     *
-     * @deprecated Deprecated
+     * Specifies whether the port forwarding rule is enabled. A new rule is created enabled when this is not set. For an existing or imported rule the controller's value is kept when this is not set, so a rule disabled on the controller is never re-enabled by a plan that does not mention it (#544).
      */
     enabled?: pulumi.Input<boolean | undefined>;
     /**
