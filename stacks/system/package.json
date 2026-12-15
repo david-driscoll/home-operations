@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@axnic/pulumi-garage": "^1.1.2",
-    "@kubernetes/client-node": "^2.0.2",
+    "@kubernetes/client-node": "^2.0.3",
     "@llamaduck/forgejo-ts": "^17.0.3",
     "@muhlba91/pulumi-proxmoxve": "^8.8.1",
     "@pulumi/coderd": "file:sdks/coderd",
