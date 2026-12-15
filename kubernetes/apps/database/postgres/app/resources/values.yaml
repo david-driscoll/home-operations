@@ -335,6 +335,13 @@ cluster:
       # resources change (see the TimescaleDB note below).
       random_page_cost: "1.1"
       effective_io_concurrency: "200"
+      # JIT off. pg_stat_statements on 2026-12-14: Jellyfin had spent 87,600 s of
+      # its 197,000 s of query time (44%) JIT-compiling, jellyfin-pg 28%, and no
+      # other database here more than a second. EF Core's nested EXISTS queries
+      # carry plan costs far above jit_above_cost (100000) yet return a page of
+      # rows, so every call paid compile time on the CPU-bound primary. Nothing
+      # in this cluster runs the long analytic scans JIT pays off on. Reload-only.
+      jit: "off"
       pg_stat_statements.max: "10000"
       pg_stat_statements.track: all
       wal_keep_size: "1GB"
