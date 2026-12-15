@@ -54,8 +54,80 @@
     (k8s.ns.name in (homelab_tool_install_namespaces)
      or k8s.ns.name startswith "ws-")
 
+# -----------------------------------------------------------------------------
+# Pulumi Operator workspaces (namespace pulumi).
+#
+# Every Stack run downloads its resource plugins (pulumi-resource-kubernetes,
+# -cloudflare, -proxmoxve, ...) and the Terraform-bridged providers into
+# /home/node/.pulumi and executes them from there -- a drop-and-execute by
+# construction. In the first five hours this paged 345 times from the
+# unifi-network, system and gulf-of-mexico workspaces.
+#
+# Narrower than a namespace exception: only binaries under the Pulumi home.
+# Anything else dropped and run in a workspace pod still pages.
+# -----------------------------------------------------------------------------
+- macro: homelab_pulumi_plugin_exec
+  condition: >
+    (k8s.ns.name = pulumi
+     and proc.exepath startswith "/home/node/.pulumi/")
+
+# -----------------------------------------------------------------------------
+# Forgejo Actions job containers (coder/forgejo-runner).
+#
+# A runner pod's `dind` sidecar runs its own dockerd, and every job and
+# service container is started by THAT daemon, not by the node's containerd.
+# The container plugin only asks the node's CRI socket, so those containers
+# arrive with no k8s.ns.name, container.name or image: the namespace
+# exception above cannot see them. They install toolchains into
+# /opt/hostedtoolcache, build Go, fetch osv-scanner/crane/flate and run mise,
+# so this rule fired ~1300 times in five hours, all from CI.
+#
+# What tells them apart, from the process tree (checked with `ps` in both
+# pods on 2026-12-14):
+#   * forgejo-runner `dind`: docker-init is PID 1 and dockerd its child.
+#     Everything in that PID namespace descends from PID 1 (orphaned
+#     containerd shims are re-parented to it), so every job process has
+#     docker-init among its ancestors and no tini.
+#   * n8n sandbox runner (equestria/n8n-sandbox-privileged-runner): tini is
+#     PID 1 and starts docker-init further down, so its sandbox processes
+#     have tini as an ancestor. Those sandboxes run AI-generated code and
+#     MUST keep this rule, hence the `not ... tini`.
+# Any future pod running docker:dind the same way (docker-init as PID 1)
+# would match too; give it a tini entrypoint or tighten this macro.
+#
+# Verify after a deploy, from Loki -- this should stay at zero while CI runs:
+#   sum(count_over_time({source="syscall",
+#     rule="Drop and execute new binary in container", k8s_ns_name=""}[1h]))
+# -----------------------------------------------------------------------------
+- macro: homelab_forgejo_job_container
+  condition: >
+    (proc.aname in (docker-init)
+     and not proc.aname in (tini))
+
 - macro: known_drop_and_execute_activities
-  condition: or homelab_tool_install_container
+  condition: >
+    or homelab_tool_install_container
+    or homelab_pulumi_plugin_exec
+    or homelab_forgejo_job_container
+  override:
+    condition: append
+
+# -----------------------------------------------------------------------------
+# Docker-in-Docker layer handling (coder/forgejo-runner `dind`).
+#
+# "Clear Log Activities" (WARNING) fires when dockerd unpacks or commits an
+# image layer that contains /var/log/*.log (dpkg.log, apt logs): it opens
+# them with O_TRUNC under its own storage or a temporary containerd mount.
+# The stock containerd_activities macro covers the node's containerd paths,
+# not dockerd's. Scoped to dockerd in the forgejo dind image, touching only
+# its own storage, so a job truncating a real log still fires.
+# -----------------------------------------------------------------------------
+- macro: allowed_clear_log_files
+  condition: >
+    or (proc.name = dockerd
+        and container.image.repository = "data.forgejo.org/oci/docker"
+        and (fd.name startswith "/var/lib/docker/"
+             or fd.name startswith "/tmp/containerd-mount"))
   override:
     condition: append
 

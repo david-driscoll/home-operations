@@ -13,12 +13,15 @@ spec:
   groups:
     - name: trivy-operator.vulnerabilities
       rules:
-        # One alert per (namespace, workload, container, image). The series is
-        # refreshed on every rescan (scannerReportTTL 24h), so `for: 1h` only
-        # holds back the first pass and short-lived workloads.
+        # One alert per IMAGE, not per workload: the fix is always a bump of
+        # that image, however many pods run it. Per (workload, container) the
+        # first pass raised 150 alerts for 97 images -- longhorn-manager alone
+        # eight times. The series is refreshed on every rescan
+        # (scannerReportTTL 24h), so `for: 1h` only holds back the first pass
+        # and short-lived workloads.
         - alert: TrivyCriticalVulnerabilities
           expr: |
-            max by (namespace, resource_kind, resource_name, container_name, image_registry, image_repository, image_tag) (
+            max by (image_registry, image_repository, image_tag) (
               trivy_image_vulnerabilities{severity="Critical"}
             ) > 0
           for: 1h
@@ -28,11 +31,11 @@ spec:
           annotations:
             summary: Critical vulnerabilities in a running image
             description: >-
-              {{ $labels.resource_kind }}/{{ $labels.resource_name }} in {{ $labels.namespace }}
-              (container {{ $labels.container_name }}) runs
-              {{ $labels.image_registry }}/{{ $labels.image_repository }}:{{ $labels.image_tag }},
-              which has {{ $value | humanize }} critical vulnerabilities.
-              `kubectl get vulnerabilityreports -n {{ $labels.namespace }}` lists them.
+              {{ $labels.image_registry }}/{{ $labels.image_repository }}:{{ $labels.image_tag }}
+              has {{ $value | humanize }} critical vulnerabilities.
+              Workloads running it:
+              `trivy_image_vulnerabilities{severity="Critical", image_repository="{{ $labels.image_repository }}", image_tag="{{ $labels.image_tag }}"}`
+              in Prometheus; `kubectl get vulnerabilityreports -A` lists the CVEs.
         - alert: TrivyExposedSecrets
           expr: |
             max by (namespace, resource_kind, resource_name, container_name, image_repository, image_tag) (

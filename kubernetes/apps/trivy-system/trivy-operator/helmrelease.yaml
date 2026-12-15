@@ -166,6 +166,31 @@ spec:
       ignoreUnfixed: false
       timeout: 10m0s
 
+      # Known-public key material that the secret scanner reports as HIGH or
+      # CRITICAL "exposed secrets" (TrivyExposedSecrets). Each was read in its
+      # ExposedSecretReport on 2026-12-14 -- none is a credential of ours:
+      #   * /etc/ssl/private/ssl-cert-snakeoil.key -- Debian's ssl-cert
+      #     placeholder, baked into every bookworm/trixie postgres image (CNPG,
+      #     timescaledb-postgis, library/postgres) and readmeabook.
+      #   * gem spec/ trees -- capybara, openid_connect and web-push test
+      #     fixtures shipped inside the Sure image.
+      #   * yt_dlp/extractor/shahid.py (+ .pyc) -- the public Shahid API key
+      #     yt-dlp ships; vendored by dispatcharr, mealie and musicgrabber.
+      #   * autobahn/wamp/cryptosign.py (+ .pyc) -- autobahn's documented test
+      #     key (dispatcharr).
+      #   * slapdtest/certs -- python-ldap's test CA (mealie).
+      #   * azure-storage-common Resources.php -- the Azure Storage emulator's
+      #     published devstoreaccount1 key (nextcloud).
+      # Skipping these files does not hide vulnerabilities: language packages
+      # are detected from their metadata (dist-info, gemspecs, composer
+      # lockfiles), not from these sources or fixtures. Globs are doublestar.
+      # Add to the list only after reading the finding in its report.
+      # ONE comma-separated string with NO spaces: the operator hands it to
+      # each scan job verbatim as TRIVY_SKIP_FILES / TRIVY_SKIP_DIRS, and a
+      # space after a comma would become part of the next pattern.
+      skipFiles: "/etc/ssl/private/ssl-cert-snakeoil.key,**/site-packages/yt_dlp/extractor/shahid.py,**/site-packages/yt_dlp/extractor/__pycache__/shahid.*.pyc,**/site-packages/autobahn/wamp/cryptosign.py,**/site-packages/autobahn/wamp/__pycache__/cryptosign.*.pyc,**/azure-storage-common/src/Common/Internal/Resources.php"
+      skipDirs: "**/gems/*/spec,**/site-packages/slapdtest/certs"
+
       # Telemetry OFF for every scan job: mounted into each job and passed
       # as `--config`. See ./trivy-server-env.yaml for the server's copy and
       # why BOTH keys are needed.
