@@ -4,6 +4,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:
   name: authentik
+  namespace: stargate-command
 spec:
   interval: 1h
   url: https://charts.goauthentik.io/
@@ -23,4 +24,5 @@ spec:
       sourceRef:
         kind: HelmRepository
         name: authentik
+        namespace: stargate-command
   interval: 2h
