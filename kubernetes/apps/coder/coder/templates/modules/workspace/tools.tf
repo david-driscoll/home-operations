@@ -30,7 +30,7 @@ module "mux" {
 module "git_config" {
   count   = data.coder_workspace.me.start_count
   source  = "registry.coder.com/coder/git-config/coder"
-  version = "1.0.35"
+  version = "1.0.36"
 
   agent_id              = coder_agent.main.id
   allow_email_change    = true
@@ -54,7 +54,7 @@ module "git_commit_signing" {
 module "dotfiles" {
   count   = data.coder_workspace.me.start_count
   source  = "registry.coder.com/coder/dotfiles/coder"
-  version = "1.4.2"
+  version = "1.4.3"
 
   agent_id = coder_agent.main.id
 

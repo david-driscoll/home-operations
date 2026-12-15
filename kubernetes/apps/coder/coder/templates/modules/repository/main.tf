@@ -63,7 +63,7 @@ locals {
 module "git_clone" {
   count   = data.coder_workspace.me.start_count
   source  = "registry.coder.com/coder/git-clone/coder"
-  version = "2.0.5"
+  version = "2.0.6"
 
   agent_id    = var.agent_id
   url         = var.url
