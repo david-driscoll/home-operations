@@ -47,6 +47,24 @@ spec:
               TZ: "${TIMEZONE}"
               WS_UID: 568
               WS_GID: 568
+              # Jellyfin load (2026-12-15): by default every import/export
+              # request goes out at once -- 33-41 parallel library pages per
+              # user, and one GET per changed item in export push mode. That
+              # drained Jellyfin's 25-connection Npgsql pool on the shared
+              # CNPG cluster: ~17k HTTP 500s/day ("connection pool has been
+              # exhausted"), ~9k per export run, Jellyfin p95 15-17s for
+              # every client. Send backend requests one at a time instead.
+              # (v1.11.1 still fires push mode's per-item GETs in parallel;
+              # those stay small only while every backend's export lastSync
+              # advances -- a dead backend pins the window and re-pushes
+              # everything since, which is what made the ~9k bursts.)
+              WS_HTTP_SYNC_REQUESTS: "true"
+              # Jellyfin and Plex webhooks already sync play state as it
+              # happens (~11k Jellyfin events/48h, all processed), so the
+              # full-library scans are a safety net: every 6h, not hourly.
+              # Note: /config/config/.env overrides these if set in the UI.
+              WS_CRON_IMPORT_AT: "0 */6 * * *"
+              WS_CRON_EXPORT_AT: "30 */6 * * *"
 
             securityContext:
               allowPrivilegeEscalation: false
