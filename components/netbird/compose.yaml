@@ -275,7 +275,7 @@ services:
   # SQLite's online `.backup` of the live store into ./backup/staging. Root,
   # because the store is root's and a WAL reader must write the -shm file.
   backup-sqlite:
-    image: keinos/sqlite3:3.55.0@sha256:d43a113cf47d312885130512fdee0cea29bb47b80fe499c43ac4f9279d685018
+    image: keinos/sqlite3:3.55.0@sha256:0138718854c2b65d4134b2f835e9feede6245f72064efbc86a0dc702f7850329
     profiles: [backup]
     user: "0:0"
     network_mode: none
