@@ -81,7 +81,7 @@ services:
       - dashboard
 
   equestria-glance:
-    image: ghcr.io/lukasdietrich/glance-k8s/glance-k8s:v0.5.9@sha256:354aaf3a6d82cbd7f0e1288d67eac64a24382424f474424aae74b953afaba16b
+    image: ghcr.io/lukasdietrich/glance-k8s/glance-k8s:v0.5.11@sha256:b34dc50c670136dc8806fe1e9e711f8257defa8351140e5f970828aefd28f38c
     environment:
       GLANCE_KUBE_CONFIG: /app/config/glance.kubeconfig
     networks:
