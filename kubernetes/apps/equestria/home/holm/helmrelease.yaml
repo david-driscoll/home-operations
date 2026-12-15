@@ -49,7 +49,7 @@ spec:
           *app :
             image:
               repository: ghcr.io/man15h/holm
-              tag: 0.12.0@sha256:1bce0b3175fec60eb72d682808eb1ddcab15559b2dec7591e97268ac92e6cef5
+              tag: 0.13.2@sha256:d1e3bd60e4b2ff9a9bddf99f8f24fa1c0f051ff74bef1244877d003d49905e12
               pullPolicy: IfNotPresent
             envFrom:
               # OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET
