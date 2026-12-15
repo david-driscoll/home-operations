@@ -319,7 +319,7 @@ spec:
                 # jellyfin pod at 2.62 GiB -- already two thirds of the way to a
                 # 4Gi ceiling, before a library scan. Size media memory limits
                 # off peak, never off idle.
-                memory: 8Gi
+                memory: 10Gi
                 gpu.intel.com/i915: 1
 
           # The search engine the plugin offloads /Items queries to, in this
