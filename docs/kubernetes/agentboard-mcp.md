@@ -120,7 +120,7 @@ profile lists its servers and their tool counts.
 | `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` |
 | `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map), `cloudflare` (read-only token, hosted) |
 | `home` | `home-assistant`, `ha-mcp` |
-| `media` | `arr-plex`, `arr-jellyfin`, `ecm`, `teamarr`, `tdarr`, `maintainerr` |
+| `media` | `arr-plex`, `arr-jellyfin`, `ecm`, `teamarr`, `tdarr`, `maintainerr`, `crosswatch` |
 | `postgres` | `postgres` — every database, tools per database |
 | `research` | `context7`, `microsoft-docs`, `nuget`, `degoog` |
 
@@ -463,7 +463,7 @@ toolport reaches a backend one of two ways, and a new server has to pick:
   Service listens on the MCPServer's **`proxyPort`**, not always 8080: teamarr
   uses 8000, degoog uses 4443. Copy the port from the server's
   manifest when adding one to `registry.json`.
-- **Remote backends with a bearer** (`arr-plex`, `arr-jellyfin`, `ecm`,
+- **Remote backends with a bearer** (`arr-plex`, `arr-jellyfin`, `crosswatch`, `ecm`,
   `home-assistant`) **directly**, with toolport's own copy of the credential
   (`toolport/externalsecret.yaml`, `toolport-backends`, sent as
   `Authorization: Bearer`). A ToolHive MCPRemoteProxy applies its

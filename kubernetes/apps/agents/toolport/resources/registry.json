@@ -53,6 +53,15 @@
       "url": "http://arr-mcp-jellyfin.equestria.svc.cluster.local:6060/mcp",
       "env": [{ "key": "ARR_JELLYFIN_TOKEN", "secret": true }]
     },
+    {
+      "id": "crosswatch",
+      "enabled": true,
+      "name": "CrossWatch",
+      "transport": "http",
+      "source": "manual",
+      "url": "http://crosswatch.equestria.svc.cluster.local:8787/api/mcp",
+      "env": [{ "key": "CROSSWATCH_TOKEN", "secret": true }]
+    },
     { "id": "teamarr", "enabled": true, "name": "Teamarr", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-teamarr-proxy.agents.svc.cluster.local:8000/mcp" },
     {
       "id": "ecm",
@@ -80,7 +89,7 @@
     },
     { "id": "networking", "name": "Networking", "enabledServerIds": ["unifi-network", "unifi-protect", "unifi-access", "tailscale", "netbird", "homelable", "technitium", "neo4j", "cloudflare"] },
     { "id": "home", "name": "Home", "enabledServerIds": ["home-assistant", "ha-mcp"] },
-    { "id": "media", "name": "Media", "enabledServerIds": ["arr-plex", "arr-jellyfin", "ecm", "teamarr", "tdarr", "maintainerr"] },
+    { "id": "media", "name": "Media", "enabledServerIds": ["arr-plex", "arr-jellyfin", "ecm", "teamarr", "tdarr", "maintainerr", "crosswatch"] },
     { "id": "research", "name": "Research", "enabledServerIds": ["context7", "microsoft-docs", "nuget", "degoog"] }
   ],
   "httpClients": [
