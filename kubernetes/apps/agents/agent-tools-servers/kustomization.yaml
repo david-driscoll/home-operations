@@ -24,13 +24,12 @@
 # is only one Flux Kustomization (and one `${APP}` value) left to
 # substitute with.
 #
-# docker/ and proxmox/ are NOT flat files like the rest -- they are
-# base+overlay kustomize directories (one MCPServer definition parameterized
-# per host via a JSON6902 patch), because collapsing FIVE near-identical
-# ProxmoxMCP-Plus definitions (or four Docker ones) into flat copies would
-# have reintroduced the exact duplication kustomize patches exist to avoid.
-# See docker/base/mcpserver.yaml and proxmox/base/{mcpserver,externalsecret}.yaml
-# for why each overlay also has to patch its own `/metadata/name` now (same
+# docker/ is NOT a flat file like the rest -- it is a base+overlay kustomize
+# directory (one MCPServer definition parameterized per host via a JSON6902
+# patch), because four near-identical Docker definitions as flat copies would
+# reintroduce the exact duplication kustomize patches exist to avoid.
+# (proxmox/, the same shape for five ProxmoxMCP-Plus servers, was removed
+# 2026-12-15.) See docker/base/mcpserver.yaml for why each overlay also has to patch its own `/metadata/name` now (same
 # reasoning as every flat file above -- no more per-instance `${APP}`).
 resources:
   - ./docs.yaml
@@ -47,11 +46,6 @@ resources:
   - ./docker/luna
   - ./docker/skystar
   - ./docker/alpha-site
-  - ./proxmox/twilight-sparkle
-  - ./proxmox/celestia
-  - ./proxmox/luna
-  - ./proxmox/skystar
-  - ./proxmox/alpha-site
   - ./openbao.yaml
   - ./postgres.yaml
   - ./tailscale.yaml

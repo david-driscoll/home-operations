@@ -5,7 +5,7 @@
 # WHOLE CLUSTER. Each proxy answers /mcp with no token and forwards to toolport
 # carrying its profile's bearer -- so without this policy any pod that can
 # reach a ClusterIP gets toolport-postgres's superuser SQL, toolport-
-# infrastructure's openbao/kubernetes/proxmox, and the rest. Deleting this
+# infrastructure's openbao/kubernetes/docker, and the rest. Deleting this
 # file breaks nothing visibly, it just opens everything.
 #
 # Admitted, on the proxy port only:

@@ -7,18 +7,6 @@
     { "id": "postgres", "enabled": true, "name": "Postgres", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-postgres-proxy.agents.svc.cluster.local:8080/mcp" },
 
     { "id": "kubernetes", "enabled": true, "name": "Kubernetes", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-kubernetes-proxy.agents.svc.cluster.local:8080/mcp" },
-    {
-      "id": "proxmox-twilight-sparkle",
-      "enabled": true,
-      "name": "Proxmox twilight-sparkle",
-      "transport": "http",
-      "source": "manual",
-      "url": "http://mcp-toolhive-proxmox-twilight-sparkle-proxy.agents.svc.cluster.local:8000/mcp"
-    },
-    { "id": "proxmox-celestia", "enabled": true, "name": "Proxmox celestia", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-proxmox-celestia-proxy.agents.svc.cluster.local:8000/mcp" },
-    { "id": "proxmox-luna", "enabled": true, "name": "Proxmox luna", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-proxmox-luna-proxy.agents.svc.cluster.local:8000/mcp" },
-    { "id": "proxmox-skystar", "enabled": true, "name": "Proxmox skystar", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-proxmox-skystar-proxy.agents.svc.cluster.local:8000/mcp" },
-    { "id": "proxmox-alpha-site", "enabled": true, "name": "Proxmox alpha-site", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-proxmox-alpha-site-proxy.agents.svc.cluster.local:8000/mcp" },
     { "id": "docker-celestia", "enabled": true, "name": "Docker celestia", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-docker-celestia-proxy.agents.svc.cluster.local:8080/mcp" },
     { "id": "docker-luna", "enabled": true, "name": "Docker luna", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-docker-luna-proxy.agents.svc.cluster.local:8080/mcp" },
     { "id": "docker-skystar", "enabled": true, "name": "Docker skystar", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-docker-skystar-proxy.agents.svc.cluster.local:8080/mcp" },
@@ -88,22 +76,7 @@
     {
       "id": "infrastructure",
       "name": "Infrastructure",
-      "enabledServerIds": [
-        "kubernetes",
-        "proxmox-twilight-sparkle",
-        "proxmox-celestia",
-        "proxmox-luna",
-        "proxmox-skystar",
-        "proxmox-alpha-site",
-        "docker-celestia",
-        "docker-luna",
-        "docker-skystar",
-        "docker-alpha-site",
-        "github",
-        "forgejo",
-        "pulumi",
-        "openbao"
-      ]
+      "enabledServerIds": ["kubernetes", "docker-celestia", "docker-luna", "docker-skystar", "docker-alpha-site", "github", "forgejo", "pulumi", "openbao"]
     },
     { "id": "networking", "name": "Networking", "enabledServerIds": ["unifi-network", "unifi-protect", "unifi-access", "tailscale", "netbird", "homelable", "technitium", "neo4j", "cloudflare"] },
     { "id": "home", "name": "Home", "enabledServerIds": ["home-assistant", "ha-mcp"] },
