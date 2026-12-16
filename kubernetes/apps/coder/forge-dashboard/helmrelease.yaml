@@ -49,7 +49,7 @@ spec:
           app:
             image:
               repository: ghcr.io/alrayyes/forge-dashboard
-              tag: 16.74.0@sha256:3e3fe1c83b76147d47899d43007f708d1fbad542df4830c8f01e4a4b7a2085ed
+              tag: 18.11.1@sha256:d69bca62faaf2467e4a427137d8d594569ee54cdeed23ee5ba526998a7552444
             env:
               TZ: ${TIMEZONE}
               ADDR: :8080
