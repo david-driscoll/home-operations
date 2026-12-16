@@ -61,6 +61,18 @@ defaultSettings:
   defaultDataLocality: best-effort
   defaultLonghornStaticStorageClass: longhorn
   defaultReplicaCount: 2
+  # Longhorn's default is 0, which never moves a volume off the engine image it
+  # was created or last attached with. After the 1.12 -> 1.13 upgrades,
+  # 2026-12-15 still had three engine images deployed: v1.13.0 (refCount 814),
+  # v1.12.1 (279) and v1.12.0 (396). The old ones keep running a DaemonSet
+  # each and carry the libexpat critical (SUSE-SU-2026:4619) and nothing
+  # will retire them. 1 per node is the gentlest non-zero setting:
+  # detached volumes switch at once, and attached ones live-upgrade one engine
+  # per node at a time. That pacing matters because a burst of
+  # engine/replica restarts is what wedges containerd on these workers.
+  # Once an old image's refCount reaches 0 it can be deleted
+  # (`kubectl -n longhorn-system delete engineimage <name>`).
+  concurrentAutomaticEngineUpgradePerNodeLimit: 1
   # Chart key is nodeDownPodDeletionPolicy -- capital D in "Deletion". This asked
   # for `nodeDownPoddeletionPolicy` and got nothing, because
   # templates/default-setting.yaml wraps every key in
