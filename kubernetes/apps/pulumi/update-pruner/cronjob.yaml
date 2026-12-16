@@ -28,9 +28,19 @@ spec:
         spec:
           serviceAccountName: pulumi-update-pruner
           restartPolicy: Never
+          # alpine/k8s runs as root by default; bitnami/kubectl ran as 1001.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
           containers:
             - name: update-pruner
-              image: bitnami/kubectl@sha256:0f8dfc72d1fd8731347148ad1cb821c5053af1defea41d1500b37e5af9d61316
+              image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
+              env:
+                # kubectl's discovery cache; the image's HOME is not writable as 65534.
+                - name: HOME
+                  value: /tmp
               command: ["/bin/bash", "-c"]
               args:
                 - |
@@ -64,7 +74,7 @@ spec:
                     if grep -qxF "$name" <<<"$PROTECTED"; then
                       kept=$((kept + 1)); continue
                     fi
-                    ts=$(date -u -d "$created" +%s 2>/dev/null || echo 0)
+                    ts=$(jq -rn --arg t "$created" '$t | fromdateiso8601' 2>/dev/null || echo 0)
                     # ts=0 means an unparsable timestamp; keep it rather than
                     # treat "unknown age" as "infinitely old".
                     if (( ts != 0 && ts < CUTOFF )); then

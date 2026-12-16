@@ -55,6 +55,12 @@ spec:
         type: cronjob
         pod:
           automountServiceAccountToken: true
+          # alpine/k8s runs as root by default; bitnami/kubectl ran as 1001.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
         serviceAccount:
           identifier: *app
         cronjob:
@@ -78,12 +84,14 @@ spec:
         containers:
           main:
             image:
-              repository: bitnami/kubectl
-              tag: latest
-              digest: sha256:558420daf32bbc382e3e9af4537f4073085b336ddd47399a3b70e70087115978
+              repository: alpine/k8s
+              tag: 1.37.3
+              digest: sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
               pullPolicy: IfNotPresent
             env:
               RETENTION_DAYS: "7"
+              # kubectl's discovery cache; the image's HOME is not writable as 65534.
+              HOME: /tmp
             command:
               - /bin/sh
               - -c
@@ -139,7 +147,7 @@ spec:
                 EOF
 
                 RETENTION_DAYS="$${RETENTION_DAYS:-7}"
-                CUTOFF_EPOCH=$(date -u -d "-$${RETENTION_DAYS} days" +%s)
+                CUTOFF_EPOCH=$(( $(date -u +%s) - $${RETENTION_DAYS} * 86400 ))
                 echo "Reclaiming orphaned VolumeSnapshotContents older than $${RETENTION_DAYS} days (cutoff epoch $${CUTOFF_EPOCH})"
 
                 # The VolumeSnapshot list is the safety check: a VSC absent from
@@ -163,7 +171,7 @@ spec:
                   if echo "$live_vscs" | grep -qx "$name"; then
                     continue
                   fi
-                  created_epoch=$(date -u -d "$created" +%s)
+                  created_epoch=$(jq -rn --arg t "$created" '$t | fromdateiso8601')
                   if [ "$created_epoch" -gt "$CUTOFF_EPOCH" ]; then
                     continue
                   fi

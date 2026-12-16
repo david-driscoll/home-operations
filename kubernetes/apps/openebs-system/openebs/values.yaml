@@ -71,6 +71,6 @@ minio:
 preUpgradeHook:
   image:
     registry: docker.io
-    repo: bitnami/kubectl
-    tag: "1.25.15"
+    repo: alpine/k8s
+    tag: "1.37.3"
     pullPolicy: IfNotPresent
