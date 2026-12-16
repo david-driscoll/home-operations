@@ -30,7 +30,7 @@ Object.defineProperty(exports, "apiKey", {
 });
 
 /**
- * URL of the UniFi controller API. Can be specified with the `UNIFI_API` environment variable. Do not include the `/api` path — the SDK discovers API paths automatically to support both UDM-style and classic controller layouts.
+ * URL of the UniFi controller API. Can be specified with the `UNIFI_API` environment variable. Do not include the `/api` path — the client discovers API paths automatically to support both UDM-style and classic controller layouts.
  */
 export declare const apiUrl: string | undefined;
 Object.defineProperty(exports, "apiUrl", {

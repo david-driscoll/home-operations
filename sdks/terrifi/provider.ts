@@ -30,7 +30,7 @@ export class Provider extends pulumi.ProviderResource {
      */
     declare public readonly apiKey: pulumi.Output<string | undefined>;
     /**
-     * URL of the UniFi controller API. Can be specified with the `UNIFI_API` environment variable. Do not include the `/api` path — the SDK discovers API paths automatically to support both UDM-style and classic controller layouts.
+     * URL of the UniFi controller API. Can be specified with the `UNIFI_API` environment variable. Do not include the `/api` path — the client discovers API paths automatically to support both UDM-style and classic controller layouts.
      */
     declare public readonly apiUrl: pulumi.Output<string | undefined>;
     /**
@@ -95,7 +95,7 @@ export interface ProviderArgs {
      */
     apiKey?: pulumi.Input<string | undefined>;
     /**
-     * URL of the UniFi controller API. Can be specified with the `UNIFI_API` environment variable. Do not include the `/api` path — the SDK discovers API paths automatically to support both UDM-style and classic controller layouts.
+     * URL of the UniFi controller API. Can be specified with the `UNIFI_API` environment variable. Do not include the `/api` path — the client discovers API paths automatically to support both UDM-style and classic controller layouts.
      */
     apiUrl?: pulumi.Input<string | undefined>;
     /**
