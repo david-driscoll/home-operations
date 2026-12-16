@@ -4,11 +4,6 @@
     "tool": "kubernetes__list_resources",
     "args": { "resource_type": "clustered", "version": "v1", "resource": "namespaces", "limit": 1, "include_annotations": false }
   },
-  "proxmox-twilight-sparkle": { "tool": "proxmox_twilight_sparkle__get_nodes", "args": {} },
-  "proxmox-celestia": { "tool": "proxmox_celestia__get_nodes", "args": {} },
-  "proxmox-luna": { "tool": "proxmox_luna__get_nodes", "args": {} },
-  "proxmox-skystar": { "tool": "proxmox_skystar__get_nodes", "args": {} },
-  "proxmox-alpha-site": { "tool": "proxmox_alpha_site__get_nodes", "args": {} },
   "docker-celestia": { "tool": "docker_celestia__list_networks", "args": {} },
   "docker-luna": { "tool": "docker_luna__list_networks", "args": {} },
   "docker-skystar": { "tool": "docker_skystar__list_networks", "args": {} },

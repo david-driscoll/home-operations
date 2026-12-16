@@ -57,7 +57,7 @@ agentboard is not something to fix by logging in — it means the client resolve
 the wrong URL.** See [Troubleshooting](#troubleshooting).
 
 The internal door's *only* access control is that NetworkPolicy. The proxies
-carry bearers for OpenBao, Kubernetes, Proxmox (x5), UniFi, Postgres (as
+carry bearers for OpenBao, Kubernetes, UniFi, Postgres (as
 superuser) and Docker (x4), so read that policy's header before changing
 anything about it.
 
@@ -117,7 +117,7 @@ profile lists its servers and their tool counts.
 
 | Profile | Servers |
 |---|---|
-| `infrastructure` | `kubernetes`, `proxmox-{twilight-sparkle,celestia,luna,skystar,alpha-site}`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` |
+| `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` |
 | `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map), `cloudflare` (read-only token, hosted) |
 | `home` | `home-assistant`, `ha-mcp` |
 | `media` | `arr-plex`, `arr-jellyfin`, `ecm`, `teamarr`, `tdarr`, `maintainerr` |
@@ -176,7 +176,6 @@ Verified by direct read-only tool calls on 2026-09-05, through the since-retired
 | Backend | State |
 |---|---|
 | `toolhive-kubernetes_` | ✅ live cluster reads |
-| `toolhive-proxmox-*_` | ✅ node status across hosts |
 | `toolhive-docker-*_` | ✅ container listings |
 | `toolhive-postgres_` | ✅ schema search |
 | `toolhive-unifi-*_` | ✅ tool index |
@@ -396,7 +395,7 @@ one has no session to lose. How each server gets there:
 | `unifi-*` | Upstream's image with `UNIFI_MCP_HTTP_ENABLED`. The package has no stateless switch, so a `python -c` wrapper sets the SDK's `stateless_http` default before calling its `main()` |
 
 This proxy behaviour applies to **every** HTTP MCPServer here, Python or not.
-Whether the others (degoog, docs, kubernetes, postgres, proxmox, teamarr, ...)
+Whether the others (degoog, docs, kubernetes, postgres, teamarr, ...)
 are stateless has not been checked.
 
 **To check a server**, delete its `-0` pod (not the proxy) and call `tools/list`
@@ -461,8 +460,8 @@ toolport reaches a backend one of two ways, and a new server has to pick:
 
 - **MCPServer backends** (stdio or HTTP) through their ToolHive proxy Services
   (`mcp-toolhive-<name>-proxy`), which hold the credentials inside the pod. The
-  Service listens on the MCPServer's **`proxyPort`**, not always 8080: proxmox
-  and teamarr use 8000, degoog uses 4443. Copy the port from the server's
+  Service listens on the MCPServer's **`proxyPort`**, not always 8080: teamarr
+  uses 8000, degoog uses 4443. Copy the port from the server's
   manifest when adding one to `registry.json`.
 - **Remote backends with a bearer** (`arr-plex`, `arr-jellyfin`, `ecm`,
   `home-assistant`) **directly**, with toolport's own copy of the credential
