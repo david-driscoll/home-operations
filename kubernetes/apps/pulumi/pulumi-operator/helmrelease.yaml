@@ -8,8 +8,8 @@ spec:
   interval: 1h
   url: oci://ghcr.io/pulumi/helm-charts/pulumi-kubernetes-operator
   ref:
-    tag: 2.11.0
-    digest: sha256:7d83595ff76a12411567476ebb25b62e276bd5ae00156223427aceda62ba7674
+    tag: 2.11.1
+    digest: sha256:5ce1af8eb840f08bea3f8e791e2d9b409e15b03c387cc7dbd68ced605a2426c9
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
