@@ -25,6 +25,7 @@
   "ha-mcp": { "tool": "ha_mcp__ha_get_zone", "args": {} },
   "arr-plex": { "tool": "arr_plex__get_indexers", "args": {} },
   "arr-jellyfin": { "tool": "arr_jellyfin__get_indexers", "args": {} },
+  "crosswatch": { "tool": "crosswatch__get_health", "args": {} },
   "teamarr": { "tool": "teamarr__get_cache_status", "args": {} },
   "ecm": { "tool": "ecm__get_activity", "args": { "limit": 1 } },
   "tdarr": { "tool": "tdarr__tdarr_status", "args": {} },
