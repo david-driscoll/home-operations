@@ -127,6 +127,11 @@
 #       pausing the operator so a Garage StatefulSet can be scaled to 0 for
 #       metadata recovery. See the rule below.
 #
+#     - Trivy Operator reports (aquasecurity.github.io): delete -- clearing
+#       a stale scan result that keeps a Trivy alert firing. Reports are
+#       scanner output, not desired state; the operator rescans any live
+#       workload whose report is gone. See the rule below.
+#
 #   Still NOT granted: Secret writes (every Secret in this estate is either
 #   ESO-managed from OpenBao or sops-encrypted in git -- a live write would
 #   be silently overwritten or bypass the whole provenance model), RBAC
@@ -404,3 +409,32 @@ rules:
   - apiGroups: ["garage.rajsingh.info"]
     resources: ["garageclusters"]
     verbs: ["patch", "update"]
+
+  # Trivy Operator reports (aquasecurity.github.io): delete, and nothing else.
+  #
+  # WHY IT IS NEEDED. A report is owned by the workload it describes, so one
+  # owned by an OLD ReplicaSet (scaled to 0, kept only for rollback history)
+  # lives until that ReplicaSet is garbage-collected. The operator never
+  # rescans an inactive ReplicaSet, and scannerReportTTL (24h) removed its
+  # VulnerabilityReport but not its ExposedSecretReport. 2026-12-15:
+  # TrivyExposedSecrets kept firing on `replicaset-jellyfin-6875fbbd9f-prepare`
+  # for the Debian snakeoil key a day after #3534 skipped that file, while the
+  # current ReplicaSet's report was clean. The agent that diagnosed it was
+  # refused the delete ("cannot delete resource exposedsecretreports").
+  #
+  # WHY IT IS SAFE. A report is a record of a scan, not desired state:
+  # deleting one for a live workload only makes the operator scan it again
+  # (the same thing the TTL does daily), and deleting one for a dead workload
+  # removes a stale alert. No create/patch/update -- the operator is the only
+  # writer, so a report cannot be edited to hide a finding, only removed to be
+  # regenerated. The cluster-scoped Cluster*Report kinds are left out: they
+  # cover nodes, RBAC and compliance, and nothing has needed them yet.
+  - apiGroups: ["aquasecurity.github.io"]
+    resources:
+      - vulnerabilityreports
+      - exposedsecretreports
+      - configauditreports
+      - sbomreports
+      - rbacassessmentreports
+      - infraassessmentreports
+    verbs: ["delete"]
