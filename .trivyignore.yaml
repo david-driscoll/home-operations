@@ -64,3 +64,33 @@ vulnerabilities:
       - "pkg:golang/golang.org/x/net@v0.58.0"
     statement: "x/net http2 DoS. falcosidekick's listener is a ClusterIP Service, not exposed outside the cluster. HIGH, no CRITICAL. Latest upstream releases (falco 0.45.2, falcoctl 0.14.3, falcosidekick 2.35.1) still ship it as of 2026-12-14; the version-pinned purl lapses when Renovate bumps the image."
     expired_at: 2027-01-31
+  # crosswatch 0.16.5 (kubernetes/apps/equestria/media/crosswatch), the five below.
+  # LAN and overlays only, uid 568, all capabilities dropped. Accepted for 30
+  # days, not until a fix: if 0.16.5 is still current then, look again.
+  - id: CVE-2026-107494
+    purls: &crosswatch-openssl
+      - "pkg:deb/debian/libssl3t64@3.5.9-1~deb13u1"
+      - "pkg:deb/debian/openssl@3.5.9-1~deb13u1"
+      - "pkg:deb/debian/openssl-provider-legacy@3.5.9-1~deb13u1"
+    statement: "OpenSSL QUIC DoS. CrossWatch serves plain HTTP/1.1 behind Traefik and does not use QUIC. HIGH, no CRITICAL. The version-pinned purl lapses when upstream rebuilds on a newer Debian base."
+    expired_at: 2027-01-14
+  - id: CVE-2026-124709
+    purls: *crosswatch-openssl
+    statement: "OpenSSL QUIC server DoS. CrossWatch runs no QUIC server. HIGH, no CRITICAL. The version-pinned purl lapses when upstream rebuilds on a newer Debian base."
+    expired_at: 2027-01-14
+  - id: CVE-2026-136270
+    purls:
+      - "pkg:deb/debian/libc-bin@2.41-12%2Bdeb13u5"
+      - "pkg:deb/debian/libc6@2.41-12%2Bdeb13u5"
+    statement: "glibc privilege escalation through setuid programs. Needs local execution, and the pod sets allowPrivilegeEscalation: false (no_new_privs), so setuid binaries gain nothing. HIGH, no CRITICAL. The version-pinned purl lapses when upstream rebuilds on a newer Debian base."
+    expired_at: 2027-01-14
+  - id: CVE-2026-124851
+    purls:
+      - "pkg:deb/debian/libzstd1@1.5.7%2Bdfsg-1"
+    statement: "zstd information disclosure. Needs an attacker who submits compressed data and reads the output back; libzstd1 is a Debian base package, not something CrossWatch exposes to callers. HIGH, no CRITICAL. The version-pinned purl lapses when upstream rebuilds on a newer Debian base."
+    expired_at: 2027-01-14
+  - id: CVE-2025-47273
+    purls:
+      - "pkg:pypi/setuptools@70.3.0"
+    statement: "setuptools PackageIndex path traversal. Only reachable while downloading packages; the running container installs none. HIGH, no CRITICAL. The version-pinned purl lapses when upstream moves setuptools."
+    expired_at: 2027-01-14

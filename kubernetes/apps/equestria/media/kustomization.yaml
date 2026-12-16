@@ -36,7 +36,11 @@ resources:
   - ./lidarr/ks.yaml
   - ./navidrome/ks.yaml
   - ./mylar/ks.yaml
+  # CrossWatch is on trial as WatchState's replacement. Until WatchState is
+  # retired, create no Plex/Jellyfin sync pairs in CrossWatch: both would write
+  # play state to the same servers. See docs/runbooks/crosswatch-setup.md.
   - ./watchstate/ks.yaml
+  - ./crosswatch/ks.yaml
   - ./tdarr/ks.yaml
   - ./kometa/ks.yaml
   - ./kapowarr/ks.yaml
