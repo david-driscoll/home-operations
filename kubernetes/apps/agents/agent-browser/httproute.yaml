@@ -1,0 +1,32 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/gateway.networking.k8s.io/httproute_v1.json
+#
+# The viewer (neko's web client and its WebSocket signalling) on the internal
+# gateway only: LAN, and the VPNs through their subnet routes (decision D4).
+# The WebRTC media itself does not come through here -- it goes straight to the
+# `webrtc` LoadBalancer Service in ./helmrelease.yaml. `local-user` is
+# error-pages + the LAN allow-list, with no authentik outpost: neko does its
+# own OIDC (./definition.yaml).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${APP}
+  annotations:
+    external-dns.kubernetes.io/target: "${INTERNAL_DOMAIN}"
+spec:
+  parentRefs:
+    - name: internal
+      namespace: network
+      kind: Gateway
+  hostnames:
+    - "browser.agents.${ROOT_DOMAIN}"
+  rules:
+    - backendRefs:
+        - name: ${APP}
+          port: 8080
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: local-user

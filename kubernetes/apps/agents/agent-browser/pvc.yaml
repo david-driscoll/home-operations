@@ -1,0 +1,40 @@
+---
+# The browser profile: Chromium's --user-data-dir, so every login the agent
+# browser holds. RWO and never volsync'd -- see ./ks.yaml's header.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ${APP}-profile
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi
+---
+# Downloads: whatever an admin or an agent downloads in the agent browser
+# (statements, bills). ReadWriteMany -- the estate's first Longhorn RWX volume
+# (share-manager, NFSv4) -- because several pods mount it:
+#
+#   - neko's Chromium (this pod), read-write: its DownloadDirectory policy points here;
+#   - the Playwright sidecar, read-write, at the SAME path: attached over
+#     DevTools, Playwright has Chromium write a download into Playwright's own
+#     TMPDIR and then copies it into --output-dir. With TMPDIR on this volume
+#     at an identical path in both containers, Chromium's write lands where
+#     Playwright looks for it;
+#   - Paseo, read-only (a later PR), so Claude Code reads the files directly;
+#   - the nightly cleanup CronJob, which deletes anything older than 7 days.
+#
+# Not volsync'd either: statements are short-lived by design.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ${APP}-downloads
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi

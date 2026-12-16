@@ -1,0 +1,38 @@
+---
+# The viewer's authentik application. neko does its own OIDC (member.provider
+# oauth), so this is an oauth2 provider, not forward auth -- an outpost in front
+# would gate neko's own callback. The access policy is the ONLY gate on who may
+# view, log in and take over: neko gives every OIDC user it sees the same
+# can-take-over profile (NEKO_MEMBER_OAUTH_USER_PROFILE), so the group list
+# here must stay `admins` (decision D5 in docs/plans/remote-browser-for-agents.md).
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: Agent browser
+  category: AI
+  description: The shared browser agents drive; log in to sites here and watch or take over
+  url: &url https://browser.agents.${ROOT_DOMAIN}
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/chromium.svg
+  authentik:
+    oauth2:
+      clientType: confidential
+      allowedRedirectUris:
+        - url: "https://browser.agents.${ROOT_DOMAIN}/api/oauth/callback"
+      propertyMappings:
+        - email
+        - openid
+        - profile
+      includeClaimsInIdToken: true
+      subMode: user_email
+  access_policy:
+    groups:
+      - admins
+  gatus:
+    - name: Agent browser
+      group: "Applications"
+      url: https://browser.agents.${ROOT_DOMAIN}/health
+      method: GET
+      conditions:
+        - "[STATUS] == 200"

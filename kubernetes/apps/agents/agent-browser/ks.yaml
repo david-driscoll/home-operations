@@ -1,0 +1,47 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/kustomization-kustomize-v1.json
+#
+# agent-browser -- the agent browser (GLOSSARY.md): one shared, human-viewable
+# Chromium that agents drive and an admin can watch and take over. Design and
+# decisions: docs/plans/remote-browser-for-agents.md (§4.0) and
+# docs/adr/0007-agent-browser-loopback-cdp-sidecar.md.
+#
+# No volsync, on purpose: the browser profile holds live login cookies, and a
+# backup would copy them to Garage and B2. Losing the profile only costs an
+# admin logging in again.
+#
+# First deploy: the ExternalSecret reads the OIDC client that stacks/system
+# creates from ./definition.yaml, so this Kustomization stays not-Ready until
+# that Pulumi run has written clusters/<cluster>/apps/agent-browser/oidc.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app agent-browser
+  namespace: &namespace agents
+  labels:
+    app.kubernetes.io/name: *app
+    driscoll.dev/name: *app
+spec:
+  targetNamespace: *namespace
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+      driscoll.dev/name: *app
+  dependsOn:
+    - name: external-secrets
+      namespace: kube-system
+  path: ./kubernetes/apps/agents/agent-browser
+  prune: true
+  wait: true
+  force: false
+  interval: 1h
+  retryInterval: 2m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  postBuild:
+    substitute:
+      APP: *app
+      NAMESPACE: *namespace
