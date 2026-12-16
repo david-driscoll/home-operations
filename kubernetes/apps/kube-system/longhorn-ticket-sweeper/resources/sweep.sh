@@ -107,7 +107,7 @@ echo "$tickets" | while IFS="$(printf '\t')" read -r vol id node since; do
     echo "Skipping $id on $vol: no Satisfied timestamp yet"
     continue
   fi
-  age=$(( now - $(date -u -d "$since" +%s) ))
+  age=$(( now - $(jq -rn --arg t "$since" '$t | fromdateiso8601') ))
   if [ "$age" -lt "$MIN_AGE_SECONDS" ]; then
     echo "Skipping $id on $vol: orphaned for only $age s"
     continue

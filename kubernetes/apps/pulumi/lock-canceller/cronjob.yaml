@@ -19,9 +19,19 @@ spec:
         spec:
           serviceAccountName: pulumi-lock-canceller
           restartPolicy: Never
+          # alpine/k8s runs as root by default; bitnami/kubectl ran as 1001.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
           containers:
             - name: lock-canceller
-              image: bitnami/kubectl@sha256:0f8dfc72d1fd8731347148ad1cb821c5053af1defea41d1500b37e5af9d61316
+              image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
+              env:
+                # kubectl's discovery cache; the image's HOME is not writable as 65534.
+                - name: HOME
+                  value: /tmp
               command: ["/bin/bash", "-c"]
               args:
                 - |
@@ -141,7 +151,7 @@ spec:
                         echo "  $stack_ns/$stack_name failed with no lastResyncTime, cannot place its run in the log, skipping"
                         continue
                       fi
-                      since=$(date -u -d "@$(( $(date -d "$resync" +%s) - 600 ))" +%Y-%m-%dT%H:%M:%SZ)
+                      since=$(date -u -d "@$(( $(jq -rn --arg t "$resync" '$t | fromdateiso8601') - 600 ))" +%Y-%m-%dT%H:%M:%SZ)
                       if ! run_log=$(kubectl logs -n "$stack_ns" "$workspace_pod" -c pulumi \
                         --since-time="$since" 2>/dev/null); then
                         echo "  $stack_ns/$stack_name failed opaquely and $workspace_pod has no log to read, skipping"
@@ -179,7 +189,7 @@ spec:
                         || echo "  WARNING: could not record $LOCK_ANNOTATION on $stack_ns/$stack_name"
                     fi
 
-                    lock_epoch=$(date -d "$lock_time" +%s)
+                    lock_epoch=$(jq -rn --arg t "$lock_time" '$t | fromdateiso8601')
                     age=$(( NOW - lock_epoch ))
 
                     echo "  $stack_ns/$stack_name locked since $lock_time for ${age}s (threshold: ${LOCK_THRESHOLD}s, seen in $lock_source)"
