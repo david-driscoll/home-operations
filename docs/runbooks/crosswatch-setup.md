@@ -23,10 +23,13 @@ Keep this password: it is the way in when authentik is down.
 ## 2. Trust Traefik
 
 Settings → UI Settings → Security, trusted proxies: `10.206.0.0/16` (the pod
-network). Save and reload.
+network). The field is inside the collapsed network section, below the session
+options. It is saved by the Settings page's main save, **not** by Save OIDC.
+Reload and check the value is still there.
 
 Do this before OIDC. Without it CrossWatch ignores `X-Forwarded-Proto`, sends
-authentik an `http://` callback, and the login fails on a redirect URI mismatch.
+authentik an `http://` callback, and the login fails with "Redirect URI Error".
+A `redirect_uri=http%3A` in that page's address means this setting is missing.
 
 ## 3. OIDC sign-in
 
