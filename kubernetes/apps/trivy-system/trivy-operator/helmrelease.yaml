@@ -166,6 +166,29 @@ spec:
       ignoreUnfixed: false
       timeout: 10m0s
 
+      # linux-libc-dev is the kernel's userspace HEADERS package (what glibc
+      # and anything compiled in the image builds against), not a kernel:
+      # every container here runs on the host's Talos kernel, so a kernel CVE
+      # filed against it describes code that never runs. On the first pass
+      # (2026-12-15) it was all 81 critical findings in tdarr and in
+      # tdarr_node, all 42 in renovate, 25 of 35 in komga and all 25 in
+      # Coder's example-base -- 255 of 812 critical findings, none actionable.
+      # Kernel exposure is the Talos upgrade path's job, not this scanner's.
+      # Chart key: every `trivy.ignorePolicy*` value is copied into the
+      # operator's trivy-config ConfigMap and handed to each scan job as
+      # --ignore-policy. Rego v1 syntax (OPA 1.x), which `import rego.v1`
+      # also keeps valid on older OPA.
+      ignorePolicy: |
+        package trivy
+
+        import rego.v1
+
+        default ignore := false
+
+        ignore if {
+          input.PkgName == "linux-libc-dev"
+        }
+
       # Known-public key material that the secret scanner reports as HIGH or
       # CRITICAL "exposed secrets" (TrivyExposedSecrets). Each was read in its
       # ExposedSecretReport on 2026-12-14 -- none is a credential of ours:
