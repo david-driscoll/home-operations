@@ -1,0 +1,41 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/david-driscoll/home-operations/refs/heads/main/schemas/definition.schema.json
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: CrossWatch
+  category: Media Management
+  description: Syncs watchlists, ratings, history and playback progress between media servers and trackers.
+  url: &url https://${APP}.${ROOT_DOMAIN}
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/crosswatch.svg
+  # Who authentik issues a token to. CrossWatch applies its own "Allowed
+  # groups" list on top before it creates a login, so keep the two the same
+  # (docs/runbooks/crosswatch-setup.md). Logins made that way are never administrators.
+  access_policy:
+    groups:
+      - media-managers
+      - family
+  # An OAuth2 provider, not `proxy:`. CrossWatch speaks OIDC itself and always
+  # requires a login, so the route stays on `local-user`.
+  authentik:
+    oauth2:
+      clientType: confidential
+      # Fixed, so the only generated value to paste into the UI is the secret.
+      clientId: crosswatch
+      allowedRedirectUris:
+        - url: "https://${APP}.${ROOT_DOMAIN}/api/app-auth/oidc/callback"
+        - url: "https://${APP}.${TAILSCALE_DOMAIN}/api/app-auth/oidc/callback"
+      propertyMappings:
+        - openid
+        - profile
+        - email
+      includeClaimsInIdToken: true
+      subMode: user_email
+  gatus:
+    - group: "Applications"
+      url: https://${APP}.${ROOT_DOMAIN}/healthz
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
