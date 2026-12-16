@@ -305,6 +305,15 @@ resource "kubernetes_deployment_v1" "main" {
             value = tostring(local.docker)
           }
 
+          # The workspace images ship no libicu, so any `dotnet` call --
+          # including the `dotnet:` tools mise-install pulls -- aborts with
+          # "Couldn't find a valid ICU package" and the agent lands in
+          # start_error. On the container so the agent's scripts inherit it.
+          env {
+            name  = "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"
+            value = "1"
+          }
+
           resources {
             requests = {
               "cpu"    = "250m"
