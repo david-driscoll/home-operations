@@ -48,6 +48,30 @@ const PER_PAGE = 100;
 const MAX_AGE_MS = Number(process.env.GHCR_MAX_AGE_DAYS ?? 365) * 86_400_000;
 const MAX_PAGES = Number(process.env.GHCR_MAX_PAGES ?? 50);
 const WAVE = 10;
+
+// When MAX_PAGES runs out first, the registry fills in the rest. On
+// 2026-12-15 fifty pages reached back sixteen days for navidrome and
+// twenty-five for immich-server (`develop`, `pr-*` and `commit-*` pushes, each
+// with its per-platform manifests), so neither pin was in the list and
+// Renovate warned "Could not determine new digest" on every run. No page
+// count fixes that: a year of navidrome is over a thousand pages an hour.
+//
+// The registry's own tag list is complete. It is anonymous, so it costs
+// nothing from the GitHub token's budget (immich-server, 35,000 tags: 36
+// pages, eight seconds). The newest REGISTRY_TAGS version tags the paging did
+// not reach are added with the digest the registry serves for them and NO
+// releaseTimestamp. That is honest: all GitHub says is that they were pushed
+// before the oldest version paged, which is already older than any wait
+// `minimumReleaseAge` asks for.
+const REGISTRY = process.env.GHCR_REGISTRY_URL ?? "https://ghcr.io";
+const REGISTRY_TAGS = Number(process.env.GHCR_REGISTRY_TAGS ?? 40);
+const REGISTRY_TAG_PAGES = 100;
+const MANIFEST_TYPES = [
+  "application/vnd.oci.image.index.v1+json",
+  "application/vnd.docker.distribution.manifest.list.v2+json",
+  "application/vnd.oci.image.manifest.v1+json",
+  "application/vnd.docker.distribution.manifest.v2+json",
+].join(", ");
 // GitHub calls in flight at once, across ALL lookups. Renovate asks about many
 // images at the same moment at the start of a run, and each lookup asks for
 // ten pages, so without a cap one run start is hundreds of calls at once.
@@ -149,6 +173,7 @@ async function lookup(owner, image, token) {
   const releases = [];
   const seen = new Set();
   let pages = 0;
+  let reachedEnd = false;
   const cutoff = Date.now() - MAX_AGE_MS;
   // Octokit's own paginator reads one page after another, and twenty pages in
   // a row took twelve seconds with the caller waiting. So the pages are asked
@@ -168,10 +193,19 @@ async function lookup(owner, image, token) {
           releases.push({ version: tag, releaseTimestamp: version.created_at, digest: version.name });
         }
       }
-      if (body.length < PER_PAGE) break waves;
       const oldest = body[body.length - 1]?.created_at;
-      if (oldest && Date.parse(oldest) < cutoff) break waves;
+      if (body.length < PER_PAGE || (oldest && Date.parse(oldest) < cutoff)) {
+        reachedEnd = true;
+        break waves;
+      }
     }
+  }
+  let fromRegistry = 0;
+  if (!reachedEnd) {
+    // Never fail the lookup over the fallback: what the pages found stands.
+    const older = await registryReleases(`${owner}/${image}`, seen).catch(() => []);
+    releases.push(...older);
+    fromRegistry = older.length;
   }
   // The repository the image is built from, for the changelog in the pull
   // request -- what the `docker` datasource would have read from a label.
@@ -180,7 +214,49 @@ async function lookup(owner, image, token) {
     ({ data }) => data.repository?.html_url,
     () => undefined,
   );
-  return { pages, result: { releases, ...(sourceUrl ? { sourceUrl } : {}) } };
+  return { pages, fromRegistry, result: { releases, ...(sourceUrl ? { sourceUrl } : {}) } };
+}
+
+// Highest version first; `v` ignored, numbers compared as numbers.
+const byVersionDesc = (a, b) => b.replace(/^v/, "").localeCompare(a.replace(/^v/, ""), "en", { numeric: true });
+
+// The newest REGISTRY_TAGS version tags not in `seen`, each with its digest,
+// read from the registry anonymously (public images only; a private one fails
+// at the token and the caller keeps what it had).
+async function registryReleases(name, seen) {
+  const signal = () => AbortSignal.timeout(20_000);
+  const auth = await fetch(`${REGISTRY}/token?scope=repository:${name}:pull`, { signal: signal() });
+  if (!auth.ok) throw new Error(`registry token: ${auth.status}`);
+  const headers = { Authorization: `Bearer ${(await auth.json()).token}` };
+
+  // Paged by `Link: <...>; rel="next"`, a path on the same host.
+  const tags = new Set();
+  let next = `/v2/${name}/tags/list?n=1000`;
+  for (let page = 0; next && page < REGISTRY_TAG_PAGES; page++) {
+    const response = await fetch(`${REGISTRY}${next}`, { headers, signal: signal() });
+    if (!response.ok) throw new Error(`registry tags: ${response.status}`);
+    for (const tag of (await response.json()).tags ?? []) if (isVersionTag(tag) && !seen.has(tag)) tags.add(tag);
+    next = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get("link") ?? "")?.[1];
+  }
+
+  const wanted = [...tags].sort(byVersionDesc).slice(0, REGISTRY_TAGS);
+  const releases = [];
+  for (let i = 0; i < wanted.length; i += WAVE) {
+    const digests = await Promise.all(
+      wanted.slice(i, i + WAVE).map(tag =>
+        fetch(`${REGISTRY}/v2/${name}/manifests/${encodeURIComponent(tag)}`, {
+          method: "HEAD",
+          headers: { ...headers, Accept: MANIFEST_TYPES },
+          signal: signal(),
+        }).then(
+          response => (response.ok ? response.headers.get("docker-content-digest") : null),
+          () => null,
+        ),
+      ),
+    );
+    digests.forEach((digest, j) => digest && releases.push({ version: wanted[i + j], digest }));
+  }
+  return releases;
 }
 
 // `path` is what follows `/ghcr/`. `readToken` is called per lookup: the
@@ -218,6 +294,6 @@ export async function ghcr(path, readToken, log = () => {}) {
     return json({ error: status ? `github answered ${status}` : "lookup failed" }, status === 404 ? 404 : 502);
   }
   cache.set(key, { at: Date.now(), result: found.result });
-  log("ghcr lookup", { package: key, pages: found.pages, releases: found.result.releases.length });
+  log("ghcr lookup", { package: key, pages: found.pages, releases: found.result.releases.length, ...(found.fromRegistry ? { from_registry: found.fromRegistry } : {}) });
   return json(found.result);
 }

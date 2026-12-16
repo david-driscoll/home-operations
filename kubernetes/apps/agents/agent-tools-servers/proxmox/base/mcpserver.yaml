@@ -67,7 +67,7 @@ kind: MCPServer
 metadata:
   name: REPLACE-ME-name
 spec:
-  image: ghcr.io/rekklesna/proxmoxmcp-plus:0.7.3@sha256:2c6e9230d1439eefa49298169d3670b778a53166871a41cb63669baad294fd7e
+  image: ghcr.io/im-xiangda-li/proxmoxmcp-plus:0.7.3@sha256:2c6e9230d1439eefa49298169d3670b778a53166871a41cb63669baad294fd7e
   transport: streamable-http
   proxyPort: 8000
   mcpPort: 8000
