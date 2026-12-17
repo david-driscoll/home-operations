@@ -77,6 +77,14 @@ spec:
         annotations:
           reloader.stakater.com/auto: "true"
         cronjob:
+          # Suspended: ImageMaid needs Plex's config volume at PLEX_PATH, and
+          # that volume is going ReadWriteOnce so Plex's SQLite stops running
+          # over Longhorn's NFS share (lock stalls -> liveness kills, and a
+          # corrupt library.db). It was not working anyway: every run failed
+          # with "Permission denied" on /config/...library.db, and the
+          # Metadata dir it would prune lives on the NAS, not on that volume.
+          # To bring it back, mount the NAS metadata path instead.
+          suspend: true
           # Forty minutes after each kometa run above.
           schedule: "40 */8 * * *"
           timeZone: ${TIMEZONE}
@@ -100,10 +108,8 @@ spec:
                   name: spike-management-credentials
                   key: plex_token
     persistence:
-      plex:
-        existingClaim: plex
-        globalMounts:
-          - path: /plex
+      # No mount of Plex's `plex` PVC: it must be ReadWriteOnce, owned by the
+      # Plex pod alone. Kometa talks to Plex over its API only.
       nfs-data:
         type: nfs
         server: ${SPIKE_IP}
