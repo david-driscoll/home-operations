@@ -55,6 +55,12 @@ spec:
             image:
               repository: ghcr.io/silo-server/silo-server
               tag: build-3539@sha256:4c6516b560b3f31dcf78e10238d7514e28a2d0fdd3767efae9780e78a7559c48
+            # The image's own entrypoint is s6-overlay, which has to start as
+            # root: as 568 it dies at once with "/run belongs to uid 0 instead
+            # of 568 ... lacking the privileges to fix it" (exit 100). Silo's
+            # non-root mode is `entrypoint: ["silo"]` -- the binary directly,
+            # bypassing s6 and the bundled services it would supervise.
+            command: ["silo"]
             env:
               TZ: ${TIMEZONE}
               PORT: &port 8080
