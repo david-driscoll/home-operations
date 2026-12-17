@@ -148,7 +148,6 @@ spec:
               TZ: ${TIMEZONE}
               HOME: /home/coder
               USER: coder
-              GIT_SSH_COMMAND: ssh -i /home/coder/.ssh/id_rsa -o IdentitiesOnly=yes
             args:
               - --auth
               - none
@@ -246,13 +245,6 @@ spec:
     persistence:
       config:
         existingClaim: ${APP}
-      deploy-key:
-        type: secret
-        name: home-assistant-ssh
-        defaultMode: 256
-        globalMounts:
-          - path: /home/coder/.ssh/
-            readOnly: true
       config-cache:
         type: emptyDir
         globalMounts:
