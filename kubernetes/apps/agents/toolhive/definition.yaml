@@ -45,7 +45,7 @@ spec:
         # would invalidate every token and client registration in flight, so the
         # <root domain> side stays exactly as it is.
         - url: https://mcp.${TAILSCALE_DOMAIN}/oauth/callback
-        # ../toolport-mcp's SIX auth servers, one per toolport profile: each
+        # ../toolport-mcp's SEVEN auth servers, one per toolport profile: each
         # profile is its own OAuth door on its own hostname, and one embedded
         # auth server serves exactly one hostname. Each federates to THIS
         # authentik client rather than one of its own, which is what puts its
@@ -58,6 +58,7 @@ spec:
         - url: https://toolport-home.agents.${ROOT_DOMAIN}/oauth/callback
         - url: https://toolport-media.agents.${ROOT_DOMAIN}/oauth/callback
         - url: https://toolport-research.agents.${ROOT_DOMAIN}/oauth/callback
+        - url: https://toolport-browser.agents.${ROOT_DOMAIN}/oauth/callback
       propertyMappings:
         - email
         - openid

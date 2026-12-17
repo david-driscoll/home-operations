@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Pins the six toolport MCP door URLs into the user's Claude Code settings, so
+# Pins the seven toolport MCP door URLs into the user's Claude Code settings, so
 # sessions that do not inherit mise's environment can still expand the
 # `${TOOLPORT_<PROFILE>_URL}` references in the committed .mcp.json.
 #
 # The Claude desktop app is the case this exists for: it launches every Code
 # session from launchd with a fixed environment (PATH and its own CLAUDE_*
-# variables, nothing from mise), so all six servers fail with INVALID_CONFIG
+# variables, nothing from mise), so all seven servers fail with INVALID_CONFIG
 # "'url' is not a valid URL". The `env` block of ~/.claude/settings.json is
 # applied to every local session before .mcp.json is expanded, which fixes it
 # without the domain ever being written into the repo: mise resolves the URLs
@@ -22,7 +22,7 @@
 set -euo pipefail
 
 SETTINGS="${CLAUDE_SETTINGS_FILE:-$HOME/.claude/settings.json}"
-PROFILES=(INFRASTRUCTURE NETWORKING HOME MEDIA POSTGRES RESEARCH)
+PROFILES=(INFRASTRUCTURE NETWORKING HOME MEDIA POSTGRES RESEARCH BROWSER)
 
 env_json='{}'
 for profile in "${PROFILES[@]}"; do

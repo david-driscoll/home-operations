@@ -183,7 +183,7 @@ run = ['bash scripts/install-pkl-vscode.sh']
 description = 'Pin the toolport MCP door URLs into ~/.claude/settings.json (for desktop-app sessions)'
 # The Claude desktop app starts sessions without mise's environment, so the
 # TOOLPORT_<PROFILE>_URL references in .mcp.json stay unexpanded there. This
-# writes the six URLs [env] resolves below into the user's own settings `env`,
+# writes the seven URLs [env] resolves below into the user's own settings `env`,
 # never into the repo. Once per machine; see the script's header.
 run = ['bash scripts/claude-toolport-env.sh']
 
@@ -302,6 +302,7 @@ TOOLPORT_HOME_URL = "{{ get_env(name='TOOLPORT_HOME_URL', default='https://toolp
 TOOLPORT_MEDIA_URL = "{{ get_env(name='TOOLPORT_MEDIA_URL', default='https://toolport-media.agents.' ~ env.ROOT_DOMAIN ~ '/mcp') }}"
 TOOLPORT_POSTGRES_URL = "{{ get_env(name='TOOLPORT_POSTGRES_URL', default='https://toolport-postgres.agents.' ~ env.ROOT_DOMAIN ~ '/mcp') }}"
 TOOLPORT_RESEARCH_URL = "{{ get_env(name='TOOLPORT_RESEARCH_URL', default='https://toolport-research.agents.' ~ env.ROOT_DOMAIN ~ '/mcp') }}"
+TOOLPORT_BROWSER_URL = "{{ get_env(name='TOOLPORT_BROWSER_URL', default='https://toolport-browser.agents.' ~ env.ROOT_DOMAIN ~ '/mcp') }}"
 _.python.venv = { path = "{{config_root}}/.venv", create = true }
 
 # Where OpenBao is. fnox's openbao provider (.config/fnox/openbao.lua) reads

@@ -202,6 +202,11 @@ spec:
                   secretKeyRef:
                     name: ${APP}
                     key: TOKEN_RESEARCH
+              TOKEN_BROWSER:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}
+                    key: TOKEN_BROWSER
             probes:
               # Only whether the watchdog itself is serving: its verdict about
               # toolport is toolport's probe, not this one.

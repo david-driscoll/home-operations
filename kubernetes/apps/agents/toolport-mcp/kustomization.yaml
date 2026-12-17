@@ -16,11 +16,11 @@
 # WHY A DOOR PER PROFILE. toolport serves one /mcp and picks the profile from
 # the bearer, so a client that does not carry the right token cannot even say
 # which profile it wants. One hostname per profile makes the URL do the
-# routing: .mcp.json names six URLs and carries no tokens at all. Off the
+# routing: .mcp.json names seven URLs and carries no tokens at all. Off the
 # cluster each is an OAuth login; in-cluster, TOOLPORT_<PROFILE>_URL points the
 # same entry at that profile's remote proxy, which holds the token itself.
 #
-# WHY SIX AUTH SERVERS. An embedded ToolHive auth server registers exactly one
+# WHY SEVEN AUTH SERVERS. An embedded ToolHive auth server registers exactly one
 # audience, derived from its host's resourceUrl -- one hostname, one auth
 # server, one MCPOIDCConfig whose issuer matches it. Valkey, the signing/HMAC
 # keys and the authentik client are safely shared; each server needs its own
@@ -37,7 +37,7 @@
 # meta-tools under their own names (`toolport_search_tools`, ...) instead of
 # the `toolport-<p>_` prefix `prefix` would add.
 #
-# ../toolport/networkpolicy.yaml admits ONLY these six proxies to the gateway,
+# ../toolport/networkpolicy.yaml admits ONLY these seven proxies to the gateway,
 # and ./networkpolicy.yaml decides who may reach the proxies.
 resources:
   - ./postgres.yaml
@@ -46,5 +46,6 @@ resources:
   - ./home.yaml
   - ./media.yaml
   - ./research.yaml
+  - ./browser.yaml
   - ./networkpolicy.yaml
   - ./definition.yaml

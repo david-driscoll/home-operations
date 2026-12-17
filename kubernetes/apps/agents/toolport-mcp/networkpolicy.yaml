@@ -11,9 +11,9 @@
 # Admitted, on the proxy port only:
 #   - paseo and the ws-david workspace -- the in-cluster callers,
 #     which reach these proxies straight from .mcp.json (TOOLPORT_<PROFILE>_URL).
-#   - the six toolport-<profile>-mcp vMCPs, the OAuth doors in front of them.
+#   - the seven toolport-<profile>-mcp vMCPs, the OAuth doors in front of them.
 #
-# One policy for all six, so a vMCP could technically reach another profile's
+# One policy for all seven, so a vMCP could technically reach another profile's
 # proxy. It does not: a vMCP routes only to the backends in its own MCPGroup.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -35,6 +35,7 @@ spec:
           - toolport-home
           - toolport-media
           - toolport-research
+          - toolport-browser
   policyTypes:
     - Ingress
   ingress:
@@ -72,6 +73,7 @@ spec:
                   - toolport-home-mcp
                   - toolport-media-mcp
                   - toolport-research-mcp
+                  - toolport-browser-mcp
       ports:
         - protocol: TCP
           port: 8080

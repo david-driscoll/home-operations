@@ -24,6 +24,10 @@
       "type": "http",
       "url": "${TOOLPORT_RESEARCH_URL}"
     },
+    "toolport-browser": {
+      "type": "http",
+      "url": "${TOOLPORT_BROWSER_URL}"
+    },
     "mise": {
       "args": ["mcp"],
       "command": "mise",
