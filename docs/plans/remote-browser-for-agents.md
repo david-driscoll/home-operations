@@ -339,6 +339,11 @@ All design questions were settled on 2026-12-16 (§4.0). These are facts to conf
    sits on the same node. Use Hubble, then drop the rule that never matches.
 8. Whether `AGENT_BROWSER_IP` (`.199` in the LB pool) was already taken by a dynamically assigned
    Service. If so, the `webrtc` Service stays Pending with an IPAM conflict.
+9. **Image CVEs are ignored until 2027-02-14** (`.trivyignore.yaml`, agent-browser section). That
+   covers 916 ids in neko 3.2.0 and 22 in Playwright MCP's bundled npm. neko's 885 Debian ids
+   (782 of them Chromium 155; Debian has 156) are fixed by rebuilding the image with `apt upgrade`
+   on the forge, the `pulumi-workspace-image` pattern. Its 31 Go ids in `/usr/bin/neko` need a
+   newer upstream build. Decide on the rebuild before the ignores lapse.
 
 ## 7. Sources
 
