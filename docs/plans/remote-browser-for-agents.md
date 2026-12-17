@@ -185,7 +185,7 @@ profile, login, take over / hand back) are in GLOSSARY.md.
 └────────────────────────────────────────────────────────────────────────────────────┘
    ▲ :8931, only from the filter proxy           │ Downloads RWX PVC (ro)
    │                                             ▼
- MCPRemoteProxy agent-browser (MCPToolConfig)   Paseo pod
+ MCPRemoteProxy toolhive-agent-browser          Paseo pod
    ▲
  toolport server "agent-browser" ◄─ profile "browser" ◄─ MCPRemoteProxy toolport-browser ◄─ agent
 ```
@@ -262,7 +262,7 @@ browser and Paseo in one namespace for the RWX PVC).
 
 - **Registry** (`toolport/resources/registry.json`):
   - Add the server `{ "id": "agent-browser", "url":
-    "http://mcp-agent-browser-remote-proxy.agents.svc.cluster.local:8080/mcp" }`. That is the filter
+    "http://mcp-toolhive-agent-browser-remote-proxy.agents.svc.cluster.local:8080/mcp" }`. That is the filter
     hop's Service. Confirm the name and port once ToolHive creates it.
   - Add a profile `{ "id": "browser", "enabledServerIds": ["agent-browser"] }` and an
     `httpClients` entry with `TOKEN_BROWSER`.
@@ -284,7 +284,7 @@ A logged-in browser is a credential, so treat this pod like the OpenBao proxy.
 | Threat | Control |
 |---|---|
 | Something on the network drives the DevTools port and takes every login | The DevTools port stays on `127.0.0.1` inside the pod. There is no Service port and no forwarder. |
-| Something other than the filter hop calls Playwright (it has no auth of its own) | A NetworkPolicy on `:8931` admits only the `agent-browser` MCPRemoteProxy pod (`app.kubernetes.io/name: mcpremoteproxy`, `toolhive-name: agent-browser`). `--allowed-hosts` adds a Host-header check. The proxy itself admits only toolport. |
+| Something other than the filter hop calls Playwright (it has no auth of its own) | A NetworkPolicy on `:8931` admits only the `toolhive-agent-browser` MCPRemoteProxy pod (`app.kubernetes.io/name: mcpremoteproxy`, `toolhive-name: toolhive-agent-browser`). `--allowed-hosts` adds a Host-header check. The proxy itself admits only toolport. |
 | A tool runs JavaScript, uploads files, or reads cookies or headers | The D9 allow-list in the hop, and no `--caps`. |
 | The viewer is exposed | `internal` gateway only, neko OIDC with authentik `admins`. Ingress to neko's HTTP port only from Traefik. The mux port carries media only after signalling is authenticated. |
 | A malicious page pivots into the home lab (SSRF through the browser) | A pod-scoped CiliumNetworkPolicy. DNS to kube-dns; then `toEntities: world` via `toCIDRSet` excluding 10/8, 172.16/12, 192.168/16, 100.64/10, link-local and loopback; `egressDeny` to `remote-node` and `kube-apiserver`. One LAN exception: authentik's VIP (`10.10.255.10/32`, plus `host`) on 443 only, for neko's OIDC back channel. The RWX mount is done by the kubelet, so it needs no pod egress. |
@@ -328,7 +328,9 @@ All design questions were settled on 2026-12-16 (§4.0). These are facts to conf
    task is reliable (D7).
 2. Whether Longhorn RWX (share-manager, NFSv4) works on the Talos nodes under Cilium policy. This is
    the estate's first RWX volume.
-3. The exact Service name and port ToolHive gives the `agent-browser` MCPRemoteProxy.
+3. ~~The exact Service name and port ToolHive gives the MCPRemoteProxy.~~ Settled in PR 3: it is
+   `toolhive-agent-browser`, so its Service is `mcp-toolhive-agent-browser-remote-proxy:8080`, the
+   same naming as homelable's proxy. Confirm once it is running.
 4. The Home Assistant notify service name for the admin's phone (D13), to write into the agent rules.
 5. Whether neko's Chromium honours the policy-set `DownloadDirectory` on the mounted volume.
 6. Agent downloads. Attached over DevTools, Playwright has Chromium write a download into Playwright's

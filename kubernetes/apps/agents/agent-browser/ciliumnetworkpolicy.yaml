@@ -7,10 +7,10 @@
 #
 # Ingress
 #   - Traefik -> neko :8080 (the viewer; authentik OIDC inside neko).
-#   - the `agent-browser` MCPRemoteProxy -> Playwright :8931. Playwright MCP
+#   - the `toolhive-agent-browser` MCPRemoteProxy -> Playwright :8931. Playwright MCP
 #     has no auth of its own; this rule IS its access control. The proxy
-#     carries the tool allow-list (decision D9) and arrives in a later PR, so
-#     until then nothing at all can reach :8931.
+#     carries the tool allow-list (decision D9;
+#     ../agent-tools-servers/agent-browser.yaml).
 #   - LAN and VPN clients -> :59000 TCP/UDP, the WebRTC media behind the
 #     `webrtc` LoadBalancer. `host`/`remote-node` cover load-balanced traffic
 #     that arrives SNAT'd to a node address.
@@ -53,7 +53,7 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: agents
             app.kubernetes.io/name: mcpremoteproxy
-            toolhive-name: agent-browser
+            toolhive-name: toolhive-agent-browser
       toPorts:
         - ports:
             - port: "8931"

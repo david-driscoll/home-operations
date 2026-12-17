@@ -97,6 +97,11 @@ resources:
   # stacks/system creates. Its token only exists after that Pulumi run -- see
   # the file's header for the first-deploy ordering.
   - ./forgejo.yaml
+  # The agent browser's tool allow-list: an MCPRemoteProxy in front of the
+  # Playwright sidecar in ../agent-browser, with an MCPToolConfig that drops
+  # every tool reaching past the page (JavaScript, uploads, headers, cookies).
+  # NetworkPolicy admits only toolport. See the file's header.
+  - ./agent-browser.yaml
 configMapGenerator:
   # The `sources` sidecar of ./postgres.yaml: renders DBHub's dbhub.toml from
   # the live database list. Literal name (mounted by name in the MCPServer's
