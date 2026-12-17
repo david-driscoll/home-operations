@@ -41,7 +41,14 @@ kubeProxy:
   enabled: false
 prometheus:
   annotations:
-    reloader.stakater.com/auto: "true"
+    # Not "true": everything the pod mounts (config secret, rulefiles-N
+    # ConfigMaps, tls-assets, web-config) is operator-generated and hot-reloaded
+    # by the config-reloader sidecar. With "true", Reloader recreated
+    # prometheus-0 on every PrometheusRule change, resetting alert `for` state.
+    # "false" rather than deleted: prometheus-operator merges existing
+    # StatefulSet annotations on update (mergeMetadata), so a removed key
+    # would stay behind as "true".
+    reloader.stakater.com/auto: "false"
   # logLevel: debug
   priorityClassName: observability-critical
   route:

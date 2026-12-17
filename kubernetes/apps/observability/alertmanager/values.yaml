@@ -6,7 +6,12 @@ ipFamilies:
 cleanPrometheusOperatorObjectNames: true
 alertmanager:
   annotations:
-    reloader.stakater.com/auto: "true"
+    # Not "true": the pod mounts only operator-generated secrets, and the
+    # config-reloader sidecar hot-reloads alertmanager-alertmanager-generated.
+    # With "true", Reloader recreated alertmanager-0 on every AlertmanagerConfig
+    # change. "false" rather than deleted -- see the same note in
+    # ../prometheus/values.yaml (the operator keeps existing annotations).
+    reloader.stakater.com/auto: "false"
   priorityClassName: observability-critical
   # The tailnet name `alertmanager` is served by ./tailnet-service.yaml, not by
   # this chart Service; see that file for why.
