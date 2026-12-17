@@ -16,15 +16,23 @@ spec:
         # One alert per IMAGE, not per workload: the fix is always a bump of
         # that image, however many pods run it. Per (workload, container) the
         # first pass raised 150 alerts for 97 images -- longhorn-manager alone
-        # eight times. The series is refreshed on every rescan
-        # (scannerReportTTL 24h), so `for: 1h` only holds back the first pass
-        # and short-lived workloads.
+        # eight times.
+        #
+        # The series is NOT continuous: when a report hits scannerReportTTL
+        # (24h) the operator deletes it and rescans, and the image's series is
+        # absent until the new report lands -- 4 min typically, 42 min worst
+        # seen over two days. Without keep_firing_for every such gap resolved
+        # the alert and re-armed `for: 1h`, so ~90 images each sent a RESOLVED
+        # and a new FIRING push roughly daily and startsAt never meant "since
+        # when". keep_firing_for bridges the gap; a real fix (an image bump
+        # changes image_tag) still clears an hour later.
         - alert: TrivyCriticalVulnerabilities
           expr: |
             max by (image_registry, image_repository, image_tag) (
               trivy_image_vulnerabilities{severity="Critical"}
             ) > 0
           for: 1h
+          keep_firing_for: 1h
           labels:
             severity: warning
             source: trivy
@@ -42,6 +50,8 @@ spec:
               trivy_image_exposedsecrets{severity=~"Critical|High"}
             ) > 0
           for: 1h
+          # Same rescan gap as above.
+          keep_firing_for: 1h
           labels:
             severity: warning
             source: trivy
