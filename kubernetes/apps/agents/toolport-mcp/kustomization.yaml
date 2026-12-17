@@ -37,6 +37,12 @@
 # meta-tools under their own names (`toolport_search_tools`, ...) instead of
 # the `toolport-<p>_` prefix `prefix` would add.
 #
+# TOKENS ARE READ AT POD START. Each proxy holds its bearer in an env var, so
+# re-minting the `toolport` Secret needs every proxy restarted or it answers
+# 401 with the old one. Reloader does that (its `annotations` strategy,
+# ../../kube-system/reloader -- the operator reverts the env-var one). By hand:
+# bump `driscoll.dev/token-epoch` in all seven files.
+#
 # ../toolport/networkpolicy.yaml admits ONLY these seven proxies to the gateway,
 # and ./networkpolicy.yaml decides who may reach the proxies.
 resources:

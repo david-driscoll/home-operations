@@ -62,7 +62,13 @@ spec:
       podMonitor:
         enabled: true
         namespace: "{{ .Release.Namespace }}"
-      # reloadStrategy: annotations
+      # Roll by stamping a pod-template ANNOTATION, not by injecting a
+      # STAKATER_* env var (the default). The ToolHive operator compares each
+      # MCPRemoteProxy container's env exactly and reverts any extra variable,
+      # which undid the rollout within a second: on 2026-12-17 six toolport
+      # proxies kept a rotated-out token and answered 401 until restarted. It
+      # ignores extra template annotations.
+      reloadStrategy: annotations
       # Also restart on a referenced Secret/ConfigMap being CREATED, not only
       # updated. Bootstrap secrets otherwise never reach the pod: an app that
       # mounts `${APP}-oidc` with `optional: true` (media/sonarr, media/radarr,

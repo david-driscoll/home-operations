@@ -35,6 +35,10 @@ spec:
     proxyDeployment:
       annotations:
         reloader.stakater.com/auto: "true"
+      podTemplateMetadataOverrides:
+        annotations:
+          # Change to roll this proxy -- see ./kustomization.yaml.
+          driscoll.dev/token-epoch: "2026-12-17"
   resources:
     requests:
       cpu: 25m

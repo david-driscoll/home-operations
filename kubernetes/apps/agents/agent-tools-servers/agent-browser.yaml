@@ -52,8 +52,8 @@ spec:
     - browser_close
 ---
 # The filtering hop: toolport -> this proxy -> the Playwright sidecar. Plain
-# streamable HTTP inside the namespace; the sidecar's --allowed-hosts names the
-# `agent-browser` Service this remoteUrl uses.
+# streamable HTTP inside the namespace. The sidecar's Host check is off, because
+# this proxy sends an IP as Host after `initialize` (see ../agent-browser).
 #
 # NO oidcConfigRef/authServerRef -- see ./kubernetes.yaml's header. Joins
 # ../agent-tools-mcp's MCPGroup like every other backend.
