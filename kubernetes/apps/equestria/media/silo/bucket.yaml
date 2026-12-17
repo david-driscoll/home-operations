@@ -55,7 +55,10 @@ spec:
         name: ${APP}
       read: true
       write: true
-      owner: false
+      # Owner here too: Silo sets CORS on BOTH buckets at start-up, and Garage
+      # refuses PutBucketCors to a non-owner (403 "Operation is not allowed
+      # for this key", seen on first boot).
+      owner: true
 ---
 # One identity for both buckets. The operator writes `access-key-id`,
 # `secret-access-key`, `endpoint`, `host`, `region` and `scheme` -- never a

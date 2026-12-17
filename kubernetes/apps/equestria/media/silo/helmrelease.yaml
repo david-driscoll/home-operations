@@ -76,9 +76,6 @@ spec:
               SILO_LOG_FORMAT: json
               SILO_LOG_LEVEL: info
 
-              # Everything Silo writes lives under here (plugins, compat,
-              # transcode, download-artifacts), on the volsync PVC.
-              SILO_DATA_ROOT: /opt/silo
               # ⚠️ Never change once a library exists: library paths are stored
               # relative to this. truenas-media mounts here (persistence below).
               MEDIA_CONTAINER_ROOT: /media
@@ -426,7 +423,13 @@ spec:
         advancedMounts:
           *app :
             *app :
-              - path: /opt/silo
+              # Silo's data directory inside the container (plugins, compat,
+              # trickplay; the image logs `plugin cache ... base_dir
+              # /config/silo/plugins`). NOT /opt/silo: SILO_DATA_ROOT is the
+              # HOST path in upstream's compose files, which bind-mount it here.
+              # Mounted anywhere else, every plugin install -- OIDC included --
+              # fails with `mkdir /config/silo: permission denied`.
+              - path: /config/silo
       media:
         existingClaim: truenas-media
         globalMounts:
