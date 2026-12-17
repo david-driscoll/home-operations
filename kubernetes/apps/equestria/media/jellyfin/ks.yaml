@@ -21,11 +21,8 @@ spec:
       namespace: volsync-system
     - name: tailscale-operator
       namespace: tailscale-system
-    # New with the Meilisearch sidecar: ./meilisearch-secret.yaml generates its
-    # master key through an ESO Password generator, and the sidecar will not
-    # boot without it (`MEILI_ENV: production`). The generator resolves inside
-    # the cluster -- no OpenBao, no network -- but the controller and CRDs still
-    # have to exist before this Kustomization applies either object.
+    # ./externalsecret.yaml (the PostgreSQL connection string) needs the
+    # controller and CRDs before this Kustomization can apply it.
     - name: external-secrets
       namespace: kube-system
     # The CNPG cluster the `postgres` component below creates a database in.
