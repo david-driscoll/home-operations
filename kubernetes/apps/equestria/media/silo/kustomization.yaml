@@ -1,0 +1,46 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./helmrelease.yaml
+  - ./bucket.yaml
+  - ./externalsecret.yaml
+  - ./provisioning-secret.yaml
+  - ./prometheusrule.yaml
+  - ./definition.yaml
+patches:
+  # pgvector on the `silo` database. Silo needs it ("The database needs the
+  # pgvector extension") and the shared cluster ships it (vector 0.8.x on
+  # 18.6). Same two-level patch as media/tracearr, aimed at the Database that
+  # components/postgres renders (kubernetes/components/postgres/AGENTS.md).
+  - target:
+      group: kustomize.toolkit.fluxcd.io
+      kind: Kustomization
+      name: .*-postgres$
+    patch: |-
+      - op: add
+        path: /spec/patches/-
+        value:
+          target:
+            group: postgresql.cnpg.io
+            kind: Database
+          patch: |-
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Database
+            metadata:
+              name: not-used
+            spec:
+              extensions:
+                - name: vector
+                  ensure: present
+configMapGenerator:
+  # The transcode nodes' entrypoint, kept in a real file so shellcheck sees it.
+  # Its shell `${...}` must not go through Flux's strict-mode envsubst.
+  - name: silo-scripts
+    files:
+      - ./resources/transcode-node.sh
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -1,0 +1,79 @@
+---
+# Silo's artwork, in the shared Garage cluster. Same layout and reasons as
+# home/outline/bucket.yaml: the GarageBucket/GarageKey live in `equestria` so
+# the operator writes the credential Secret where Silo can read it, and the
+# cross-namespace clusterRef is authorised by
+# garage-system/cluster/referencegrant.yaml.
+#
+# Silo has two storage slots (https://siloserver.org/docs/s3-storage):
+#
+#   public   artwork served to clients through presigned links
+#            (SILO_S3_PUBLIC_*). Browsers fetch it from
+#            https://s3.<root domain>, so Silo itself does not proxy images.
+#   private  everything Silo stores but never hands a client a link to
+#            (SILO_S3_PRIVATE_*).
+#
+# ⚠️ Silo records the storage identity on first use and REFUSES TO START if
+# these settings change afterwards. Renaming a bucket, or moving between
+# local and S3, is a migration (remove the env vars first, per the docs), not
+# an edit.
+#
+# Not opted into backups (`driscoll.dev/backup`): artwork is re-fetchable from
+# TMDB/TVDB, and this is a trial install. Add the annotation if it stays.
+apiVersion: garage.rajsingh.info/v1beta1
+kind: GarageBucket
+metadata:
+  name: ${APP}-artwork
+spec:
+  clusterRef:
+    name: garage
+    namespace: garage-system
+  globalAlias: ${APP}-artwork
+  deletionPolicy: Retain
+  keyPermissions:
+    - keyRef:
+        name: ${APP}
+      read: true
+      write: true
+      # Owner, unlike outline: presigned links need the bucket's CORS rules,
+      # and Silo sets them itself (s3:PutBucketCORS), which Garage only allows
+      # a bucket owner.
+      owner: true
+---
+apiVersion: garage.rajsingh.info/v1beta1
+kind: GarageBucket
+metadata:
+  name: ${APP}-private
+spec:
+  clusterRef:
+    name: garage
+    namespace: garage-system
+  globalAlias: ${APP}-private
+  deletionPolicy: Retain
+  keyPermissions:
+    - keyRef:
+        name: ${APP}
+      read: true
+      write: true
+      owner: false
+---
+# One identity for both buckets. The operator writes `access-key-id`,
+# `secret-access-key`, `endpoint`, `host`, `region` and `scheme` -- never a
+# `bucket` key (see home/outline/bucket.yaml), so the bucket names are literals
+# in ./helmrelease.yaml.
+apiVersion: garage.rajsingh.info/v1beta1
+kind: GarageKey
+metadata:
+  name: ${APP}
+spec:
+  clusterRef:
+    name: garage
+    namespace: garage-system
+  name: Silo
+  neverExpires: true
+  permissions:
+    createBucket: false
+  secretTemplate:
+    name: ${APP}-garage-credentials
+    includeEndpoint: true
+    includeRegion: true

@@ -29,7 +29,8 @@
 #   14  renovate     lookup cache      (coder/renovate/renovatejob.yaml)
 #   15  paperless    Celery broker
 #   16  readmeabook  Bull queues
-#   17-31 free
+#   17  silo         cache, queues, node coordination (media/silo)
+#   18-31 free
 #
 # 32 databases, not Valkey's default 16 (VALKEY_EXTRA_FLAGS below), since
 # 2026-10-18. That evening 0-15 were all taken and readmeabook merged onto 7

@@ -43,6 +43,8 @@ resources:
   - ./maintainerr/ks.yaml
   - ./pulsarr/ks.yaml
   - ./seerr/ks.yaml
+  # Trial beside jellyfin and plex -- see ./silo/ks.yaml.
+  - ./silo/ks.yaml
   # - ./stremio/ks.yaml
   # Merges the TMDB addon and downloads/seedstrem into the one manifest
   # Gelato (Jellyfin plugin) reads. docs/runbooks/seedstrem-gelato.md
