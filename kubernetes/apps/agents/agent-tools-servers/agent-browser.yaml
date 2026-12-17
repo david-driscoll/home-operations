@@ -1,0 +1,115 @@
+---
+# No `yaml-language-server: $schema=` line -- see ./docs.yaml.
+#
+# The agent browser's tool allow-list (decision D9 in
+# docs/plans/remote-browser-for-agents.md, ADR 0007). Playwright MCP runs as a
+# sidecar in ../agent-browser and has no auth of its own; this proxy is the only
+# thing its CiliumNetworkPolicy lets reach it, and it exposes a filtered subset
+# of its tools. toolport will call THIS proxy, never the sidecar directly (the
+# registry entry lands in a later PR).
+#
+# Agents are read-only by rule (D1): they navigate, read and download, and a
+# human does anything that changes an account, by hand in neko's viewer. The
+# allow-list cannot make clicking a "Pay" button impossible -- `click`, `type`
+# and `fill_form` stay, because reading a billing page needs menus, date
+# pickers and search boxes. What it removes is everything that reaches past the
+# page into the browser itself:
+#
+#   - browser_evaluate, browser_run_code_unsafe -- arbitrary JavaScript in a
+#     logged-in page; the strongest tool an injected prompt could ask for;
+#   - browser_file_upload -- sends files out of the pod;
+#   - browser_network_request(s) -- request and response details, auth
+#     headers included;
+#   - browser_drag, browser_drop, browser_resize, browser_emulate_media --
+#     not needed to read anything;
+#   - every opt-in `--caps` group (cookies/storage, network routing, devtools,
+#     vision, pdf, config, testing). The sidecar does not enable them anyway;
+#     listing only what is allowed keeps that true even if someone adds a cap.
+#
+# A name that matches no tool (e.g. after an upstream rename) is simply absent;
+# check `tools/list` through the proxy after every Playwright MCP bump.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPToolConfig
+metadata:
+  name: toolhive-agent-browser
+spec:
+  toolsFilter:
+    - browser_navigate
+    - browser_navigate_back
+    - browser_snapshot
+    - browser_find
+    - browser_click
+    - browser_hover
+    - browser_type
+    - browser_press_key
+    - browser_select_option
+    - browser_fill_form
+    - browser_wait_for
+    - browser_tabs
+    - browser_take_screenshot
+    - browser_handle_dialog
+    - browser_console_messages
+    - browser_close
+---
+# The filtering hop: toolport -> this proxy -> the Playwright sidecar. Plain
+# streamable HTTP inside the namespace; the sidecar's --allowed-hosts names the
+# `agent-browser` Service this remoteUrl uses.
+#
+# NO oidcConfigRef/authServerRef -- see ./kubernetes.yaml's header. Joins
+# ../agent-tools-mcp's MCPGroup like every other backend.
+#
+# toolport will address it as
+# http://mcp-toolhive-agent-browser-remote-proxy.agents.svc.cluster.local:8080/mcp
+# (the same naming as ./homelable.yaml's proxy).
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPRemoteProxy
+metadata:
+  name: toolhive-agent-browser
+spec:
+  remoteUrl: http://agent-browser.agents.svc.cluster.local:8931/mcp
+  allowPrivateEndpoint: true
+  transport: streamable-http
+  groupRef:
+    name: agent-tools
+  toolConfigRef:
+    name: toolhive-agent-browser
+  # ToolHive's audit log: an event per MCP request on stdout, so in Loki. It is
+  # the agent browser's record of what agents asked it to do with the logins
+  # (the plan's prompt-injection controls). Check what an event carries after
+  # the first real call.
+  audit:
+    enabled: true
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+---
+# The proxy has no auth either, so only toolport may call it. Same shape as
+# ./homelable.yaml and ./ha-mcp/networkpolicy.yaml. The other half -- the
+# sidecar admitting only this proxy on :8931 -- is in
+# ../agent-browser/ciliumnetworkpolicy.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toolhive-agent-browser-allow-toolport
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcpremoteproxy
+      toolhive-name: toolhive-agent-browser
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: toolport
+              app.kubernetes.io/controller: toolport
+      ports:
+        - protocol: TCP
+          port: 8080
