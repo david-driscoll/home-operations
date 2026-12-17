@@ -61,9 +61,15 @@ spec:
     # it matches what Jellyfin's index was last built with, and so Renovate can
     # move it independently of the chart. MEILI_UPGRADE_DB below covers the
     # on-disk migration a bump implies.
+    #
+    # ⚠️ TAG ONLY, NO `@sha256:` DIGEST. This chart copies `image.tag` into the
+    # `app.kubernetes.io/version` label on every object, and a label value is
+    # capped at 63 characters of [A-Za-z0-9-_.]. A digest-pinned tag made the
+    # API server reject the whole upgrade (helm release v225, 2026-12-17). The
+    # chart has no separate `image.digest` key.
     image:
       repository: docker.io/getmeili/meilisearch
-      tag: v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
+      tag: v1.60.1
       pullPolicy: IfNotPresent
     auth:
       existingMasterKeySecret: meilisearch-env
