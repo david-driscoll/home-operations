@@ -41,4 +41,10 @@ spec:
       VOLSYNC_SCHEDULE: "40 18 * * *"
       NAMESPACE: *namespace
       VOLSYNC_CAPACITY: 40Gi
-      VOLSYNC_ACCESSMODES: ReadWriteMany
+      # ReadWriteOnce on purpose. RWX served library.db over Longhorn's
+      # share-manager NFS: SQLite lock waits stalled in ~30.7 s steps (the
+      # NFSv4 blocking-lock wait), the liveness probe killed Plex about
+      # 1.4x a day, share-manager moves deleted the pod, and play_queues was
+      # corrupted. Nothing else may mount this PVC (kometa dropped it).
+      # The Deployment strategy is Recreate, which RWO requires.
+      VOLSYNC_ACCESSMODES: ReadWriteOnce
