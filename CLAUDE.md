@@ -104,13 +104,14 @@ through the **`toolport-*` MCP servers**, one per profile: `toolport-infrastruct
 (Kubernetes, Docker x4, GitHub, Forgejo, Pulumi, OpenBao),
 `toolport-networking` (UniFi, Tailscale, NetBird, homelable, Technitium, Neo4j network map, Cloudflare), `toolport-home` (Home
 Assistant), `toolport-media` (the *arr stack, ECM, Teamarr, Tdarr, Maintainerr — IPTV in
-`docs/kubernetes/iptv.md`), `toolport-postgres` (every database) and
-`toolport-research` (docs search, Context7, Microsoft Learn). Load the `toolport`
+`docs/kubernetes/iptv.md`), `toolport-postgres` (every database),
+`toolport-research` (docs search, Context7, Microsoft Learn) and `toolport-browser`
+(the logged-in agent browser; its rules are in the skill). Load the `toolport`
 skill first: discovery is lazy, so you search a profile's tools and then call them.
 
 - **`Needs authentication` on a `toolport-*` server in this pod is never a login
   problem** — the client resolved the wrong URL (in-pod it is
-  `TOOLPORT_<PROFILE>_URL`). All six timing out at once usually means a stale
+  `TOOLPORT_<PROFILE>_URL`). All seven timing out at once usually means a stale
   checkout whose `.mcp.json` predates the per-profile doors.
 - The `agent-tools` server and its `toolhive-*_` tool prefix are retired.
 

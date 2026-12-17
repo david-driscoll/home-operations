@@ -34,8 +34,8 @@ grep -q agents.svc.cluster.local /etc/resolv.conf
 
 ## Profiles, and two doors each
 
-toolport splits the backends into six profiles, one MCP server entry each:
-`toolport-{infrastructure,networking,home,media,postgres,research}`. Membership
+toolport splits the backends into seven profiles, one MCP server entry each:
+`toolport-{infrastructure,networking,home,media,postgres,research,browser}`. Membership
 is in [`toolport/resources/registry.json`](../../kubernetes/apps/agents/toolport/resources/registry.json);
 the `toolport` skill lists it too. Every profile has two doors onto the same
 gateway, and what differs is only who is allowed to knock:
@@ -46,7 +46,7 @@ gateway, and what differs is only who is allowed to knock:
 | Address | `https://toolport-<profile>.agents.<root-domain>/mcp` | `http://mcp-toolport-<profile>-remote-proxy.agents.svc.cluster.local:8080/mcp` |
 | Auth | OAuth, browser authorization-code flow via authentik | none asked of the caller; the proxy adds the profile's bearer |
 | Exposure | HTTPRoute on the internal gateway, LAN + tailnet | ClusterIP, no hostname, no certificate |
-| Guarded by | authentik | [`toolport-mcp/networkpolicy.yaml`](../../kubernetes/apps/agents/toolport-mcp/networkpolicy.yaml) — agentboard, named kube-coder workspaces, and the six OAuth vMCPs |
+| Guarded by | authentik | [`toolport-mcp/networkpolicy.yaml`](../../kubernetes/apps/agents/toolport-mcp/networkpolicy.yaml) — agentboard, named kube-coder workspaces, and the seven OAuth vMCPs |
 
 Both files for a profile are `toolport-mcp/<profile>.yaml`.
 
@@ -69,15 +69,15 @@ There is no default in the file, because a default would name the domain
 ([private-domain-scrub](../plans/private-domain-scrub.md)).
 
 - **Laptop, Codespace** — [`.config/mise.toml`](../../.config/mise.toml) sets
-  all six to the profiles' OAuth doors, building them from the root domain it
+  all seven to the profiles' OAuth doors, building them from the root domain it
   decrypts. Start Claude Code from a shell where mise is active in the repo,
   with the age key present. Needs the LAN or Tailscale, and one authentik
   login per profile through `/mcp`.
 - **Claude desktop app** — its sessions get no mise environment at all (it
   launches them from launchd with only PATH and its own `CLAUDE_*` variables),
-  so the six references stay unexpanded and every server fails with
+  so the seven references stay unexpanded and every server fails with
   `INVALID_CONFIG: 'url' is not a valid URL`. Run `mise run claude:toolport-env`
-  once per machine: it writes the six resolved URLs into the `env` block of
+  once per machine: it writes the seven resolved URLs into the `env` block of
   `~/.claude/settings.json`, which Claude Code applies to every local session
   before it expands `.mcp.json`. The domain lands only in that user file, never
   in the repo. Re-run it if the domain or a profile changes.
@@ -123,6 +123,7 @@ profile lists its servers and their tool counts.
 | `media` | `arr-plex`, `arr-jellyfin`, `ecm`, `teamarr`, `tdarr`, `maintainerr`, `crosswatch` |
 | `postgres` | `postgres` — every database, tools per database |
 | `research` | `context7`, `microsoft-docs`, `nuget`, `degoog` |
+| `browser` | `agent-browser` — the shared, human-logged-in agent browser; 16 allow-listed Playwright tools through `agent-tools-servers/agent-browser.yaml`. Agents follow the **Agent browser rules** in the `toolport` skill |
 
 `teamarr`'s tool set is built from Teamarr's live `/openapi.json` when its pod
 starts (destructive tools hidden), so the count moves with Teamarr's version.
@@ -480,7 +481,7 @@ toolport reaches a backend one of two ways, and a new server has to pick:
   `agent-tools-servers/homelable.yaml` carries a NetworkPolicy admitting only
   toolport. Any future header-auth backend needs the same pair.
 
-`toolport/networkpolicy.yaml` admits only the six profile proxies to the
+`toolport/networkpolicy.yaml` admits only the seven profile proxies to the
 gateway. Each door's OAuth server has its own redirect URI in
 `toolhive/definition.yaml`, and a door's login fails at authentik until an
 `applications` stack run registers that URI.

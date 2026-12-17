@@ -78,7 +78,9 @@
     { "id": "context7", "enabled": true, "name": "Context7", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-context7-proxy.agents.svc.cluster.local:8080/mcp" },
     { "id": "microsoft-docs", "enabled": true, "name": "Microsoft Learn", "transport": "http", "source": "manual", "url": "https://learn.microsoft.com/api/mcp" },
     { "id": "nuget", "enabled": true, "name": "NuGet", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-nuget-proxy.agents.svc.cluster.local:8080/mcp" },
-    { "id": "degoog", "enabled": true, "name": "degoog", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-degoog-proxy.agents.svc.cluster.local:4443/mcp" }
+    { "id": "degoog", "enabled": true, "name": "degoog", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-degoog-proxy.agents.svc.cluster.local:4443/mcp" },
+
+    { "id": "agent-browser", "enabled": true, "name": "Agent browser", "transport": "http", "source": "manual", "url": "http://mcp-toolhive-agent-browser-remote-proxy.agents.svc.cluster.local:8080/mcp" }
   ],
   "profiles": [
     { "id": "postgres", "name": "Postgres", "enabledServerIds": ["postgres"] },
@@ -90,7 +92,8 @@
     { "id": "networking", "name": "Networking", "enabledServerIds": ["unifi-network", "unifi-protect", "unifi-access", "tailscale", "netbird", "homelable", "technitium", "neo4j", "cloudflare"] },
     { "id": "home", "name": "Home", "enabledServerIds": ["home-assistant", "ha-mcp"] },
     { "id": "media", "name": "Media", "enabledServerIds": ["arr-plex", "arr-jellyfin", "ecm", "teamarr", "tdarr", "maintainerr", "crosswatch"] },
-    { "id": "research", "name": "Research", "enabledServerIds": ["context7", "microsoft-docs", "nuget", "degoog"] }
+    { "id": "research", "name": "Research", "enabledServerIds": ["context7", "microsoft-docs", "nuget", "degoog"] },
+    { "id": "browser", "name": "Browser", "enabledServerIds": ["agent-browser"] }
   ],
   "httpClients": [
     { "id": "postgres", "label": "postgres", "profile": "postgres", "tokenSha256": "{{ .TOKEN_POSTGRES | sha256sum }}" },
@@ -98,6 +101,7 @@
     { "id": "networking", "label": "networking", "profile": "networking", "tokenSha256": "{{ .TOKEN_NETWORKING | sha256sum }}" },
     { "id": "home", "label": "home", "profile": "home", "tokenSha256": "{{ .TOKEN_HOME | sha256sum }}" },
     { "id": "media", "label": "media", "profile": "media", "tokenSha256": "{{ .TOKEN_MEDIA | sha256sum }}" },
-    { "id": "research", "label": "research", "profile": "research", "tokenSha256": "{{ .TOKEN_RESEARCH | sha256sum }}" }
+    { "id": "research", "label": "research", "profile": "research", "tokenSha256": "{{ .TOKEN_RESEARCH | sha256sum }}" },
+    { "id": "browser", "label": "browser", "profile": "browser", "tokenSha256": "{{ .TOKEN_BROWSER | sha256sum }}" }
   ]
 }

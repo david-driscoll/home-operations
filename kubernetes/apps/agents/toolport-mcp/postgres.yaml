@@ -2,8 +2,8 @@
 # No `yaml-language-server: $schema=` line -- see ../agent-tools-servers/docs.yaml.
 #
 # toolport's `postgres` profile, behind its own OAuth door at
-# https://toolport-postgres.agents.${ROOT_DOMAIN}/mcp. One of six files cut from the
-# same template -- ./kustomization.yaml explains the shape; change all six
+# https://toolport-postgres.agents.${ROOT_DOMAIN}/mcp. One of seven files cut from the
+# same template -- ./kustomization.yaml explains the shape; change all seven
 # together.
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPGroup
