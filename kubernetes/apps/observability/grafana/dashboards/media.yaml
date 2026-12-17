@@ -21,3 +21,20 @@ spec:
     - datasourceName: Prometheus
       inputName: DS_PROMETHEUS
   url: https://raw.githubusercontent.com/miniflux/v2/main/contrib/grafana/dashboard.json
+---
+# Silo's upstream "metric catalog" dashboard (deploy/observability in the
+# server repo). Pinned to a commit, not main, so an upstream rewrite cannot
+# change it under us; bump with the rules in media/silo/prometheusrule.yaml.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: silo
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: "grafana"
+  folder: "media"
+  datasources:
+    - datasourceName: Prometheus
+      inputName: DS_PROMETHEUS
+  url: https://raw.githubusercontent.com/Silo-Server/silo-server/c7bd80b27d71c3f69b85f32db94fd9e9cee9d284/deploy/observability/grafana-dashboard.json

@@ -1,0 +1,47 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/david-driscoll/home-operations/refs/heads/main/schemas/definition.schema.json
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: Silo
+  category: Applications
+  description: Silo media server (trial, alongside Jellyfin and Plex)
+  url: https://${APP}.${ROOT_DOMAIN}
+  icon: https://siloserver.org/favicon.svg
+  access_policy:
+    groups:
+      - friends
+      - family
+      - admins
+  # OIDC through Silo's own "OpenID Connect Sign-in" plugin (silo.auth.oidc),
+  # configured by ./provisioning-secret.yaml.
+  # The route stays on `local-user`: a forward-auth hop would break the
+  # Jellyfin-compatible and Audiobookshelf apps, which sign in with their own
+  # credentials (username#profile / password#PIN, or Quick Connect).
+  authentik:
+    oauth2:
+      clientType: confidential
+      # The stable callback, because ./provisioning-secret.yaml binds the
+      # plugin with `callback: stable`. Without that the plugin's README gives
+      # a per-installation /api/v2/auth/oauth/<installation id>/callback,
+      # which cannot be known before install. Strict URIs, so stacks/system
+      # also derives the NetBird twin of the tailnet one.
+      allowedRedirectUris:
+        - url: "https://${APP}.${ROOT_DOMAIN}/api/v2/auth/oauth/callback"
+        - url: "https://${APP}.${TAILSCALE_DOMAIN}/api/v2/auth/oauth/callback"
+      propertyMappings:
+        - openid
+        - profile
+        - email
+        # The `groups` claim, by group NAME. The plugin maps allowed/admin
+        # groups from it (claim `groups`, its default).
+        - groups
+        - offline_access
+      subMode: user_email
+  gatus:
+    - url: https://${APP}.${ROOT_DOMAIN}/api/v1/ready
+      method: GET
+      conditions:
+        - "[STATUS] == 200"

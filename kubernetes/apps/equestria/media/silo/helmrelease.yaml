@@ -1,0 +1,465 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app silo
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 1h
+  driftDetection:
+    mode: enabled
+  timeout: 30m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: -1
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: -1
+      strategy: rollback
+  rollback:
+    force: true
+    cleanupOnFail: true
+    recreate: true
+  uninstall:
+    keepHistory: false
+  values:
+    fullnameOverride: *app
+    controllers:
+      # ── The Silo server ────────────────────────────────────────────────────
+      #
+      # Silo's "run without root" mode (https://siloserver.org/docs/docker):
+      # the image's ENTRYPOINT is the `silo` binary itself, there is no PUID/
+      # PGID dance, and it only works with external PostgreSQL and Redis --
+      # which is the whole design here. The bundled PostgreSQL, Redis and
+      # Meilisearch are never started.
+      #
+      # Not excluded from the nightly downscaler window: this is a trial
+      # install, and it sleeps 01:00-07:00 like everything else.
+      *app :
+        annotations:
+          reloader.stakater.com/auto: "true"
+        replicas: 1
+        # One writer on an RWO volume, and the provisioning document must only
+        # ever be mounted on ONE API instance (docs: provision-plugins).
+        strategy: Recreate
+        containers:
+          *app :
+            image:
+              repository: ghcr.io/silo-server/silo-server
+              tag: build-3539@sha256:4c6516b560b3f31dcf78e10238d7514e28a2d0fdd3767efae9780e78a7559c48
+            env:
+              TZ: ${TIMEZONE}
+              PORT: &port 8080
+              JF_PORT: &jf-port 8096
+              ABS_PORT: &abs-port 13378
+              SILO_SERVER_NAME: Silo
+              SILO_PUBLIC_URL: https://${APP}.${ROOT_DOMAIN}
+              # Traefik's pods (cluster podSubnets, talos/all/10-cluster-network.yaml).
+              SILO_TRUSTED_PROXIES: 10.206.0.0/16
+              SILO_SIGNUP_ENABLED: "false"
+              # mDNS needs host networking; useless on the pod network.
+              SILO_LAN_DISCOVERY: "false"
+              SILO_LOG_FORMAT: json
+              SILO_LOG_LEVEL: info
+
+              # Everything Silo writes lives under here (plugins, compat,
+              # transcode, download-artifacts), on the volsync PVC.
+              SILO_DATA_ROOT: /opt/silo
+              # ⚠️ Never change once a library exists: library paths are stored
+              # relative to this. truenas-media mounts here (persistence below).
+              MEDIA_CONTAINER_ROOT: /media
+
+              # ── Shared backends ──
+              POSTGRES_TUNE: "off"
+              # Default 20. One tenant of a 300-connection shared cluster.
+              SILO_DB_MAX_CONNECTIONS: "20"
+              # Index 17 -- see the allocation table in
+              # apps/database/valkey/helmrelease.yaml. Passwordless, no TLS.
+              REDIS_URL: redis://valkey.database.svc.cluster.local:6379/17
+              SILO_SEARCH_PROVIDER: meilisearch
+              SILO_MEILISEARCH_URL: http://meilisearch.${CLUSTER_CNAME}.svc.cluster.local:7700
+
+              # ── Artwork in Garage (./bucket.yaml) ──
+              # ⚠️ Silo refuses to start if any of these change after first use.
+              SILO_ARTWORK_STORAGE: s3
+              SILO_S3_PUBLIC_BUCKET: ${APP}-artwork
+              SILO_S3_PUBLIC_PATH_STYLE: "true"
+              SILO_S3_PUBLIC_URL_AUTH: presigned
+              # What browsers are sent to. Garage is path-style only behind
+              # this hostname (garage-system/cluster/httproute.yaml).
+              SILO_S3_PUBLIC_READ_ENDPOINT: https://s3.${ROOT_DOMAIN}
+              SILO_S3_PRIVATE_BUCKET: ${APP}-private
+              SILO_S3_PRIVATE_PATH_STYLE: "true"
+
+              # ── Client compatibility ──
+              SILO_JELLYFIN_ENABLED: "true"
+              SILO_JELLYFIN_PUBLIC_URL: https://${APP}-jellyfin.${ROOT_DOMAIN}
+              SILO_JELLYFIN_SERVER_NAME: Silo
+              SILO_AUDIOBOOKSHELF_ENABLED: "true"
+
+              # ── Transcoding: QSV on the worker Iris Xe ──
+              SILO_HW_ACCEL: qsv
+              SILO_HW_DEVICE: /dev/dri/renderD128
+
+              # ── Provisioning + AI (./provisioning-secret.yaml) ──
+              SILO_CONFIG_FILE: /etc/silo/provisioning.yaml
+              SILO_RECOMMENDATIONS_ENABLED: "false"
+
+              # ── Metrics: separate port, never routed ──
+              SILO_METRICS_LISTEN: 0.0.0.0:9091
+
+              # No NET_ADMIN in this pod, so BBR and the 32 MiB send buffer
+              # cannot be set; say so instead of logging a warning every start.
+              SILO_NET_TCP_CONGESTION: "off"
+              SILO_NET_TCP_SEND_BUFFER: "off"
+            envFrom:
+              # DATABASE_URL, SECRET_KEY, ANTHROPIC_API_KEY,
+              # SILO_MEILISEARCH_API_KEY, SILO_S3_*. envFrom so the rotated
+              # database password reaches the pod as a change reloader sees.
+              - secretRef:
+                  name: ${APP}-env
+              # OIDC_CLIENT_SECRET, for the provisioning document's fromEnv.
+              - secretRef:
+                  name: ${APP}-provisioning
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/v1/health
+                    port: *port
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/v1/ready
+                    port: *port
+                  periodSeconds: 15
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              # The image allows 20 minutes for migrations on first start and
+              # after updates (HEALTHCHECK --start-period=20m); so does this.
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/v1/health
+                    port: *port
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 120
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 250m
+                memory: 1Gi
+                gpu.intel.com/i915: 1
+              limits:
+                # The Jellyfin web player is built on the server the first time
+                # it is installed and needs ~4.5 GB free while it does.
+                memory: 6Gi
+                gpu.intel.com/i915: 1
+        pod:
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: intel.feature.node.kubernetes.io/gpu
+                    operator: In
+                    values:
+                    - "true"
+
+      # ── Transcode nodes on othalla + pegasus ──────────────────────────────
+      #
+      # REPLICAS 0 UNTIL THEIR KEYS EXIST. Each node needs its own key, issued
+      # in Admin > Playback > Nodes once the server above is running; the
+      # follow-up is in the header of ./externalsecret.yaml.
+      #
+      # Transcode nodes need no database, Redis or SECRET_KEY -- only the core
+      # URL and their key. They read sources straight off truenas-media at the
+      # same /media path as the server (source access: local).
+      silo-transcode:
+        type: statefulset
+        replicas: 0
+        annotations:
+          reloader.stakater.com/auto: "true"
+        statefulset:
+          podManagementPolicy: Parallel
+        containers:
+          app:
+            image:
+              repository: ghcr.io/silo-server/silo-server
+              tag: build-3539@sha256:4c6516b560b3f31dcf78e10238d7514e28a2d0fdd3767efae9780e78a7559c48
+            # Picks node-key-<ordinal> and execs `silo` (./resources/transcode-node.sh).
+            command: ["/bin/sh", "/scripts/transcode-node.sh"]
+            env:
+              TZ: ${TIMEZONE}
+              MODE: transcode
+              PORT: &node-port 8082
+              SILO_CORE_URL: http://${APP}.${CLUSTER_CNAME}.svc.cluster.local:8080
+              POD_IP:
+                valueFrom:
+                  fieldRef:
+                    fieldPath: status.podIP
+              SILO_NODE_NAME:
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+              SILO_NODE_URL: http://$(POD_IP):8082
+              SILO_NODE_SOURCE_ACCESS: local
+              SILO_NODE_HW_ACCEL: qsv
+              SILO_NODE_HW_DEVICE: /dev/dri/renderD128
+              # One N150 and ~2 free cores per control plane.
+              SILO_NODE_MAX_TRANSCODES: "2"
+              SILO_NODE_GROUP: control-plane
+              SILO_STOP_GRACE_PERIOD: 11m
+              SILO_LOG_FORMAT: json
+              SILO_NET_TCP_CONGESTION: "off"
+              SILO_NET_TCP_SEND_BUFFER: "off"
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: *node-port
+                  periodSeconds: 30
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: *node-port
+                  periodSeconds: 15
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+                gpu.intel.com/i915: 1
+              limits:
+                cpu: "2"
+                memory: 2Gi
+                gpu.intel.com/i915: 1
+        pod:
+          # Drain waits up to SILO_NODE_DRAIN_TIMEOUT (10m) for running
+          # transcodes; the docs ask for an 11m stop grace.
+          terminationGracePeriodSeconds: 660
+          tolerations:
+            - key: node-role.kubernetes.io/control-plane
+              operator: Exists
+              effect: NoSchedule
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                    - othalla
+                    - pegasus
+                  - key: intel.feature.node.kubernetes.io/gpu
+                    operator: In
+                    values:
+                    - "true"
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/controller: silo-transcode
+
+    defaultPodOptions:
+      securityContext:
+        # 568 is the estate's media user (media/jellyfin); 44/109 are
+        # video/render for /dev/dri, 10000 is the media group on truenas-media.
+        runAsNonRoot: true
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+        fsGroupChangePolicy: OnRootMismatch
+        supplementalGroups: [44, 109, 10000]
+        seccompProfile: { type: RuntimeDefault }
+
+    service:
+      app:
+        # `silo`, not app-template's `silo-app`: components/tailscale and the
+        # transcode nodes' SILO_CORE_URL both address the Service as ${APP}.
+        forceRename: *app
+        controller: *app
+        primary: true
+        type: ClusterIP
+        ports:
+          http:
+            primary: true
+            port: *port
+          jellyfin:
+            port: *jf-port
+          audiobookshelf:
+            port: *abs-port
+          metrics:
+            port: 9091
+      transcode:
+        controller: silo-transcode
+        type: ClusterIP
+        ports:
+          http:
+            port: *node-port
+
+    serviceMonitor:
+      # The upstream rules (./prometheusrule.yaml) select `job="silo"`, and
+      # the docs say not to relabel `role`. Both monitors write job=silo so
+      # one rule set covers the server and the nodes; `process_role` tells
+      # them apart.
+      app:
+        service:
+          identifier: app
+        endpoints:
+          - port: metrics
+            scheme: http
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s
+            relabelings: &job
+              - action: replace
+                targetLabel: job
+                replacement: silo
+      transcode:
+        service:
+          identifier: transcode
+        endpoints:
+          - port: http
+            scheme: http
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s
+            relabelings: *job
+
+    route:
+      # Same exposure as media/jellyfin: the internal gateway with
+      # `local-user`, plus the tailnet name from components/tailscale. Not
+      # `authenticated-user`: Silo signs in through its own OIDC plugin, and
+      # the Jellyfin/Audiobookshelf apps cannot do forward-auth.
+      internal:
+        parentRefs: &parentRefs
+          - name: internal
+            namespace: network
+            kind: Gateway
+        hostnames:
+          - "${APP}.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+            filters: &filters
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: local-user
+        annotations:
+          gethomepage.dev/enabled: "true"
+          gethomepage.dev/group: Media
+          gethomepage.dev/icon: https://siloserver.org/favicon.svg
+          gethomepage.dev/name: Silo
+          gethomepage.dev/namespace: "{{ .Release.Namespace }}"
+      # The Jellyfin-compatible API (plain HTTP on 8096; TLS ends at Traefik).
+      # Its own hostname, as the docs recommend, so it never collides with the
+      # real Jellyfin's.
+      jellyfin:
+        parentRefs: *parentRefs
+        hostnames:
+          - "${APP}-jellyfin.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *jf-port
+            filters: *filters
+      # Audiobookshelf-compatible API (beta).
+      audiobookshelf:
+        parentRefs: *parentRefs
+        hostnames:
+          - "${APP}-audiobooks.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *abs-port
+            filters: *filters
+
+    persistence:
+      # The volsync PVC: plugins, compat (the Jellyfin web player build),
+      # trickplay, subtitles. The database is CNPG's; artwork is Garage's.
+      config:
+        existingClaim: ${APP}
+        advancedMounts:
+          *app :
+            *app :
+              - path: /opt/silo
+      media:
+        existingClaim: truenas-media
+        globalMounts:
+          - path: /media
+      provisioning:
+        type: secret
+        name: ${APP}-provisioning
+        advancedMounts:
+          *app :
+            *app :
+              - path: /etc/silo/provisioning.yaml
+                subPath: provisioning.yaml
+                readOnly: true
+      # Transcode segments: scratch, rebuilt per session.
+      transcode:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp/silo-transcode
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+      scripts:
+        type: configMap
+        name: ${APP}-scripts
+        defaultMode: 0555
+        advancedMounts:
+          silo-transcode:
+            app:
+              - path: /scripts
+                readOnly: true
+      # node-key-0 / node-key-1, from the follow-up ExternalSecret (header of
+      # ./externalsecret.yaml). Until it exists the controller stays at
+      # replicas 0, so nothing waits on the missing Secret.
+      node-keys:
+        type: secret
+        name: ${APP}-transcode
+        advancedMounts:
+          silo-transcode:
+            app:
+              - path: /run/secrets/silo-node
+                readOnly: true

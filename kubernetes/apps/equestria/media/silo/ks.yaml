@@ -1,0 +1,87 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+#
+# Silo (https://siloserver.org), on trial beside Jellyfin and Plex.
+#
+# Runs in Silo's documented "external PostgreSQL and Redis" mode, so none of
+# the omnibus image's bundled services start:
+#
+#   PostgreSQL   the shared CNPG cluster, through components/postgres (pgvector
+#                is declared by the patch in ./kustomization.yaml)
+#   Redis        the shared Valkey, index 17 (see the allocation table in
+#                apps/database/valkey/helmrelease.yaml)
+#   Meilisearch  the shared instance in home/meilisearch
+#   Artwork      two Garage buckets, ./bucket.yaml
+#
+# Transcode nodes on the othalla and pegasus control planes ship in the same
+# HelmRelease at replicas 0. Their keys only exist once this server is up
+# (Admin > Playback > Nodes > Issue key); see the header of ./externalsecret.yaml.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app silo
+  namespace: &namespace equestria
+  labels:
+    app.kubernetes.io/name: *app
+    driscoll.dev/name: *app
+spec:
+  targetNamespace: *namespace
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+      driscoll.dev/name: *app
+  dependsOn:
+    - name: truenas-volumes
+      namespace: equestria
+    - name: external-secrets
+      namespace: kube-system
+    - name: postgres
+      namespace: database
+    - name: valkey
+      namespace: database
+    - name: meilisearch
+      namespace: equestria
+    # Ordering only: garage-system/cluster sets `wait: false`, same as
+    # home/outline. The GarageBucket/GarageKey CRDs and the reference grant
+    # have to exist before ./bucket.yaml applies.
+    - name: garage
+      namespace: garage-system
+    - name: volsync
+      namespace: volsync-system
+    - name: tailscale-operator
+      namespace: tailscale-system
+  path: ./kubernetes/apps/equestria/media/silo
+  prune: true
+  wait: true
+  interval: 1h
+  retryInterval: 2m
+  # First start runs Silo's migrations before /api/v1/ready answers, and the
+  # image allows 20 minutes for that.
+  timeout: 30m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  components:
+    - ../../../../components/failover/fast-node-eviction
+    # A `silo` database and role with an OpenBao-owned password that rotates
+    # every 30 days. BRAND-NEW DATABASE: expect `stacks/system` to go
+    # Stalled/UpdateFailed once while CNPG catches up -- recovery is the ORDER
+    # OF OPERATIONS block in components/postgres/ks.yaml.
+    - ../../../../components/postgres
+    - ../../../../components/tailscale
+    - ../../../../components/volsync
+  postBuild:
+    substitute:
+      APP: *app
+      NAMESPACE: *namespace
+      VOLSYNC_SCHEDULE: "41 18 * * *"
+      # Everything Silo keeps on disk except artwork, which is in Garage:
+      # plugins, trickplay/chapter images, subtitles, the Jellyfin web player
+      # build. One volume by choice -- only ever goes UP
+      # (components/volsync/AGENTS.md).
+      VOLSYNC_CAPACITY: 60Gi
+      VOLSYNC_STORAGECLASS: longhorn
+      # The pod runs as 568, the estate's media user (./helmrelease.yaml).
+      VOLSYNC_PUID: "568"
+      VOLSYNC_PGID: "568"
