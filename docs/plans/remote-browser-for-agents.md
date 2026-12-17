@@ -254,7 +254,7 @@ browser and Paseo in one namespace for the RWX PVC).
 3. Hand back. The login now lives in the browser profile on the PVC. The agent never saw the
    password, and the password manager is off.
 4. The agent uses the `agent-browser__*` tools in its own tab, and reads any download from Paseo's
-   read-only mount.
+   read-only mount at `/mnt/agent-browser/downloads`.
 5. When a login expires, the agent stops, reports in chat, and sends the Home Assistant
    notification (D13).
 
