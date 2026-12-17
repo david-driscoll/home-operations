@@ -187,3 +187,21 @@ _Avoid_: Access (ambiguous with access policy), connectivity, permission
 **Path**:
 The chain of interfaces, gateways, routers and entry points that traffic from one thing to another crosses, where every hop is both routed and permitted by reach. A route without reach, or reach without a route, is drift, not a path.
 _Avoid_: Route (one hop of a path), flow, connection
+
+## Agents
+
+**Agent browser**:
+The one shared, human-viewable web browser that agents drive and a human can watch and take over at any time.
+_Avoid_: Remote browser, headless browser, Chrome (when you mean this shared browser)
+
+**Browser profile**:
+The agent browser's stored state: cookies, site storage and the logins it holds. It is not a toolport profile.
+_Avoid_: Profile (unqualified), user data dir, session
+
+**Login**:
+A site's signed-in state held in the browser profile. Only a human ever creates one. An agent only reuses it and never types credentials.
+_Avoid_: Session (ambiguous with an agent session), credentials, auth
+
+**Take over / hand back**:
+A human taking control of the agent browser from an agent, and returning it. Only one of them drives at a time.
+_Avoid_: Interrupt, pause, steal control

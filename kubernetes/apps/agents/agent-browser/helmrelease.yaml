@@ -1,0 +1,293 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# The agent browser: neko (Chromium) and the Playwright MCP sidecar in ONE pod,
+# so Playwright reaches Chromium's DevTools on 127.0.0.1:9222 and that port
+# never exists on the network (ADR 0007). An admin logs in to sites in neko's
+# viewer; agents reuse those logins through Playwright, which toolport reaches
+# only through a filtering MCPRemoteProxy (a later PR). Shape borrowed from
+# heavybullets8/heavy-ops `browser` (lsio Brave + the same sidecar) and
+# h-wb/home-ops `neko` (OIDC, mux port, shm).
+#
+# Shed by the downscaler 01:00-07:00 like any Deployment (decision D12): logins
+# survive the restart on the profile PVC, and RestoreOnStartup keeps session
+# cookies too.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app agent-browser
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 30m
+  timeout: 10m
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+      strategy: rollback
+  values:
+    fullnameOverride: *app
+    defaultPodOptions:
+      # Nothing here talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # neko's image runs as uid/gid 1000; fsGroup makes fresh Longhorn
+        # volumes (and the RWX share) writable to it.
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      *app :
+        replicas: 1
+        # One browser profile on an RWO volume: never two pods at once.
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: ghcr.io/m1k1o/neko/chromium
+              tag: 3.2.0@sha256:270face8b8111e639744fb7bcdbbf0deed227900bb89d58b2f8adfc12af8c41e
+            # No securityContext override: the image starts supervisord as root,
+            # which then runs Xorg, neko and Chromium as the `neko` user.
+            env:
+              TZ: ${TIMEZONE}
+              NEKO_LEGACY: "false"
+              NEKO_DESKTOP_SCREEN: 1920x1080@30
+              # Behind Traefik: trust X-Forwarded-Proto/Host, which also builds
+              # the OAuth callback URL (https://browser.agents.<root domain>/api/oauth/callback).
+              NEKO_SERVER_PROXY: "true"
+              # Native OIDC against authentik. Client id, secret and issuer come
+              # from the ExternalSecret below.
+              NEKO_MEMBER_PROVIDER: oauth
+              # Required for OAuth login; without it neko answers 503 (seen by
+              # h-wb/home-ops despite the docs calling it the default).
+              NEKO_SESSION_COOKIE_ENABLED: "true"
+              NEKO_MEMBER_OAUTH_ENABLED: "true"
+              NEKO_MEMBER_OAUTH_AUTO_REDIRECT: "true"
+              NEKO_MEMBER_OAUTH_NAME: authentik
+              NEKO_MEMBER_OAUTH_SCOPES: openid profile email
+              # Everyone authentik lets through may watch and take over. The
+              # authentik access policy (admins only, ./definition.yaml) is the
+              # gate, so no email lists live in this repo. is_admin stays false:
+              # neko's own admin powers (kicking, room settings) are not needed.
+              NEKO_MEMBER_OAUTH_USER_PROFILE: >-
+                {"is_admin":false,"can_login":true,"can_connect":true,"can_watch":true,
+                "can_host":true,"can_share_media":false,"can_access_clipboard":true,
+                "sends_inactive_cursor":true,"can_see_inactive_cursors":true}
+              # WebRTC media on ONE port, TCP and UDP, published by the `webrtc`
+              # LoadBalancer Service at AGENT_BROWSER_IP. ICE-lite plus NAT1TO1
+              # makes neko offer that address instead of the pod IP.
+              NEKO_WEBRTC_TCPMUX: &mux "59000"
+              NEKO_WEBRTC_UDPMUX: *mux
+              NEKO_WEBRTC_ICELITE: "true"
+              NEKO_WEBRTC_NAT1TO1: ${AGENT_BROWSER_IP}
+            envFrom:
+              - secretRef:
+                  name: ${APP}-oidc
+            probes:
+              liveness: &nekoProbes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: &httpPort 8080
+                  periodSeconds: 15
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              readiness: *nekoProbes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: *httpPort
+                  periodSeconds: 5
+                  failureThreshold: 30
+            resources:
+              requests:
+                cpu: 250m
+                memory: 1Gi
+              limits:
+                # Includes the 2Gi memory-backed /dev/shm.
+                memory: 6Gi
+          playwright:
+            image:
+              repository: mcr.microsoft.com/playwright/mcp
+              tag: v0.0.87@sha256:34a09f5634672531a7955a6a9ae5a4934aa014ec7afc91606c91a8c060d30c14
+            # Override the image's entrypoint, which bakes in `--headless
+            # --browser chromium` (it would launch its own browser). This one
+            # only ever attaches to neko's Chromium.
+            command: ["/usr/bin/tini", "-s", "--", "node", "/app/cli.js"]
+            args:
+              - --host=0.0.0.0
+              - --port=8931
+              - --cdp-endpoint=http://127.0.0.1:9222
+              # Every MCP session drives the one browser context neko's Chromium
+              # has, i.e. the logins in the browser profile.
+              - --shared-browser-context
+              - --output-dir=/home/neko/Downloads/agent
+              # Host-header check (DNS rebinding). Callers come through the
+              # filtering MCPRemoteProxy, which addresses this Service by name.
+              - --allowed-hosts=agent-browser.agents.svc.cluster.local,agent-browser.agents.svc.cluster.local:8931,localhost,127.0.0.1
+              # Deliberately NO --caps: the opt-in groups add cookie/storage
+              # reads (browser_cookie_get, browser_storage_state), network
+              # interception, devtools and coordinate clicks. The tool
+              # allow-list in the proxy is the second fence (decision D9).
+            env:
+              HOME: /tmp
+              # Attached over DevTools, Playwright has CHROMIUM write a download
+              # into a directory under Playwright's TMPDIR, then copies it to
+              # --output-dir. Chromium lives in the other container, so TMPDIR
+              # must be a path both containers see identically: the downloads
+              # volume, mounted at /home/neko/Downloads in each.
+              TMPDIR: /home/neko/Downloads
+            probes:
+              liveness: &mcpProbes
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: &mcpPort 8931
+                  periodSeconds: 15
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              readiness: *mcpProbes
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 25m
+                memory: 128Mi
+              limits:
+                memory: 1Gi
+      # Decision D11: downloads are kept for 7 days. After the shed window, so
+      # it never races the nightly restart.
+      cleanup:
+        type: cronjob
+        cronjob:
+          schedule: "30 7 * * *"
+          timeZone: ${TIMEZONE}
+          concurrencyPolicy: Forbid
+          backoffLimit: 2
+          activeDeadlineSeconds: 300
+          successfulJobsHistory: 1
+          failedJobsHistory: 3
+        containers:
+          app:
+            image:
+              repository: busybox
+              tag: 1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+            command:
+              - /bin/sh
+              - -c
+              - |
+                set -eu
+                find /downloads -mindepth 1 -type f -mtime +7 -print -delete
+                find /downloads -mindepth 1 -type d -empty -delete
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+    service:
+      app:
+        controller: *app
+        # Two Services would otherwise make this `agent-browser-app`; the
+        # HTTPRoute, Playwright's --allowed-hosts and the MCPRemoteProxy's
+        # remoteUrl all name it `agent-browser`.
+        forceRename: *app
+        ports:
+          http:
+            primary: true
+            port: *httpPort
+          # Playwright MCP. No auth of its own: ./ciliumnetworkpolicy.yaml
+          # admits only the filtering MCPRemoteProxy.
+          mcp:
+            port: *mcpPort
+      webrtc:
+        controller: *app
+        type: LoadBalancer
+        annotations:
+          lbipam.cilium.io/ips: ${AGENT_BROWSER_IP}
+          gatus.home-operations.com/enabled: "false"
+        ports:
+          mux:
+            port: 59000
+            protocol: TCP
+          mux-udp:
+            port: 59000
+            protocol: UDP
+    persistence:
+      profile:
+        existingClaim: ${APP}-profile
+        advancedMounts:
+          *app :
+            app:
+              - path: /home/neko/.config/chromium
+      downloads:
+        existingClaim: ${APP}-downloads
+        advancedMounts:
+          *app :
+            app:
+              - path: /home/neko/Downloads
+            playwright:
+              - path: /home/neko/Downloads
+          cleanup:
+            app:
+              - path: /downloads
+      chromium:
+        type: configMap
+        name: agent-browser-chromium
+        advancedMounts:
+          *app :
+            app:
+              # subPath: a whole ConfigMap over either directory would hide the
+              # image's other supervisord programs and policy files.
+              - path: /etc/neko/supervisord/chromium.conf
+                subPath: chromium.conf
+                readOnly: true
+              - path: /etc/chromium/policies/managed/policies.json
+                subPath: policies.json
+                readOnly: true
+      # Chromium and Xorg want real shared memory; the 64Mi default shows up as
+      # tab crashes and X errors.
+      dshm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 2Gi
+        advancedMounts:
+          *app :
+            app:
+              - path: /dev/shm
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          *app :
+            playwright:
+              - path: /tmp

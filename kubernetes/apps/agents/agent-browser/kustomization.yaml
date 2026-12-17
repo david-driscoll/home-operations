@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./externalsecret.yaml
+  - ./pvc.yaml
+  - ./helmrelease.yaml
+  - ./httproute.yaml
+  - ./ciliumnetworkpolicy.yaml
+  - ./definition.yaml
+configMapGenerator:
+  # neko's Chromium launch line and its managed policy, each mounted over the
+  # image's own file by subPath (see the HelmRelease). Literal name, and
+  # substitution off: supervisord's %(ENV_...)s placeholders are not Flux
+  # variables. subPath mounts never see ConfigMap updates, so the controller's
+  # reloader annotation restarts the pod instead.
+  - name: agent-browser-chromium
+    files:
+      - chromium.conf=./resources/chromium.conf
+      - policies.json=./resources/policies.json
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

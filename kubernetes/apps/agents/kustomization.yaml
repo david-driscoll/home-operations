@@ -62,3 +62,4 @@ resources:
   # Paseo: a daemon + web UI for running coding agents in parallel, reached
   # directly by its desktop/mobile/CLI clients.
   - ./paseo/ks.yaml
+  - ./agent-browser/ks.yaml
