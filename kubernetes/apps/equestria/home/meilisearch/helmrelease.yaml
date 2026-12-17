@@ -8,7 +8,11 @@ spec:
   interval: 1h
   url: https://meilisearch.github.io/meilisearch-kubernetes
 ---
-# HelmRelease for standalone MeiliSearch (broken out from karakeep)
+# HelmRelease for the shared MeiliSearch (broken out from karakeep).
+#
+# Consumers: production Jellyfin's Meilisearch plugin (index `jellyfin`,
+# moved here from a sidecar on 2026-12-17). Karakeep is the other one, while
+# it is enabled.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -32,7 +36,35 @@ spec:
     remediation:
       retries: 3
       strategy: rollback
+  # The chart has no key for annotations on the StatefulSet itself, so the
+  # downscaler opt-out goes on through a post-render patch.
+  #
+  # Jellyfin is on the Low Power keep-list (`downscaler/exclude` on its own
+  # controller) and its search now lives here, so this has to stay up whenever
+  # Jellyfin does. Without the annotation the 01:00-07:00 Eastern window scaled
+  # this StatefulSet to zero every night, which would turn every Jellyfin search
+  # in that window into a failed request against a Service with no endpoints.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: StatefulSet
+            patch: |
+              apiVersion: apps/v1
+              kind: StatefulSet
+              metadata:
+                name: meilisearch
+                annotations:
+                  downscaler/exclude: "true"
   values:
+    # Pinned rather than left to the chart's appVersion (v1.56.0 in 0.42.0) so
+    # it matches what Jellyfin's index was last built with, and so Renovate can
+    # move it independently of the chart. MEILI_UPGRADE_DB below covers the
+    # on-disk migration a bump implies.
+    image:
+      repository: docker.io/getmeili/meilisearch
+      tag: v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
+      pullPolicy: IfNotPresent
     auth:
       existingMasterKeySecret: meilisearch-env
     fullnameOverride: meilisearch
@@ -58,6 +90,14 @@ spec:
       # Editing this map changes the chart's checksum/config annotation, which
       # rolls the pod and picks up the key and this setting together.
       MEILI_ENV: "production"
+      # ⚠️ THESE TWO ARE A PAIR WITH `resources.limits.memory` BELOW.
+      # Meilisearch sizes its indexing budget at 2/3 of RAM and its threads at
+      # half the cores, and it reads both off the HOST, not the cgroup. That is
+      # what OOMKilled Jellyfin's old sidecar 37 times in a row on its first
+      # deploy: tens of GiB budgeted against a 1Gi limit. Past the budget it
+      # spills to disk and indexes more slowly, which is the right trade.
+      MEILI_MAX_INDEXING_MEMORY: 512Mb
+      MEILI_MAX_INDEXING_THREADS: "2"
 
     persistence:
       enabled: true
@@ -65,9 +105,13 @@ spec:
 
     serviceMonitor:
       enabled: true
+    # Sized for Jellyfin's library (~274k documents, ~1.3 GB of index on
+    # 2026-12-17), the same numbers its sidecar ran on. The limit is headroom
+    # over MEILI_MAX_INDEXING_MEMORY, not equal to it: the store is
+    # memory-mapped, and mapped pages count against this cgroup too.
     resources:
       requests:
         cpu: 50m
-        memory: 128Mi
-      limits:
         memory: 512Mi
+      limits:
+        memory: 2Gi
