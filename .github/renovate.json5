@@ -2180,6 +2180,46 @@
       ],
       enabled: false,
     },
+    {
+      // The shared Meilisearch's image tag must stay a BARE tag. Its chart
+      // (meilisearch/meilisearch-kubernetes) copies `image.tag` into the
+      // `app.kubernetes.io/version` label on every object it renders, and a
+      // `v1.60.1@sha256:...` value is over the 63-character label limit and
+      // contains `@` and `:`. That made the API server reject the whole
+      // upgrade (#3573, fixed in #3574). The chart has no `image.digest` key
+      // to move the digest to.
+      //
+      // Two rules, because neither is enough alone. `pinDigests: false` is
+      // the pre-lookup form: it stops Renovate fetching digests for this dep,
+      // so version bumps carry no `newDigest` either (the helmfile fix uses
+      // the same form). The second drops any pinDigest update that is still
+      // generated post-lookup, the way the flux and custom.regex rules above
+      // do. Version bumps (v1.60.1 -> v1.61.0) still arrive as normal.
+      //
+      // Scoped to this one file: the same image elsewhere (a sidecar in an
+      // app-template release) is fine with a digest.
+      description: "Shared Meilisearch: no digest on the chart's image.tag (it becomes a label)",
+      matchFileNames: [
+        "kubernetes/apps/equestria/home/meilisearch/helmrelease.yaml"
+      ],
+      matchDepNames: [
+        "docker.io/getmeili/meilisearch"
+      ],
+      pinDigests: false,
+    },
+    {
+      description: "Shared Meilisearch: drop pinDigest updates for the chart's image.tag",
+      matchFileNames: [
+        "kubernetes/apps/equestria/home/meilisearch/helmrelease.yaml"
+      ],
+      matchDepNames: [
+        "docker.io/getmeili/meilisearch"
+      ],
+      matchUpdateTypes: [
+        "pinDigest"
+      ],
+      enabled: false,
+    },
   ],
   customManagers: [
     {
