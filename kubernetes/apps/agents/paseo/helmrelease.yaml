@@ -325,6 +325,26 @@ spec:
             sshd:
               - path: /var/run/secrets/github-token
                 readOnly: true
+      # The agent browser's downloads (../agent-browser/pvc.yaml): statements and
+      # bills an admin or an agent downloaded there, which Claude Code here reads
+      # directly (it reads PDFs natively). READ-ONLY, and Paseo is the only agent
+      # pod that mounts it (decisions D10/D11 in
+      # docs/plans/remote-browser-for-agents.md); the agent browser's own nightly
+      # job deletes files older than 7 days.
+      #
+      # A hard dependency: a PVC volume cannot be optional, so Paseo does not
+      # start while this Longhorn RWX volume cannot attach (no PVC, or
+      # share-manager down). If that ever strands Paseo, delete this block.
+      agent-browser-downloads:
+        existingClaim: agent-browser-downloads
+        advancedMounts:
+          *app :
+            app:
+              - path: /mnt/agent-browser/downloads
+                readOnly: true
+            sshd:
+              - path: /mnt/agent-browser/downloads
+                readOnly: true
       sops-age:
         type: secret
         # The estate-wide reflected Secret, not `${APP}` -- see the
