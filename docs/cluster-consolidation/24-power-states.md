@@ -30,7 +30,7 @@ moving the window means moving all of them in the same commit.
 below.** The eleven entries were the starting set. Since then:
 
 - [#2177](https://github.com/david-driscoll/home-operations/pull/2177): qBittorrent, SABnzbd,
-  autobrr, Prowlarr, Tdarr (server and nodes), Maintainerr, WatchState, Teamarr, Seerr,
+  autobrr, Prowlarr, Tdarr (server and nodes), Maintainerr, WatchState (since retired), Teamarr, Seerr,
   Jellyseerr and the SuperSync coordinator.
 - [#2194](https://github.com/david-driscoll/home-operations/pull/2194): Navidrome.
 - [#3160](https://github.com/david-driscoll/home-operations/pull/3160): Sonarr and Radarr

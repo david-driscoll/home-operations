@@ -10,9 +10,9 @@ The one setting that does come from OpenBao is the config encryption key,
 `clusters/equestria/apps/crosswatch/encryption-key`. Never replace it: the
 existing `config.json`, and every backup of it, can only be read with that key.
 
-**WatchState still owns Plex and Jellyfin play state.** Connect providers and
-look around, but create no Plex/Jellyfin sync pairs here until WatchState is
-retired, or both will write to the same servers.
+CrossWatch replaced WatchState, retired on 2026-12-16, for syncing Plex and
+Jellyfin watch history. The scheduled sync writes nothing while `sync.dry_run`
+is on in CrossWatch's settings.
 
 ## 1. Claim the administrator account, straight after deploy
 
