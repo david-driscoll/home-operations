@@ -538,6 +538,75 @@ spec:
                   group: traefik.io
                   kind: Middleware
                   name: ${APP}-headers
+      # Vanity hosts: memorable names that only REDIRECT to the app on the one
+      # real host. Nextcloud never sees them, so trusted_domains, the session
+      # cookies and authentik's redirect URIs stay single-host
+      # (./resources/zz-app.config.php). 302, not 301: browsers cache a 301
+      # forever, and these targets may change. One route per name because a
+      # RequestRedirect path cannot vary by hostname within a rule.
+      calendar:
+        parentRefs: &vanity-parents
+          - name: internal
+            namespace: network
+            kind: Gateway
+        hostnames:
+          - "calendar.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - filters:
+              - type: RequestRedirect
+                requestRedirect:
+                  scheme: https
+                  hostname: *host
+                  path:
+                    type: ReplaceFullPath
+                    replaceFullPath: /apps/calendar/
+                  statusCode: 302
+      contacts:
+        parentRefs: *vanity-parents
+        hostnames:
+          - "contacts.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - filters:
+              - type: RequestRedirect
+                requestRedirect:
+                  scheme: https
+                  hostname: *host
+                  path:
+                    type: ReplaceFullPath
+                    replaceFullPath: /apps/contacts/
+                  statusCode: 302
+      drive:
+        parentRefs: *vanity-parents
+        hostnames:
+          - "drive.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - filters:
+              - type: RequestRedirect
+                requestRedirect:
+                  scheme: https
+                  hostname: *host
+                  path:
+                    type: ReplaceFullPath
+                    replaceFullPath: /apps/files/
+                  statusCode: 302
+      notes:
+        parentRefs: *vanity-parents
+        hostnames:
+          - "notes.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - filters:
+              - type: RequestRedirect
+                requestRedirect:
+                  scheme: https
+                  hostname: *host
+                  path:
+                    type: ReplaceFullPath
+                    replaceFullPath: /apps/notes/
+                  statusCode: 302
       collabora:
         parentRefs:
           - name: internal
