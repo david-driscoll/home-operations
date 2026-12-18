@@ -42,11 +42,18 @@ gateway, and what differs is only who is allowed to knock:
 
 | | External (OAuth) | Internal |
 |---|---|---|
-| Object | VirtualMCPServer `toolport-<profile>-mcp` | MCPRemoteProxy `toolport-<profile>` |
-| Address | `https://toolport-<profile>.agents.<root-domain>/mcp` | `http://mcp-toolport-<profile>-remote-proxy.agents.svc.cluster.local:8080/mcp` |
-| Auth | OAuth, browser authorization-code flow via authentik | none asked of the caller; the proxy adds the profile's bearer |
+| Object | VirtualMCPServer `toolport-<profile>-mcp` | VirtualMCPServer `toolport-<profile>-internal` |
+| Address | `https://toolport-<profile>.agents.<root-domain>/mcp` | `http://vmcp-toolport-<profile>-internal.agents.svc.cluster.local:4483/mcp` |
+| Auth | OAuth, browser authorization-code flow via authentik | none (`incomingAuth: anonymous`) |
 | Exposure | HTTPRoute on the internal gateway, LAN + tailnet | ClusterIP, no hostname, no certificate |
-| Guarded by | authentik | [`toolport-mcp/networkpolicy.yaml`](../../kubernetes/apps/agents/toolport-mcp/networkpolicy.yaml) — agentboard, named kube-coder workspaces, and the seven OAuth vMCPs |
+| Guarded by | authentik | [`toolport-mcp/networkpolicy.yaml`](../../kubernetes/apps/agents/toolport-mcp/networkpolicy.yaml) (`toolport-internal-allow-clients`) — paseo and the ws-david workspace |
+
+Both vMCPs aggregate the same MCPGroup: the profile's MCPRemoteProxy
+`toolport-<profile>` (anonymous; adds the profile's bearer and forwards to
+toolport) plus any `MCPServerEntry` backends. Until 2026-12-17 the internal
+door *was* that remote proxy (`mcp-toolport-<profile>-remote-proxy:8080`), which
+skips the group and so never saw the entries. Its policy still admits paseo and
+ws-david, for clients holding the old URL.
 
 Both files for a profile are `toolport-mcp/<profile>.yaml`.
 
@@ -56,8 +63,8 @@ neither. **A `Needs authentication` status on a `toolport-*` server inside
 agentboard is not something to fix by logging in — it means the client resolved
 the wrong URL.** See [Troubleshooting](#troubleshooting).
 
-The internal door's *only* access control is that NetworkPolicy. The proxies
-carry bearers for OpenBao, Kubernetes, UniFi, Postgres (as
+The internal door's *only* access control is that NetworkPolicy. Behind it
+sit bearers for OpenBao, Kubernetes, UniFi, Postgres (as
 superuser) and Docker (x4), so read that policy's header before changing
 anything about it.
 
@@ -118,22 +125,21 @@ profile lists its servers and their tool counts.
 | Profile | Servers |
 |---|---|
 | `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` |
-| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map); **OAuth door only:** `cloudflare` (read-only token, hosted) |
-| `home` | `ha-mcp`; **OAuth door only:** `home-assistant` |
-| `media` | `teamarr`, `tdarr`, `maintainerr`; **OAuth door only:** `arr-plex`, `arr-jellyfin`, `ecm`, `crosswatch` |
+| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map); **beside toolport:** `cloudflare` (read-only token, hosted) |
+| `home` | `ha-mcp`; **beside toolport:** `home-assistant` |
+| `media` | `teamarr`, `tdarr`, `maintainerr`; **beside toolport:** `arr-plex`, `arr-jellyfin`, `ecm`, `crosswatch` |
 | `postgres` | `postgres` — every database, tools per database |
-| `research` | `context7`, `nuget`, `degoog`; **OAuth door only:** `microsoft-docs` |
+| `research` | `context7`, `nuget`, `degoog`; **beside toolport:** `microsoft-docs` |
+| `browser` | `agent-browser` — the shared, human-logged-in agent browser; 16 allow-listed Playwright tools through `agent-tools-servers/agent-browser.yaml`. Agents follow the **Agent browser rules** in the `toolport` skill |
 
-**OAuth door only** means an `MCPServerEntry` in the profile's MCPGroup
+**Beside toolport** means an `MCPServerEntry` in the profile's MCPGroup
 ([`toolport-mcp/server-entries.yaml`](../../kubernetes/apps/agents/toolport-mcp/server-entries.yaml)),
-called by the door's vMCP itself, beside toolport. Its tools appear on the door
-directly, not through toolport's meta-tools, and the internal door (which goes
-straight to toolport) does not have them. The media door uses
+called by each door's vMCP itself, beside toolport. Its tools appear on the door
+directly, not through toolport's meta-tools. The media door uses
 `conflictResolution: prefix` because the two arr-mcp entries share tool names,
 so everything on it is prefixed (`arr-plex_get_indexers`,
 `toolport-media_toolport_search_tools`). This is the first step of
 [the plan to retire toolport](../plans/mcp-gateway-alternatives.md).
-| `browser` | `agent-browser` — the shared, human-logged-in agent browser; 16 allow-listed Playwright tools through `agent-tools-servers/agent-browser.yaml`. Agents follow the **Agent browser rules** in the `toolport` skill |
 
 `teamarr`'s tool set is built from Teamarr's live `/openapi.json` when its pod
 starts (destructive tools hidden), so the count moves with Teamarr's version.
@@ -530,7 +536,7 @@ on the toolport pod, all against
 Probe a door directly, bypassing the MCP client entirely:
 
 ```bash
-curl -sS -D - -X POST http://mcp-toolport-infrastructure-remote-proxy.agents.svc.cluster.local:8080/mcp \
+curl -sS -D - -X POST http://vmcp-toolport-infrastructure-internal.agents.svc.cluster.local:4483/mcp \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{

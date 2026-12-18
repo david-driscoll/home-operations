@@ -141,3 +141,27 @@ spec:
             group: traefik.io
             kind: Middleware
             name: local-api
+---
+# THE IN-CLUSTER DOOR. The same MCPGroup as the OAuth vMCP above, with no
+# authentication: in-cluster callers (TOOLPORT_INFRASTRUCTURE_URL) reach toolport
+# AND the group's MCPServerEntry backends without a token. No HTTPRoute.
+# ./networkpolicy.yaml is the only thing deciding who reaches it -- the same
+# trust the anonymous remote proxy above has always had.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: VirtualMCPServer
+metadata:
+  name: toolport-infrastructure-internal
+spec:
+  groupRef:
+    name: toolport-infrastructure
+  incomingAuth:
+    type: anonymous
+  outgoingAuth:
+    source: discovered
+  serviceType: ClusterIP
+  config:
+    aggregation:
+      conflictResolution: priority
+      conflictResolutionConfig:
+        priorityOrder:
+          - toolport-infrastructure
