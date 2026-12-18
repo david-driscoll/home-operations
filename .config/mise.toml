@@ -293,7 +293,7 @@ CONNECT_VAULT = "Eris"
 
 # The toolport MCP doors that .mcp.json reads. It has no defaults, because a
 # default would name the domain. An agentboard or kube-coder pod exports its
-# own TOOLPORT_<PROFILE>_URL (the in-cluster proxy that presents the bearer),
+# own TOOLPORT_<PROFILE>_URL (the profile's anonymous in-cluster vMCP),
 # and get_env keeps that; anywhere else it is the profile's OAuth door
 # (docs/kubernetes/agentboard-mcp.md).
 TOOLPORT_INFRASTRUCTURE_URL = "{{ get_env(name='TOOLPORT_INFRASTRUCTURE_URL', default='https://toolport-infrastructure.agents.' ~ env.ROOT_DOMAIN ~ '/mcp') }}"

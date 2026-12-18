@@ -9,9 +9,12 @@
 # file breaks nothing visibly, it just opens everything.
 #
 # Admitted, on the proxy port only:
-#   - paseo and the ws-david workspace -- the in-cluster callers,
-#     which reach these proxies straight from .mcp.json (TOOLPORT_<PROFILE>_URL).
-#   - the seven toolport-<profile>-mcp vMCPs, the OAuth doors in front of them.
+#   - the seven toolport-<profile>-mcp vMCPs, the OAuth doors in front of them;
+#   - the seven toolport-<profile>-internal vMCPs, the in-cluster doors;
+#   - paseo and the ws-david workspace, which reached these proxies straight
+#     from .mcp.json until TOOLPORT_<PROFILE>_URL moved to the internal vMCPs
+#     (2026-12-17). Kept so a client still holding the old URL keeps working;
+#     drop them once nothing does.
 #
 # One policy for all seven, so a vMCP could technically reach another profile's
 # proxy. It does not: a vMCP routes only to the backends in its own MCPGroup.
@@ -74,6 +77,66 @@ spec:
                   - toolport-media-mcp
                   - toolport-research-mcp
                   - toolport-browser-mcp
+                  - toolport-postgres-internal
+                  - toolport-infrastructure-internal
+                  - toolport-networking-internal
+                  - toolport-home-internal
+                  - toolport-media-internal
+                  - toolport-research-internal
+                  - toolport-browser-internal
       ports:
         - protocol: TCP
           port: 8080
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/master-standalone-strict/networkpolicy-networking-v1.json
+#
+# THE ONLY THING STANDING BETWEEN THE toolport-<profile>-internal vMCPs AND THE
+# WHOLE CLUSTER. They take `incomingAuth: anonymous` and reach toolport (and
+# the profile's MCPServerEntry backends, with their bearers) for whoever
+# connects -- the same grant as the remote proxies above. A vMCP Service is
+# otherwise open to every pod (the OAuth doors rely on their token check, these
+# have none), so deleting this file silently opens everything.
+#
+# Admitted, on the vMCP port only: paseo and the ws-david workspace, the same
+# two callers, one entry each and never a label selector, for the reason given
+# above.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toolport-internal-allow-clients
+spec:
+  podSelector:
+    matchExpressions:
+      # The labels ToolHive puts on every VirtualMCPServer pod.
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [virtualmcpserver]
+      - key: toolhive-name
+        operator: In
+        values:
+          - toolport-postgres-internal
+          - toolport-infrastructure-internal
+          - toolport-networking-internal
+          - toolport-home-internal
+          - toolport-media-internal
+          - toolport-research-internal
+          - toolport-browser-internal
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: paseo
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ws-david
+          podSelector:
+            matchLabels:
+              app: ws-david
+      ports:
+        - protocol: TCP
+          port: 4483

@@ -2,7 +2,7 @@
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
 #
 # One file per toolport profile, all cut from one template. Each holds the
-# same five objects, named after its profile <p>:
+# same six objects, named after its profile <p>:
 #
 #   MCPGroup        toolport-<p>      the one-backend group the vMCP aggregates
 #   MCPRemoteProxy  toolport-<p>      ANONYMOUS; injects the <p> bearer
@@ -12,13 +12,17 @@
 #   MCPOIDCConfig   toolport-<p>      validates tokens from the vMCP below
 #   VirtualMCPServer toolport-<p>-mcp OAuth door, its own embedded auth server
 #   HTTPRoute       toolport-<p>-mcp  toolport-<p>.agents.<root domain>
+#   VirtualMCPServer toolport-<p>-internal  in-cluster door: same group,
+#                                     `incomingAuth: anonymous`, no route;
+#                                     ./networkpolicy.yaml admits its callers
 #
 # WHY A DOOR PER PROFILE. toolport serves one /mcp and picks the profile from
 # the bearer, so a client that does not carry the right token cannot even say
 # which profile it wants. One hostname per profile makes the URL do the
 # routing: .mcp.json names seven URLs and carries no tokens at all. Off the
 # cluster each is an OAuth login; in-cluster, TOOLPORT_<PROFILE>_URL points the
-# same entry at that profile's remote proxy, which holds the token itself.
+# same entry at that profile's internal vMCP, so both doors serve the same
+# group (toolport plus any MCPServerEntry) and differ only in who may knock.
 #
 # WHY SEVEN AUTH SERVERS. An embedded ToolHive auth server registers exactly one
 # audience, derived from its host's resourceUrl -- one hostname, one auth
@@ -40,8 +44,7 @@
 #
 # ./server-entries.yaml adds seven MCPServerEntry backends (no pods) to the
 # networking, home, media and research groups -- the remote servers toolport
-# used to call itself. Only the OAuth doors reach them; the in-cluster door
-# goes to toolport, which no longer lists them.
+# used to call itself. Both doors reach them; toolport no longer lists them.
 #
 # TOKENS ARE READ AT POD START. Each proxy holds its bearer in an env var, so
 # re-minting the `toolport` Secret needs every proxy restarted or it answers

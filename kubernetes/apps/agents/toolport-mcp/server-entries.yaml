@@ -14,11 +14,13 @@
 #   ecm              toolport-media       ecm-mcp.equestria:6101
 #   microsoft-docs   toolport-research    https://learn.microsoft.com/api/mcp
 #
-# ⚠️ OAUTH DOORS ONLY. An MCPServerEntry makes no pod and no Service -- only a
-# VirtualMCPServer can call it. The in-cluster door (paseo and ws-david reach
-# the toolport-<p> remote proxies straight, TOOLPORT_<PROFILE>_URL) goes to
-# toolport and never sees these seven. Accepted on 2026-12-17 as the first
-# step of docs/plans/mcp-gateway-alternatives.md §6A, which retires toolport.
+# BOTH DOORS. An MCPServerEntry makes no pod and no Service -- only a
+# VirtualMCPServer can call it. So each profile has two vMCPs over its group:
+# the OAuth door (toolport-<p>-mcp) and the anonymous in-cluster door
+# (toolport-<p>-internal, what TOOLPORT_<PROFILE>_URL names). A client that
+# goes straight to a toolport-<p> remote proxy (the pre-2026-12-17 in-cluster
+# URL) reaches toolport only and never sees these seven. First step of
+# docs/plans/mcp-gateway-alternatives.md §6A, which retires toolport.
 #
 # WHY headerInjection AND NOT headerForward: the vMCP's header-forward tripper
 # refuses `Authorization` (pkg/vmcp/headerforward/transport.go, the restricted

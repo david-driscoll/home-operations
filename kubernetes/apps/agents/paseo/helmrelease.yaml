@@ -171,21 +171,23 @@ spec:
               # with it, which is the only thing that gives ROOT_DOMAIN and
               # TAILSCALE_DOMAIN a value here; without it both are empty.
               SOPS_AGE_KEY_FILE: /var/run/secrets/sops-age/age.agekey
-              # Each toolport profile's in-cluster remote proxy, which holds the
-              # profile's bearer itself. The repo-root .mcp.json reads these;
+              # Each toolport profile's in-cluster door: an anonymous vMCP over
+              # the profile's MCPGroup (toolport plus its MCPServerEntry
+              # backends; ../toolport-mcp/<profile>.yaml). The repo-root
+              # .mcp.json reads these;
               # unset, Claude Code gets the template literally and every
               # toolport-* server fails with ENOTFOUND. mise's [env] does not
               # cover it: the daemon starts agents without a mise-activated
               # shell. Admission is ../toolport-mcp/networkpolicy.yaml, which
               # names this pod. Why env vars and not a mounted .mcp.json:
               # ../agentboard/helmrelease.yaml, beside the same six.
-              TOOLPORT_POSTGRES_URL: http://mcp-toolport-postgres-remote-proxy.agents.svc.cluster.local:8080/mcp
-              TOOLPORT_INFRASTRUCTURE_URL: http://mcp-toolport-infrastructure-remote-proxy.agents.svc.cluster.local:8080/mcp
-              TOOLPORT_NETWORKING_URL: http://mcp-toolport-networking-remote-proxy.agents.svc.cluster.local:8080/mcp
-              TOOLPORT_HOME_URL: http://mcp-toolport-home-remote-proxy.agents.svc.cluster.local:8080/mcp
-              TOOLPORT_MEDIA_URL: http://mcp-toolport-media-remote-proxy.agents.svc.cluster.local:8080/mcp
-              TOOLPORT_RESEARCH_URL: http://mcp-toolport-research-remote-proxy.agents.svc.cluster.local:8080/mcp
-              TOOLPORT_BROWSER_URL: http://mcp-toolport-browser-remote-proxy.agents.svc.cluster.local:8080/mcp
+              TOOLPORT_POSTGRES_URL: http://vmcp-toolport-postgres-internal.agents.svc.cluster.local:4483/mcp
+              TOOLPORT_INFRASTRUCTURE_URL: http://vmcp-toolport-infrastructure-internal.agents.svc.cluster.local:4483/mcp
+              TOOLPORT_NETWORKING_URL: http://vmcp-toolport-networking-internal.agents.svc.cluster.local:4483/mcp
+              TOOLPORT_HOME_URL: http://vmcp-toolport-home-internal.agents.svc.cluster.local:4483/mcp
+              TOOLPORT_MEDIA_URL: http://vmcp-toolport-media-internal.agents.svc.cluster.local:4483/mcp
+              TOOLPORT_RESEARCH_URL: http://vmcp-toolport-research-internal.agents.svc.cluster.local:4483/mcp
+              TOOLPORT_BROWSER_URL: http://vmcp-toolport-browser-internal.agents.svc.cluster.local:4483/mcp
             envFrom:
               - secretRef:
                   name: ${APP}

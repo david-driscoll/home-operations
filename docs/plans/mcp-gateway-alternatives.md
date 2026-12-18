@@ -309,8 +309,9 @@ out of 100. The sources are in §8. **UNCONFIRMED** marks what docs or source di
    really lose. toolport's audit log or metrics could answer this.
 3. **Which MCP revision does Claude Code negotiate today?** It decides whether #6089 blocks the
    vMCP optimizer, and how 2026-07-28-only gateways behave.
-4. **What should the in-cluster door look like** without toolport's bearer: an anonymous vMCP per
-   profile behind a NetworkPolicy (today's trust model), or service-account tokens?
+4. ~~**What should the in-cluster door look like** without toolport's bearer?~~ Settled
+   2026-12-17: an anonymous vMCP per profile (`toolport-<p>-internal`) on the same MCPGroup,
+   behind a NetworkPolicy admitting paseo and ws-david (today's trust model).
 5. **Does Claude Code re-initialize cleanly on a 404 from the gateway?** agentgateway's recovery
    depends on it. Test it in the trial.
 6. **Is a second control plane (agentgateway) acceptable,** next to Traefik and ToolHive?
