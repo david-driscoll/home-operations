@@ -183,6 +183,12 @@ spec:
                 memory: 1Gi
       # Decision D11: downloads are kept for 7 days. After the shed window, so
       # it never races the nightly restart.
+      #
+      # Console logs go after 1 day. Playwright gives every MCP session its own
+      # folder under agent/ and replays the open tabs' console messages into a
+      # console-*.log there, so toolport's watchdog canary (hourly, see
+      # ../toolport/resources/watchdog-canaries.json) leaves one such folder
+      # per check. Agents read a console log in the moment, never days later.
       cleanup:
         type: cronjob
         cronjob:
@@ -207,6 +213,8 @@ spec:
                 # -delete implies -depth, which disables -prune, hence -exec.
                 find /downloads -mindepth 1 -name lost+found -prune -o \
                   -type f -mtime +7 -print -exec rm -f {} +
+                find /downloads -mindepth 1 -name lost+found -prune -o \
+                  -type f -name 'console-*.log' -mtime +0 -print -exec rm -f {} +
                 find /downloads -mindepth 1 -name lost+found -prune -o \
                   -type d -print | sort -r | while IFS= read -r d; do
                     rmdir "$d" 2>/dev/null || true
