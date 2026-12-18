@@ -3,7 +3,7 @@ services:
     container_name: bao-transit
     # Raft storage since #2181, so the 2.7+ line is open again (2.7.0 removed
     # `storage "file"`, which crash-looped this node 2026-09-24..28).
-    image: ghcr.io/openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    image: ghcr.io/openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
     restart: unless-stopped
     dns:
       - 100.100.100.100
