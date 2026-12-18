@@ -18,17 +18,17 @@
 #
 # Egress
 #   - DNS.
-#   - authentik for neko's OIDC back channel (discovery, token, userinfo).
-#     authentik.<root domain> resolves to the authentik VIP, a keepalived
-#     address (apps/network/authentik-vip). On a remote node or the alpha-site
-#     LXC it is plain LAN (world) and the /32 matches; when the VIP sits on this
-#     pod's own node Cilium may classify it as `host`, hence the second rule,
-#     also 443 only. Confirm with Hubble after deploy and drop whichever never
-#     matches.
+#   - Traefik :443, for neko's OIDC back channel to authentik (discovery,
+#     token, userinfo). authentik.<root domain> resolves to the authentik VIP,
+#     which is an externalIP of the Traefik Service: Cilium rewrites the
+#     destination to a Traefik pod BEFORE policy, so a rule on the VIP's /32
+#     never matched and every viewer login was a 503 (Hubble, 2026-12-18).
+#     ACCEPTED COST: this admits every hostname Traefik serves, so a page in
+#     the browser can reach the apps on the internal gateway. Narrowing it to
+#     authentik needs an SNI rule (toPorts.serverNames), unused in this estate.
 #   - the public internet, any port: every address EXCEPT private, CGNAT
-#     (tailnet), link-local and loopback ranges. So no LAN, no Traefik, no
-#     in-cluster Services -- a hostile page cannot use the browser to reach
-#     the home lab. CIDR rules never match cluster entities, and the
+#     (tailnet), link-local and loopback ranges. So no LAN and no other
+#     in-cluster Services. CIDR rules never match cluster entities, and the
 #     egressDeny makes that explicit for the API server and other nodes.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -92,15 +92,15 @@ spec:
               protocol: UDP
             - port: "53"
               protocol: TCP
-    - toCIDR:
-        - 10.10.255.10/32
-      toPorts: &https
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: network
+            app.kubernetes.io/name: traefik
+            app.kubernetes.io/instance: traefik-network
+      toPorts:
         - ports:
             - port: "443"
               protocol: TCP
-    - toEntities:
-        - host
-      toPorts: *https
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:
