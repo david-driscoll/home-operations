@@ -137,9 +137,13 @@ spec:
               # has, i.e. the logins in the browser profile.
               - --shared-browser-context
               - --output-dir=/home/neko/Downloads/agent
-              # Host-header check (DNS rebinding). Callers come through the
-              # filtering MCPRemoteProxy, which addresses this Service by name.
-              - --allowed-hosts=agent-browser.agents.svc.cluster.local,agent-browser.agents.svc.cluster.local:8931,localhost,127.0.0.1
+              # Host-header check OFF. ToolHive's proxy sends the Service name
+              # on `initialize` only; it then pins the session to the IP it
+              # connected to and sends that as Host, so every later call was a
+              # 403 and no fixed list can name it. What limits callers is
+              # ./ciliumnetworkpolicy.yaml: only the filtering MCPRemoteProxy
+              # reaches this port.
+              - --allowed-hosts=*
               # Deliberately NO --caps: the opt-in groups add cookie/storage
               # reads (browser_cookie_get, browser_storage_state), network
               # interception, devtools and coordinate clicks. The tool
@@ -199,8 +203,14 @@ spec:
               - -c
               - |
                 set -eu
-                find /downloads -mindepth 1 -type f -mtime +7 -print -delete
-                find /downloads -mindepth 1 -type d -empty -delete
+                # lost+found is root-only; descending into it fails the Job.
+                # -delete implies -depth, which disables -prune, hence -exec.
+                find /downloads -mindepth 1 -name lost+found -prune -o \
+                  -type f -mtime +7 -print -exec rm -f {} +
+                find /downloads -mindepth 1 -name lost+found -prune -o \
+                  -type d -print | sort -r | while IFS= read -r d; do
+                    rmdir "$d" 2>/dev/null || true
+                  done
             securityContext:
               runAsNonRoot: true
               runAsUser: 1000
