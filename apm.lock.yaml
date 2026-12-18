@@ -464,9 +464,11 @@ mcp_configs:
     registry: false
     command: op
 local_deployed_files:
+- .agents/skills/agent-browser
 - .agents/skills/create-k8s-deployment
 - .agents/skills/maintainerr
 - .agents/skills/triage-alerts
+- .claude/skills/agent-browser
 - .claude/skills/create-k8s-deployment
 - .claude/skills/maintainerr
 - .claude/skills/triage-alerts
