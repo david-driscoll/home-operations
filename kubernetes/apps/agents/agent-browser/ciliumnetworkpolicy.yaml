@@ -14,6 +14,13 @@
 #   - LAN and VPN clients -> :59000 TCP/UDP, the WebRTC media behind the
 #     `webrtc` LoadBalancer. `host`/`remote-node` cover load-balanced traffic
 #     that arrives SNAT'd to a node address.
+#     VPN CLIENTS ARE NOT A CIDR. The NetBird routing peers and the tailscale
+#     Connector are pods, and both SNAT what they forward to their own pod IP,
+#     so the media arrives with a pod identity that no CIDR rule matches: on
+#     NetBird the viewer logged in and then every WebRTC peer timed out
+#     (Hubble `INGRESS DENIED` from networkrouter, 2026-12-18). They are named
+#     below. Both forward for any VPN principal granted the LoadBalancer
+#     range; the viewer's OIDC login still gates the stream itself.
 #   - kubelet probes (`host`) on :8080 and :8931.
 #
 # Egress
@@ -72,6 +79,16 @@ spec:
     - fromEntities:
         - host
         - remote-node
+      toPorts: *webrtc
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: netbird-system
+            app.kubernetes.io/name: networkrouter
+            app.kubernetes.io/instance: equestria-routers
+        - matchLabels:
+            io.kubernetes.pod.namespace: tailscale-system
+            tailscale.com/parent-resource: primary-connector
+            tailscale.com/parent-resource-type: connector
       toPorts: *webrtc
     - fromEntities:
         - host
