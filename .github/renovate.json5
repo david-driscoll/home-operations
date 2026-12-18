@@ -1193,7 +1193,8 @@
       //
       // The negated names are what must never merge unattended: databases and
       // anything that migrates its schema on start, identity, secrets,
-      // ingress/DNS/tailnet, storage, backups and the registry. KEEP THIS LIST
+      // ingress/DNS/tailnet, storage, backups, the registry and the cluster's
+      // own Kubernetes version. KEEP THIS LIST
       // IN SYNC with the minor rule below.
       description: "Automerge app image patch/digest bumps once CI is green",
       matchRepositories: [
@@ -1239,7 +1240,13 @@
         "!/keepalived/",
         "!/docker-socket-proxy/",
         "!/backrest/",
-        "!/rclone/"
+        "!/rclone/",
+        // The cluster's Kubernetes version. `kubectl` in paseo's mise.toml is
+        // looked up as the kubelet image (the "kubectl follows" rule above),
+        // so under kubernetes/apps/agents/** it read as an app image and
+        // labelled the whole Siderolabs Kubernetes group PR for automerge.
+        "!/siderolabs/",
+        "!/^kubectl$/"
       ],
       automerge: true,
       automergeType: "pr",
@@ -1313,7 +1320,10 @@
         "!/backrest/",
         "!/rclone/",
         "!/getarcaneapp/",
-        "!/toolport/"
+        "!/toolport/",
+        // The cluster's Kubernetes version -- see the patch rule above.
+        "!/siderolabs/",
+        "!/^kubectl$/"
       ],
       automerge: true,
       automergeType: "pr",
