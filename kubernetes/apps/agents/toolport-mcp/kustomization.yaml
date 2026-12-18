@@ -35,7 +35,13 @@
 #
 # `conflictResolution: priority` with the group's one backend keeps toolport's
 # meta-tools under their own names (`toolport_search_tools`, ...) instead of
-# the `toolport-<p>_` prefix `prefix` would add.
+# the `toolport-<p>_` prefix `prefix` would add. The exception is media, whose
+# group also holds colliding MCPServerEntry backends (see ./media.yaml).
+#
+# ./server-entries.yaml adds seven MCPServerEntry backends (no pods) to the
+# networking, home, media and research groups -- the remote servers toolport
+# used to call itself. Only the OAuth doors reach them; the in-cluster door
+# goes to toolport, which no longer lists them.
 #
 # ../toolport/networkpolicy.yaml admits ONLY these seven proxies to the gateway,
 # and ./networkpolicy.yaml decides who may reach the proxies.
@@ -47,5 +53,6 @@ resources:
   - ./media.yaml
   - ./research.yaml
   - ./browser.yaml
+  - ./server-entries.yaml
   - ./networkpolicy.yaml
   - ./definition.yaml
