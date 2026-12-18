@@ -31,8 +31,8 @@ spec:
     controllers:
       *app :
         annotations:
-          # Rolls the pod when the rendered registry Secret, the client-token
-          # Secret or the backend-token Secret changes. The registry is a
+          # Rolls the pod when the rendered registry Secret or the client-token
+          # Secret changes. The registry is a
           # subPath mount, which never live-updates, so without this a git
           # change would sit unused until a reschedule.
           reloader.stakater.com/auto: "true"
@@ -76,11 +76,10 @@ spec:
                   secretKeyRef:
                     name: ${APP}
                     key: TOOLPORT_SECRET_KEY
-            envFrom:
-              # TOOLPORT_SECRET_<KEY> bearer tokens for the backends toolport
-              # calls directly. See ./externalsecret.yaml.
-              - secretRef:
-                  name: ${APP}-backends
+            # No envFrom: toolport calls no backend with a credential of its own
+            # any more. The seven it used to (TOOLPORT_SECRET_<KEY>) are
+            # MCPServerEntry backends of the OAuth doors now --
+            # ../toolport-mcp/server-entries.yaml.
             probes:
               # LIVENESS ASKS THE WATCHDOG SIDECAR, not toolport. toolport never
               # re-initializes a backend session the backend has forgotten

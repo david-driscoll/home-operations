@@ -1,0 +1,264 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/external-secrets.io/externalsecret_v1.json
+#
+# THE SEVEN REMOTE BACKENDS THAT USED TO GO THROUGH TOOLPORT DIRECTLY, now
+# MCPServerEntry objects in their profile's MCPGroup. The profile's OAuth vMCP
+# (toolport-<p>-mcp) calls each one ITSELF, next to the toolport remote proxy:
+#
+#   entry            group                remote
+#   cloudflare       toolport-networking  https://mcp.cloudflare.com/mcp
+#   home-assistant   toolport-home        https://home.<root domain>/api/mcp
+#   arr-plex         toolport-media       arr-mcp-plex.equestria:6060
+#   arr-jellyfin     toolport-media       arr-mcp-jellyfin.equestria:6060
+#   crosswatch       toolport-media       crosswatch.equestria:8787
+#   ecm              toolport-media       ecm-mcp.equestria:6101
+#   microsoft-docs   toolport-research    https://learn.microsoft.com/api/mcp
+#
+# ⚠️ OAUTH DOORS ONLY. An MCPServerEntry makes no pod and no Service -- only a
+# VirtualMCPServer can call it. The in-cluster door (paseo and ws-david reach
+# the toolport-<p> remote proxies straight, TOOLPORT_<PROFILE>_URL) goes to
+# toolport and never sees these seven. Accepted on 2026-12-17 as the first
+# step of docs/plans/mcp-gateway-alternatives.md §6A, which retires toolport.
+#
+# WHY headerInjection AND NOT headerForward: the vMCP's header-forward tripper
+# refuses `Authorization` (pkg/vmcp/headerforward/transport.go, the restricted
+# list in pkg/transport/middleware), and `bearerToken` is a type only an
+# MCPRemoteProxy's own runner applies. headerInjection is applied by the vMCP
+# under `outgoingAuth.source: discovered`, which every door already uses. It
+# sets the header VERBATIM, so the `Bearer ` prefix is part of each value.
+#
+# ROTATION. The operator hands each value to the vMCP as a secretKeyRef env var,
+# resolved at pod start, so a rotated credential reaches a door only when its
+# vMCP pod restarts. Each is the backend's OWN credential, read from the same
+# OpenBao item the backend reads (the per-backend notes that lived in
+# ../toolport/externalsecret.yaml):
+#
+#   arr-mcp (Plex, Jellyfin) -- `auth.bearer_token` in each instance's
+#     config.yaml; separate tokens on purpose. Only a real `Authorization:
+#     Bearer` is used -- the `?token=` form would log the credential.
+#   ECM -- HUMAN-MINTED in ECM (Settings -> MCP Integration -> Regenerate Key),
+#     then `bao kv put secrets/clusters/equestria/apps/ecm/mcp-api-key
+#     password="<the key>"`. A regenerate in the ECM UI breaks this at once.
+#   CrossWatch -- HUMAN-MINTED read-only (`monitor`) API token;
+#     docs/runbooks/crosswatch-setup.md.
+#   Home Assistant -- the long-lived `apikey` Home Assistant itself reads;
+#     /api/mcp accepts it as a plain bearer.
+#   Cloudflare -- HUMAN-MINTED, READ-ONLY account token, used by nothing else.
+#     Its scopes are the ONLY thing keeping it read-only: the hosted server's
+#     `execute` tool can send any HTTP method. Never point this at
+#     third-party-tokens/cloudflare/dns-zone.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: toolport-server-entries
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  refreshPolicy: Periodic
+  refreshInterval: 1h
+  target:
+    name: toolport-server-entries
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        arr-plex: "Bearer {{ .arr_plex }}"
+        arr-jellyfin: "Bearer {{ .arr_jellyfin }}"
+        crosswatch: "Bearer {{ .crosswatch }}"
+        ecm: "Bearer {{ .ecm }}"
+        home-assistant: "Bearer {{ .home_assistant }}"
+        cloudflare: "Bearer {{ .cloudflare }}"
+  data:
+    - secretKey: arr_plex
+      remoteRef:
+        key: clusters/equestria/apps/arr-mcp-plex/bearer-token
+        property: token
+    - secretKey: arr_jellyfin
+      remoteRef:
+        key: clusters/equestria/apps/arr-mcp-jellyfin/bearer-token
+        property: token
+    - secretKey: crosswatch
+      remoteRef:
+        key: clusters/equestria/apps/crosswatch/mcp-token
+        property: token
+    - secretKey: ecm
+      remoteRef:
+        key: clusters/equestria/apps/ecm/mcp-api-key
+        property: password
+    - secretKey: home_assistant
+      remoteRef:
+        key: clusters/equestria/apps/home-assistant/eris-credentials
+        property: apikey
+    - secretKey: cloudflare
+      remoteRef:
+        key: third-party-tokens/cloudflare/mcp
+        property: credential
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: arr-plex
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: Authorization
+    valueSecretRef:
+      name: toolport-server-entries
+      key: arr-plex
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: arr-jellyfin
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: Authorization
+    valueSecretRef:
+      name: toolport-server-entries
+      key: arr-jellyfin
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: crosswatch
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: Authorization
+    valueSecretRef:
+      name: toolport-server-entries
+      key: crosswatch
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: ecm
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: Authorization
+    valueSecretRef:
+      name: toolport-server-entries
+      key: ecm
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: home-assistant
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: Authorization
+    valueSecretRef:
+      name: toolport-server-entries
+      key: home-assistant
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: cloudflare
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: Authorization
+    valueSecretRef:
+      name: toolport-server-entries
+      key: cloudflare
+---
+# The entry NAME is the vMCP's backend id, so it is also the tool prefix in
+# ./media.yaml (`arr-plex_get_indexers`). Keep names short and distinct from
+# every other ToolHive object in the namespace.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: arr-plex
+spec:
+  # ecm-style Host allow-lists see this hostname as Host -- the vMCP calls the
+  # URL as written; no proxy re-pins it to a pod IP.
+  remoteUrl: http://arr-mcp-plex.equestria.svc.cluster.local:6060/mcp
+  allowPrivateEndpoint: true
+  transport: streamable-http
+  groupRef:
+    name: toolport-media
+  externalAuthConfigRef:
+    name: arr-plex
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: arr-jellyfin
+spec:
+  remoteUrl: http://arr-mcp-jellyfin.equestria.svc.cluster.local:6060/mcp
+  allowPrivateEndpoint: true
+  transport: streamable-http
+  groupRef:
+    name: toolport-media
+  externalAuthConfigRef:
+    name: arr-jellyfin
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: crosswatch
+spec:
+  remoteUrl: http://crosswatch.equestria.svc.cluster.local:8787/api/mcp
+  allowPrivateEndpoint: true
+  transport: streamable-http
+  groupRef:
+    name: toolport-media
+  externalAuthConfigRef:
+    name: crosswatch
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: ecm
+spec:
+  # `ecm-mcp`, never `ecm`: the MCP sidecar's Service, and the hostname its
+  # MCP_ALLOWED_HOSTS admits (kubernetes/apps/equestria/pvr/ecm/helmrelease.yaml).
+  remoteUrl: http://ecm-mcp.equestria.svc.cluster.local:6101/mcp
+  allowPrivateEndpoint: true
+  transport: streamable-http
+  groupRef:
+    name: toolport-media
+  externalAuthConfigRef:
+    name: ecm
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: home-assistant
+spec:
+  remoteUrl: https://home.${ROOT_DOMAIN}/api/mcp
+  # Split horizon resolves the root domain to an RFC-1918 address in-cluster.
+  allowPrivateEndpoint: true
+  transport: streamable-http
+  groupRef:
+    name: toolport-home
+  externalAuthConfigRef:
+    name: home-assistant
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: cloudflare
+spec:
+  remoteUrl: https://mcp.cloudflare.com/mcp
+  transport: streamable-http
+  groupRef:
+    name: toolport-networking
+  externalAuthConfigRef:
+    name: cloudflare
+---
+# Public and anonymous: no credential.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: microsoft-docs
+spec:
+  remoteUrl: https://learn.microsoft.com/api/mcp
+  transport: streamable-http
+  groupRef:
+    name: toolport-research

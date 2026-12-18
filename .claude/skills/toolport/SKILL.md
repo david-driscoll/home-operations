@@ -95,17 +95,14 @@ the only MCP front door: the old `agent-tools` aggregated server is retired. So:
     documentation), `technitium` (read-only: zones, records, cache, logs and
     audits across all five DNS nodes), `neo4j` (read-only: the network map's
     graph -- `read_neo4j_cypher` and `get_neo4j_schema`; saved queries in
-    docs/network-map/queries.md), `cloudflare` (read-only token: the whole
-    Cloudflare API through `search`/`execute`; DNS records belong to Pulumi and
-    external-dns)
-  - `toolport-home`: `home-assistant` (Assist: control the exposed entities)
-    and `ha-mcp` (admin: integrations, registries, automations, history, logs)
-  - `toolport-media`: `arr-plex`, `arr-jellyfin`, `ecm`, `teamarr`, `tdarr`
+    docs/network-map/queries.md)
+  - `toolport-home`: `ha-mcp` (admin: integrations, registries, automations,
+    history, logs)
+  - `toolport-media`: `teamarr`, `tdarr`
     (Tdarr's API; 65 of its 105 tools -- nothing that deletes media from
     disk, writes the DB raw, or touches users or plugin code),
     `maintainerr` (cleanup rule groups and collections; load the
-    `maintainerr` skill first) and `crosswatch` (read-only: watch-state sync
-    health, pairs, logs and events)
+    `maintainerr` skill first)
   - `toolport-postgres`: `postgres` -- every database in the estate, one
     DBHub source each. Its tools are per database:
     `postgres__execute_sql_<db>` and `postgres__search_objects_<db>`, with `-`
@@ -113,13 +110,24 @@ the only MCP front door: the old `agent-tools` aggregated server is retired. So:
     `toolport_search_tools` with the database name. `authentik` (the SSO
     database, on its own cluster) is read-only; the rest are read-write as
     the cluster superuser, so be deliberate with anything but SELECT.
-  - `toolport-research`: `context7`, `microsoft-docs`, `nuget`, `degoog`
+  - `toolport-research`: `context7`, `nuget`, `degoog`
   - `toolport-browser`: `agent-browser` -- one shared, human-logged-in
     Chromium (Playwright over its loopback DevTools port), for sites that
     refuse plain fetches. Read **Agent browser rules** below before the first
     call.
 
   Tool names are `<server id>__<tool>`, e.g. `kubernetes__list_resources`.
+
+- **Seven servers are reachable only through the OAuth doors** (off-cluster,
+  after the authentik login), not through toolport: `cloudflare`
+  (networking; read-only token, the whole Cloudflare API through
+  `search`/`execute`), `home-assistant` (home; Assist), `arr-plex`,
+  `arr-jellyfin`, `ecm`, `crosswatch` (media; crosswatch is read-only) and
+  `microsoft-docs` (research). The door lists their tools directly beside
+  toolport's meta-tools -- on the media door everything is prefixed
+  (`arr-plex_get_indexers`, `toolport-media_toolport_search_tools`). From an
+  in-cluster session they are not available at all.
+  (kubernetes/apps/agents/toolport-mcp/server-entries.yaml)
 
 - **There is no human approval step.** The safety level is Off
   (`"safetyLevel": "off"`), so ignore the "a human approves it in the Toolport

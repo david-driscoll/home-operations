@@ -118,11 +118,21 @@ profile lists its servers and their tool counts.
 | Profile | Servers |
 |---|---|
 | `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` |
-| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map), `cloudflare` (read-only token, hosted) |
-| `home` | `home-assistant`, `ha-mcp` |
-| `media` | `arr-plex`, `arr-jellyfin`, `ecm`, `teamarr`, `tdarr`, `maintainerr`, `crosswatch` |
+| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map); **OAuth door only:** `cloudflare` (read-only token, hosted) |
+| `home` | `ha-mcp`; **OAuth door only:** `home-assistant` |
+| `media` | `teamarr`, `tdarr`, `maintainerr`; **OAuth door only:** `arr-plex`, `arr-jellyfin`, `ecm`, `crosswatch` |
 | `postgres` | `postgres` — every database, tools per database |
-| `research` | `context7`, `microsoft-docs`, `nuget`, `degoog` |
+| `research` | `context7`, `nuget`, `degoog`; **OAuth door only:** `microsoft-docs` |
+
+**OAuth door only** means an `MCPServerEntry` in the profile's MCPGroup
+([`toolport-mcp/server-entries.yaml`](../../kubernetes/apps/agents/toolport-mcp/server-entries.yaml)),
+called by the door's vMCP itself, beside toolport. Its tools appear on the door
+directly, not through toolport's meta-tools, and the internal door (which goes
+straight to toolport) does not have them. The media door uses
+`conflictResolution: prefix` because the two arr-mcp entries share tool names,
+so everything on it is prefixed (`arr-plex_get_indexers`,
+`toolport-media_toolport_search_tools`). This is the first step of
+[the plan to retire toolport](../plans/mcp-gateway-alternatives.md).
 | `browser` | `agent-browser` — the shared, human-logged-in agent browser; 16 allow-listed Playwright tools through `agent-tools-servers/agent-browser.yaml`. Agents follow the **Agent browser rules** in the `toolport` skill |
 
 `teamarr`'s tool set is built from Teamarr's live `/openapi.json` when its pod
@@ -457,22 +467,23 @@ does that, the watchdog can go.
 
 ## Backend paths through toolport
 
-toolport reaches a backend one of two ways, and a new server has to pick:
+toolport reaches a backend one of two ways, and a new server has to pick
+(or, for a remote server with its own credential, skip toolport and add an
+`MCPServerEntry` with a `headerInjection` `MCPExternalAuthConfig` to the
+profile's group, as `toolport-mcp/server-entries.yaml` does):
 
 - **MCPServer backends** (stdio or HTTP) through their ToolHive proxy Services
   (`mcp-toolhive-<name>-proxy`), which hold the credentials inside the pod. The
   Service listens on the MCPServer's **`proxyPort`**, not always 8080: teamarr
   uses 8000, degoog uses 4443. Copy the port from the server's
   manifest when adding one to `registry.json`.
-- **Remote backends with a bearer** (`arr-plex`, `arr-jellyfin`, `crosswatch`, `ecm`,
-  `home-assistant`) **directly**, with toolport's own copy of the credential
-  (`toolport/externalsecret.yaml`, `toolport-backends`, sent as
-  `Authorization: Bearer`). A ToolHive MCPRemoteProxy applies its
-  `MCPExternalAuthConfig` only when a VirtualMCPServer calls it; a direct call
-  gets a 401 from the backend, so these backends have no ToolHive proxy at
-  all. `toolport-backends` is also where each key's rotation steps live
-  (ECM's is human-minted). `microsoft-docs` is called the same way, at
-  Microsoft's public endpoint, with no credential.
+- **Remote backends with a bearer** no longer go through toolport. Until
+  2026-12-17 toolport called `arr-plex`, `arr-jellyfin`, `crosswatch`, `ecm`,
+  `home-assistant`, `cloudflare` and `microsoft-docs` directly with its own
+  copy of each credential (`toolport-backends`). They are `MCPServerEntry`
+  backends of the OAuth doors now; each key's rotation steps moved with them
+  to `toolport-mcp/server-entries.yaml` (ECM's is human-minted). A rotated
+  key reaches a door when its vMCP pod restarts.
 - **A remote backend that needs a different header** — `homelable`, which
   demands `X-API-Key` — goes through its MCPRemoteProxy with `headerForward`
   instead, which applies to every request including direct ones. toolport can
