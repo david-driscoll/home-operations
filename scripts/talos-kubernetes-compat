@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# talos-kubernetes-compat -- fail when the pinned Kubernetes (kubelet) version
+# is one the pinned Talos release does not support.
+#
+# WHY. Each Talos minor runs a fixed range of Kubernetes minors, and Renovate
+# knows nothing about it: it proposes the next kubelet the day it is published,
+# with every other check green. tuppr would then start an upgrade the nodes
+# cannot take. Nothing offline catches it either -- `talosctl gen config` and
+# `talosctl validate --strict` both accept an out-of-range version (tried on
+# v1.14.8 with v1.38.0); only `talosctl upgrade-k8s` refuses, against a live
+# cluster.
+#
+# HOW. The range is Talos's own, read from the release that is pinned:
+# pkg/machinery/compatibility/talos<MAJOR><MINOR>/ in siderolabs/talos, at the
+# pinned tag. That is the table `upgrade-k8s` enforces. Fetched from
+# raw.githubusercontent.com, which is not the rate-limited GitHub API.
+#
+# Usage:
+#   talos-kubernetes-compat                     check the pins in this checkout
+#   talos-kubernetes-compat <talos> <kubernetes>  check one pair (for testing)
+#
+# The pins, each read in all three places they are written (they are meant to
+# agree; `mise run talos:validate-config` is what fails when they do not, so
+# here every Talos pin is simply checked against every Kubernetes pin):
+#   talos/topf.yaml                                  talosVersion, kubernetesVersion
+#   versions.env                                     TALOS_VERSION, KUBERNETES_VERSION
+#   kubernetes/apps/system-upgrade/upgrades/*.yaml   tuppr's two upgrade CRs
+#
+# Fails closed: a pin that cannot be read, or a table that cannot be fetched or
+# parsed, is a failure, never a pass.
+#
+# Needs `curl`, and `yq` (mikefarah) unless a pair is given.
+# Exit codes: 0 supported, 1 not supported or could not tell, 2 usage error.
+set -euo pipefail
+
+TALOS_SOURCE="${TALOS_SOURCE:-https://raw.githubusercontent.com/siderolabs/talos}"
+
+annotate() { # level message
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    echo "::$1::$2"
+  else
+    echo "$1: $2" >&2
+  fi
+}
+
+# curl with three attempts, so one hiccup does not fail a pull request.
+fetch() { # url
+  local attempt
+  for attempt in 1 2 3; do
+    if curl -fsSL --max-time 30 "$1"; then
+      return 0
+    fi
+    sleep $((attempt * 5))
+  done
+  return 1
+}
+
+# True when $1 <= $2, as versions.
+version_le() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" == "$1" ]]; }
+
+check_pair() { # talos kubernetes
+  local talos="${1#v}" kubernetes="${2#v}" major minor url table min max
+  if [[ ! "${talos}" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+ ]]; then
+    annotate error "Talos version '$1' is not a version."
+    return 1
+  fi
+  major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}"
+  if [[ ! "${kubernetes}" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+    annotate error "Kubernetes version '$2' is not a version."
+    return 1
+  fi
+
+  url="${TALOS_SOURCE}/v${talos}/pkg/machinery/compatibility/talos${major}${minor}/talos${major}${minor}.go"
+  if ! table="$(fetch "${url}")"; then
+    annotate error "Could not fetch Talos v${talos}'s Kubernetes compatibility table (${url}), so cannot tell whether Kubernetes v${kubernetes} is supported."
+    return 1
+  fi
+  min="$(sed -n 's/^var MinimumKubernetesVersion = semver\.MustParse("\([0-9.]*\)")$/\1/p' <<<"${table}")"
+  max="$(sed -n 's/^var MaximumKubernetesVersion = semver\.MustParse("\([0-9.]*\)")$/\1/p' <<<"${table}")"
+  if [[ -z "${min}" || -z "${max}" ]]; then
+    annotate error "Could not read the Kubernetes range out of ${url}: the file's layout changed. Fix scripts/talos-kubernetes-compat."
+    return 1
+  fi
+
+  if version_le "${min}" "${kubernetes}" && version_le "${kubernetes}" "${max}"; then
+    echo "Talos v${talos} supports Kubernetes v${kubernetes} (range ${min} to ${max})."
+    return 0
+  fi
+  annotate error "Talos v${talos} does not support Kubernetes v${kubernetes}: it runs ${min} to ${max}. Upgrade Talos first, in its own pull request."
+  return 1
+}
+
+if (($# == 2)); then
+  check_pair "$1" "$2"
+  exit
+elif (($# != 0)); then
+  echo "usage: talos-kubernetes-compat [<talos-version> <kubernetes-version>]" >&2
+  exit 2
+fi
+
+command -v yq >/dev/null || { echo "talos-kubernetes-compat: yq not found" >&2; exit 2; }
+root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+upgrades="${root}/kubernetes/apps/system-upgrade/upgrades"
+
+failures=0
+talos_pins=()
+kubernetes_pins=()
+pin() { # array-name description value
+  local -n pins="$1"
+  if [[ -z "$3" || "$3" == "null" ]]; then
+    annotate error "No version found in $2."
+    failures=$((failures + 1))
+    return
+  fi
+  pins+=("$3")
+}
+
+pin talos_pins "talos/topf.yaml talosVersion" "$(yq '.talosVersion' "${root}/talos/topf.yaml")"
+pin talos_pins "versions.env TALOS_VERSION" "$(sed -n 's/^TALOS_VERSION=//p' "${root}/versions.env")"
+pin talos_pins "tuppr's TalosUpgrade" "$(yq 'select(.kind == "TalosUpgrade") | .spec.talos.version' "${upgrades}/talos.yaml")"
+pin kubernetes_pins "talos/topf.yaml kubernetesVersion" "$(yq '.kubernetesVersion' "${root}/talos/topf.yaml")"
+pin kubernetes_pins "versions.env KUBERNETES_VERSION" "$(sed -n 's/^KUBERNETES_VERSION=//p' "${root}/versions.env")"
+pin kubernetes_pins "tuppr's KubernetesUpgrade" "$(yq 'select(.kind == "KubernetesUpgrade") | .spec.kubernetes.version' "${upgrades}/kubernetes.yaml")"
+
+# Each distinct pair once: normally there is exactly one.
+while IFS= read -r talos; do
+  while IFS= read -r kubernetes; do
+    check_pair "${talos}" "${kubernetes}" || failures=$((failures + 1))
+  done < <(printf '%s\n' "${kubernetes_pins[@]}" | sort -u)
+done < <(printf '%s\n' "${talos_pins[@]}" | sort -u)
+
+if ((failures)); then
+  exit 1
+fi

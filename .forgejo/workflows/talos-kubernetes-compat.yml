@@ -1,0 +1,58 @@
+---
+# Fails a pull request whose Kubernetes (kubelet) version the pinned Talos
+# release does not support. See scripts/talos-kubernetes-compat for why nothing
+# else catches it and where the supported range comes from.
+#
+# The case it exists for: Renovate proposing kubelet v1.38.0 while the nodes
+# were on Talos v1.14.8, which runs Kubernetes 1.32 to 1.37. Every check was
+# green. It also runs for a Talos bump, which can raise the MINIMUM Kubernetes
+# version past the one pinned.
+#
+# Forge-only. Renovate, which opens these pull requests, runs on the forge.
+#
+# NOT a required status (stacks/system/forgejo-github-mirror.ts): it runs only
+# for the paths below, and a required pattern no status matches blocks every
+# other pull request. Renovate waits for it where it runs, since it waits for
+# every status -- the same arrangement as ./image-check.yml.
+name: "Talos Kubernetes Compat"
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - talos/topf.yaml
+      - versions.env
+      - kubernetes/apps/system-upgrade/upgrades/**
+      - scripts/talos-kubernetes-compat
+      - .forgejo/workflows/talos-kubernetes-compat.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compat:
+    name: Kubelet on Talos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Forgejo hands a workflow the branch as pushed, and Renovate leaves a
+      # branch behind main until it conflicts (see ./flate.yml). The two pins
+      # move in separate pull requests, so without this a kubelet bump would be
+      # checked against the Talos version its branch started from, not main's.
+      - name: Merge the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          git config user.name "talos-kubernetes-compat"
+          git config user.email "talos-kubernetes-compat@noreply.forgejo.invalid"
+          git merge --quiet --no-edit "origin/${BASE_REF}"
+
+      - name: Check the Kubernetes version against Talos
+        run: scripts/talos-kubernetes-compat
