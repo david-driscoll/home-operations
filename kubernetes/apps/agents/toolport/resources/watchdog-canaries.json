@@ -27,5 +27,5 @@
   "context7": { "tool": "context7__resolve_library_id", "args": { "libraryName": "react", "query": "hooks" }, "everyChecks": 6 },
   "nuget": { "tool": "nuget__get_latest_package_version", "args": { "packageId": "Newtonsoft.Json" }, "everyChecks": 6 },
   "degoog": { "tool": "degoog__search", "args": { "query": "example" }, "everyChecks": 6 },
-  "agent-browser": { "tool": "agent_browser__browser_tabs", "args": { "action": "list" } }
+  "agent-browser": { "tool": "agent_browser__browser_tabs", "args": { "action": "list" }, "everyChecks": 6 }
 }
