@@ -81,7 +81,7 @@ spec:
               # the Funnel canary red (definition.yaml) and fires
               # PostizMediaPatchNotApplied. Then fix the sed pattern -- or, if
               # upstream now has its own UPLOAD_PUBLIC_URL, delete the patch.
-              tag: v2.26.4@sha256:cf0d1bb5be39dc5bbebbae9ba054045df4d78ac74504d7fd49812c144859d230
+              tag: v2.27.0@sha256:3a4a731bc4c65f8acc7462c04ad891048843bd4c60665309c8a49157322871ad
               pullPolicy: IfNotPresent
             envFrom:
               - secretRef:
