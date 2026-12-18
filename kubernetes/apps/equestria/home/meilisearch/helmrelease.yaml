@@ -69,7 +69,7 @@ spec:
     # chart has no separate `image.digest` key.
     image:
       repository: docker.io/getmeili/meilisearch
-      tag: v1.60.1
+      tag: v1.60.2
       pullPolicy: IfNotPresent
     auth:
       existingMasterKeySecret: meilisearch-env
