@@ -31,7 +31,7 @@ flux2 = "2.10.2"
 age = "1.4.0"
 # The OpenBao CLI, for bootstrap/openbao/*.sh and `mise run bao:policies`.
 # Same version as the server (kubernetes/apps/kube-system/openbao/helmrelease.yaml).
-openbao = "v2.7.3"
+openbao = "v2.7.4"
 gh = "2.108.0"
 # Git hook manager (see .config/hk.pkl). MUST stay pinned here: hk registers
 # itself as `hk run pre-commit --from-hook` via git config, and an unpinned mise
