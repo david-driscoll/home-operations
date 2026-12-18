@@ -743,13 +743,46 @@
     {
       description: "Siderolabs Kubernetes",
       groupName: "Siderolabs Kubernetes",
+      // And `kubectl` -- the mise pins (.config/mise.toml and paseo's
+      // mise.toml), which Renovate names by the mise tool name. On its own it
+      // raised v1.38.0 as a second PR beside the kubelet one, and could merge
+      // a minor ahead of the cluster. The rule below makes it follow kubelet.
       matchDepNames: [
-        "ghcr.io/siderolabs/kubelet"
+        "ghcr.io/siderolabs/kubelet",
+        "kubectl",
       ],
       group: {
         commitMessageTopic: "{{{groupName}}} group {{#if isDigest}}( {{{currentDigestShort}}} → {{{newDigestShort}}} ){{else}}( {{{currentVersion}}} → {{{newVersion}}} ){{/if}}",
         commitMessageExtra: "",
       },
+    },
+    {
+      // Grouping alone only shares a branch: mise looks kubectl up in
+      // kubernetes/kubernetes tags, which lead the Siderolabs kubelet image,
+      // so the group PR would open with kubectl alone and move the CLI first.
+      // Looking kubectl up in the kubelet image instead means it is offered a
+      // version only once that kubelet exists, in the same run and with the
+      // same release date, so both land in one PR.
+      //
+      // The dep keeps its name (`kubectl`) and its `1.2.3` spelling: the
+      // image tags are `v1.2.3`, hence extractVersion. semver, because the
+      // docker datasource would otherwise bring docker versioning with it.
+      // No digest: a mise pin has nowhere to put one.
+      //
+      // Above the pinDigest and ghcr-release-date rules on purpose: both
+      // match on the `docker` datasource this one sets.
+      description: "kubectl follows the Siderolabs kubelet image",
+      matchManagers: [
+        "mise"
+      ],
+      matchDepNames: [
+        "kubectl"
+      ],
+      overrideDatasource: "docker",
+      overridePackageName: "ghcr.io/siderolabs/kubelet",
+      extractVersion: "^v(?<version>.+)$",
+      versioning: "semver",
+      pinDigests: false,
     },
     {
       description: "Tailscale",
