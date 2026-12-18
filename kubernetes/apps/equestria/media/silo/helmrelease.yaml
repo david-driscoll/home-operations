@@ -86,7 +86,7 @@ spec:
               SILO_DB_MAX_CONNECTIONS: "20"
               # Index 17 -- see the allocation table in
               # apps/database/valkey/helmrelease.yaml. Passwordless, no TLS.
-              REDIS_URL: redis://valkey.database.svc.cluster.local:6379/17
+              REDIS_URL: &redis redis://valkey.database.svc.cluster.local:6379/17
               SILO_SEARCH_PROVIDER: meilisearch
               SILO_MEILISEARCH_URL: http://meilisearch.${CLUSTER_CNAME}.svc.cluster.local:7700
 
@@ -303,6 +303,95 @@ spec:
                     matchLabels:
                       app.kubernetes.io/controller: transcode
 
+      # ── Proxy nodes: stream egress off the server ─────────────────────────
+      #
+      # A proxy delivers streams and downloads to clients so they do not all
+      # leave from the server pod (https://siloserver.org/docs/transcode-nodes,
+      # "Choose a node type"). Clients connect to a proxy DIRECTLY, at its
+      # public URL -- so each pod gets its own hostname and Service (routes
+      # below), not one load-balanced name. No GPU, so they run anywhere.
+      #
+      # Unlike transcode nodes, a proxy needs the server's SECRET_KEY,
+      # DATABASE_URL and the same Redis database, plus the media at the same
+      # /media path. No key: SILO_NODE_REGISTER adds its own entry under
+      # Admin > Playback > Nodes at SILO_NODE_URL.
+      proxy:
+        type: statefulset
+        replicas: 2
+        annotations:
+          reloader.stakater.com/auto: "true"
+        statefulset:
+          podManagementPolicy: Parallel
+          serviceName:
+            identifier: proxy-nodes
+        containers:
+          app:
+            image:
+              repository: ghcr.io/silo-server/silo-server
+              tag: build-3539@sha256:4c6516b560b3f31dcf78e10238d7514e28a2d0fdd3767efae9780e78a7559c48
+            command: ["silo"]
+            env:
+              TZ: ${TIMEZONE}
+              MODE: proxy
+              PORT: &proxy-port 8083
+              SILO_NODE_NAME:
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+              # What the server and the other nodes call; stable per pod.
+              SILO_NODE_URL: http://$(SILO_NODE_NAME).${APP}-proxy-nodes.${CLUSTER_CNAME}.svc.cluster.local:8083
+              # What clients are sent to: silo-proxy-0/1 (routes below).
+              SILO_NODE_PUBLIC_URL: https://$(SILO_NODE_NAME).${ROOT_DOMAIN}
+              SILO_NODE_REGISTER: "true"
+              REDIS_URL: *redis
+              MEDIA_CONTAINER_ROOT: /media
+              SILO_PLUGIN_CACHE_DIR: /tmp/silo-plugins
+              SILO_TRUSTED_PROXIES: 10.206.0.0/16
+              SILO_LOG_FORMAT: json
+              SILO_NET_TCP_CONGESTION: "off"
+              SILO_NET_TCP_SEND_BUFFER: "off"
+            envFrom:
+              # SECRET_KEY + DATABASE_URL must be the server's. The rest of
+              # ${APP}-env is unused here but harmless.
+              - secretRef:
+                  name: ${APP}-env
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: *proxy-port
+                  periodSeconds: 30
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: *proxy-port
+                  periodSeconds: 15
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+        pod:
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/controller: proxy
+
     defaultPodOptions:
       securityContext:
         # 568 is the estate's media user (media/jellyfin); 44/109 are
@@ -348,6 +437,34 @@ spec:
           http:
             port: *node-port
 
+      # Headless: silo-proxy-0/1 DNS names (SILO_NODE_URL) + metrics scrape.
+      proxy-nodes:
+        forceRename: ${APP}-proxy-nodes
+        controller: proxy
+        type: ClusterIP
+        clusterIP: None
+        publishNotReadyAddresses: true
+        ports:
+          http:
+            port: *proxy-port
+      # One Service per proxy pod, for its own public hostname.
+      proxy-0:
+        forceRename: ${APP}-proxy-0
+        controller: proxy
+        extraSelectorLabels:
+          statefulset.kubernetes.io/pod-name: ${APP}-proxy-0
+        ports:
+          http:
+            port: *proxy-port
+      proxy-1:
+        forceRename: ${APP}-proxy-1
+        controller: proxy
+        extraSelectorLabels:
+          statefulset.kubernetes.io/pod-name: ${APP}-proxy-1
+        ports:
+          http:
+            port: *proxy-port
+
     serviceMonitor:
       # The upstream rules (./prometheusrule.yaml) select `job="silo"`, and
       # the docs say not to relabel `role`. Both monitors write job=silo so
@@ -369,6 +486,16 @@ spec:
       transcode:
         service:
           identifier: transcode-nodes
+        endpoints:
+          - port: http
+            scheme: http
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s
+            relabelings: *job
+      proxy:
+        service:
+          identifier: proxy-nodes
         endpoints:
           - port: http
             scheme: http
@@ -429,6 +556,27 @@ spec:
           - backendRefs:
               - identifier: app
                 port: *abs-port
+            filters: *filters
+      # Proxy public URLs (SILO_NODE_PUBLIC_URL), one hostname per pod.
+      proxy-0:
+        parentRefs: *parentRefs
+        hostnames:
+          - "${APP}-proxy-0.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - backendRefs:
+              - identifier: proxy-0
+                port: *proxy-port
+            filters: *filters
+      proxy-1:
+        parentRefs: *parentRefs
+        hostnames:
+          - "${APP}-proxy-1.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - backendRefs:
+              - identifier: proxy-1
+                port: *proxy-port
             filters: *filters
 
     persistence:
