@@ -213,9 +213,9 @@ url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/463101262"
 provenance = "github-attestations"
 
 [[tools.dotnet]]
-version = "10.0.404"
+version = "11.0.101"
 backend = "core:dotnet"
-specifiers = ["10.0.404"]
+specifiers = ["11.0.101"]
 
 [[tools.flux2]]
 version = "2.10.2"
