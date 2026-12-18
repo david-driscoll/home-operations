@@ -86,6 +86,17 @@ resources:
   # that deletes media, edits the DB raw, or touches users/plugin code. See
   # the file's header.
   - ./tdarr.yaml
+  # Silo, Jellyfin and Plex in the toolport-media GROUP (not agent-tools):
+  # the media vMCP doors serve them, as they serve the arr-mcp entries, and
+  # toolport's own registry does not list them. Silo is a generic
+  # OpenAPI-to-MCP converter in dynamic mode, whose API key must be in OpenBao
+  # before this merges (this Kustomization is `wait: true`). Jellyfin's
+  # bearer is injected by the vMCP. Plex's delete tools are hidden by an
+  # allow-list. Each file carries a NetworkPolicy admitting only the two
+  # media doors -- see the headers.
+  - ./silo.yaml
+  - ./jellyfin.yaml
+  - ./plex.yaml
   # Home Assistant's admin surface (integrations, registries, automations),
   # next to the Assist-only /api/mcp that toolport calls directly. Writes on,
   # including configuration.yaml editing and the file tools; full backups

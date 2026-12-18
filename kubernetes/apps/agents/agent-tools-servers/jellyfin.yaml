@@ -1,0 +1,204 @@
+---
+# No `yaml-language-server: $schema=` line -- see ./docs.yaml.
+#
+# jellyfin-mcp (github.com/jaredtrent/jellyfin-mcp, Go, MIT): Jellyfin's
+# library, metadata, playback, logs, tasks and users as 25 tools. Not the
+# arr-mcp `arr-jellyfin` entry (../toolport-mcp/server-entries.yaml), which
+# answers the *arr side and only reads Jellyfin for its joins; this one is
+# Jellyfin's own surface.
+#
+# STREAMABLE HTTP, NOT STDIO. It is built on the official Go SDK (go-sdk
+# v1.9.1), which refuses calls before `initialize` -- the stdio trap
+# docs/kubernetes/agentboard-mcp.md describes, and the reason ./technitium.yaml
+# runs HTTP too.
+#
+# A BEARER IS MANDATORY: the server refuses to start on a non-loopback address
+# without one (internal/server/server.go). The token is minted in-cluster
+# (the Password generator below) and lives in ONE Secret with two keys --
+# HTTP_TOKEN for the server, and `authorization` (`Bearer <token>`) for the
+# MCPExternalAuthConfig. The vMCP doors apply that headerInjection when they
+# discover this server as a backend (an MCPServer does not apply it itself;
+# see the MCPExternalAuthConfig CRD's `type` doc), which is the same path the
+# arr-mcp entries' bearers take.
+#
+# --disable-destructive: deletes, metadata and image replacements, restores,
+# plugin removals, restarts, shutdowns, API-key creation, and password,
+# policy and configuration changes are all refused. Every other write --
+# favourites, played state, playlists, collections, scans, remote playback --
+# still works, and confirms through MCP elicitation where the client supports
+# it.
+#
+# JELLYFIN_API_KEY is the key arr-mcp-jellyfin already reads (property
+# `token`, not `apikey` -- see
+# ../../equestria/media/arr-mcp-jellyfin/externalsecret.yaml). It is
+# admin-scoped, so JELLYFIN_USER_ID pins user-scoped calls to `david`, the one
+# administrator, as arr-mcp-jellyfin does.
+#
+# Jellyfin is NOT excluded from the nightly 01:00-07:00 Eastern shed: tool
+# calls fail in that window, and the server itself keeps running.
+#
+# IN THE toolport-media GROUP -- see ./silo.yaml's header.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServer
+metadata:
+  name: toolhive-jellyfin
+spec:
+  image: ghcr.io/jaredtrent/jellyfin-mcp:2026.1217.1@sha256:db311aa33d3275d9c6f1f68e2ac73bc1658e36d9a8623cb1dadb838d1356c0e1
+  transport: streamable-http
+  proxyPort: 8080
+  mcpPort: 8080
+  groupRef:
+    name: toolport-media
+  externalAuthConfigRef:
+    name: toolhive-jellyfin
+  # The image's ENTRYPOINT is the binary; these replace its CMD
+  # (`--http --addr 0.0.0.0:8080`) to add --disable-destructive.
+  args:
+    - --http
+    - --addr
+    - 0.0.0.0:8080
+    - --disable-destructive
+  env:
+    - name: JELLYFIN_URL
+      value: http://jellyfin.equestria.svc.cluster.local:8096
+    - name: JELLYFIN_USER_ID
+      value: david
+    - name: TZ
+      value: America/New_York
+  podTemplateSpec:
+    # Reloader on the pod template, not the Secret -- see ./context7.yaml.
+    metadata:
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      containers:
+        - name: mcp
+          env:
+            - name: JELLYFIN_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: toolhive-jellyfin
+                  key: JELLYFIN_API_KEY
+            - name: HTTP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: toolhive-jellyfin-token
+                  key: HTTP_TOKEN
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: toolhive-jellyfin
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: Authorization
+    valueSecretRef:
+      name: toolhive-jellyfin-token
+      key: authorization
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/refs/heads/main/generators.external-secrets.io/password_v1alpha1.json
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: toolhive-jellyfin-token
+spec:
+  length: 48
+  digits: 12
+  symbols: 0
+  noUpper: false
+  allowRepeat: true
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/external-secrets.io/externalsecret_v1.json
+#
+# The server's own bearer. `CreatedOnce` because each generator call mints a
+# new value -- the same reason as ../toolport/externalsecret.yaml. To rotate,
+# delete the Secret: ESO re-mints, Reloader rolls this server, and the vMCP
+# doors pick the new header up when their pods restart.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: toolhive-jellyfin-token
+spec:
+  refreshPolicy: CreatedOnce
+  refreshInterval: "0"
+  target:
+    name: toolhive-jellyfin-token
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        HTTP_TOKEN: "{{ .password }}"
+        authorization: "Bearer {{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: toolhive-jellyfin-token
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/external-secrets.io/externalsecret_v1.json
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: toolhive-jellyfin
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  refreshPolicy: Periodic
+  refreshInterval: 1h
+  target:
+    name: toolhive-jellyfin
+    creationPolicy: Owner
+    template:
+      data:
+        JELLYFIN_API_KEY: "{{ .token }}"
+  data:
+    - secretKey: token
+      remoteRef:
+        key: clusters/equestria/apps/jellyfin/api-key
+        property: token
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/master/networkpolicy-networking-k8s-io-v1.json
+#
+# The two toolport-media vMCP doors and this server's own proxy -- see
+# ./silo.yaml. The bearer is a second lock, not a reason to drop this one.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toolhive-jellyfin-allow-media-vmcp
+spec:
+  podSelector:
+    matchLabels:
+      toolhive-name: toolhive-jellyfin
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [virtualmcpserver]
+              - key: toolhive-name
+                operator: In
+                values: [toolport-media-mcp, toolport-media-internal]
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchLabels:
+              toolhive-name: toolhive-jellyfin
+      ports:
+        - protocol: TCP
+          port: 8080
