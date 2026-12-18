@@ -192,20 +192,28 @@ spec:
 
       # ── Transcode nodes on othalla + pegasus ──────────────────────────────
       #
-      # REPLICAS 0 UNTIL THEIR KEYS EXIST. Each node needs its own key, issued
-      # in Admin > Playback > Nodes once the server above is running; the
-      # follow-up is in the header of ./externalsecret.yaml.
+      # Two nodes, one per N150 control plane. Each has its own key, issued in
+      # Admin > Playback > Nodes and picked by ordinal from the ${APP}-transcode
+      # Secret (./externalsecret.yaml, ./resources/transcode-node.sh).
       #
       # Transcode nodes need no database, Redis or SECRET_KEY -- only the core
       # URL and their key. They read sources straight off truenas-media at the
       # same /media path as the server (source access: local).
-      silo-transcode:
+      #
+      # Controller key `transcode`, not `silo-transcode`: the first version
+      # rendered `silo-silo-transcode` with `serviceName: silo`, and a
+      # StatefulSet's serviceName cannot change in place. Renaming replaced the
+      # (empty, replicas 0) StatefulSet with `silo-transcode` on the headless
+      # Service below, which gives each pod a DNS name that survives restarts.
+      transcode:
         type: statefulset
-        replicas: 0
+        replicas: 2
         annotations:
           reloader.stakater.com/auto: "true"
         statefulset:
           podManagementPolicy: Parallel
+          serviceName:
+            identifier: transcode-nodes
         containers:
           app:
             image:
@@ -218,15 +226,15 @@ spec:
               MODE: transcode
               PORT: &node-port 8082
               SILO_CORE_URL: http://${APP}.${CLUSTER_CNAME}.svc.cluster.local:8080
-              POD_IP:
-                valueFrom:
-                  fieldRef:
-                    fieldPath: status.podIP
               SILO_NODE_NAME:
                 valueFrom:
                   fieldRef:
                     fieldPath: metadata.name
-              SILO_NODE_URL: http://$(POD_IP):8082
+              # Stable per-pod DNS from the headless Service, NOT the pod IP:
+              # the server calls each node at this address, and an IP changes
+              # on every restart. This is also the address to enter in
+              # Admin > Playback > Nodes.
+              SILO_NODE_URL: http://$(SILO_NODE_NAME).${APP}-transcode-nodes.${CLUSTER_CNAME}.svc.cluster.local:8082
               SILO_NODE_SOURCE_ACCESS: local
               SILO_NODE_HW_ACCEL: qsv
               SILO_NODE_HW_DEVICE: /dev/dri/renderD128
@@ -293,7 +301,7 @@ spec:
                 - topologyKey: kubernetes.io/hostname
                   labelSelector:
                     matchLabels:
-                      app.kubernetes.io/controller: silo-transcode
+                      app.kubernetes.io/controller: transcode
 
     defaultPodOptions:
       securityContext:
@@ -325,9 +333,17 @@ spec:
             port: *abs-port
           metrics:
             port: 9091
-      transcode:
-        controller: silo-transcode
+      # Headless: gives silo-transcode-0/1 their DNS names (SILO_NODE_URL)
+      # and is what the transcode ServiceMonitor scrapes. A NEW Service rather
+      # than the old ClusterIP `silo-transcode` turned headless -- clusterIP is
+      # immutable, so Helm could not patch it.
+      transcode-nodes:
+        forceRename: ${APP}-transcode-nodes
+        controller: transcode
         type: ClusterIP
+        clusterIP: None
+        # The server registers a node while it starts, before readiness.
+        publishNotReadyAddresses: true
         ports:
           http:
             port: *node-port
@@ -352,7 +368,7 @@ spec:
                 replacement: silo
       transcode:
         service:
-          identifier: transcode
+          identifier: transcode-nodes
         endpoints:
           - port: http
             scheme: http
@@ -457,18 +473,17 @@ spec:
         name: ${APP}-scripts
         defaultMode: 0555
         advancedMounts:
-          silo-transcode:
+          transcode:
             app:
               - path: /scripts
                 readOnly: true
-      # node-key-0 / node-key-1, from the follow-up ExternalSecret (header of
-      # ./externalsecret.yaml). Until it exists the controller stays at
-      # replicas 0, so nothing waits on the missing Secret.
+      # node-key-0 / node-key-1, from the ${APP}-transcode ExternalSecret
+      # (./externalsecret.yaml).
       node-keys:
         type: secret
         name: ${APP}-transcode
         advancedMounts:
-          silo-transcode:
+          transcode:
             app:
               - path: /run/secrets/silo-node
                 readOnly: true
