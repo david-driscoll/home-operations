@@ -177,7 +177,7 @@ export class NetbirdServer extends ComponentResource {
       "compose.yaml": composeFile,
       ".env": dotEnv,
       "config.yaml": config,
-      "dashboard.env": output(args.domain).apply(domain => renderDashboardEnv({ domain })),
+      "dashboard.env": all([args.domain, output(args.relays ?? [])]).apply(([domain, relays]) => renderDashboardEnv({ domain, relays })),
       ...(metrics ? { "alloy.alloy": all([metrics.remoteWriteUrl, metrics.region]).apply(([remoteWriteUrl, region]) => renderAlloyConfig({ host: metrics.host, remoteWriteUrl, region, relay: !!args.relay })) } : {}),
       ...(args.relay ? { "relay.env": secret(all([args.relay.domain, args.secrets.relayAuthSecret]).apply(([domain, authSecret]) => renderRelayEnv({ domain, authSecret }))) } : {}),
       // CrowdSec (crowdsec.ts). The two secrets go by stdin like the rest.

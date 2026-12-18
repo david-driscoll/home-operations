@@ -161,9 +161,20 @@ ${relayBlock}  metricsPort: 9090
 `;
 }
 
-/** `dashboard.env`: the dashboard's endpoints and its client of the embedded IdP. No secrets. */
-export function renderDashboardEnv(args: { domain: string }): string {
+/**
+ * `dashboard.env`: the dashboard's endpoints and its client of the embedded IdP. No secrets.
+ *
+ * `relays` are the standalone relays the server lists. The dashboard's browser
+ * client (SSH, RDP and VNC from the Peers page) reaches every peer through a
+ * relay's WebSocket, and the image's Content-Security-Policy lets `connect-src`
+ * reach only the management origin, which is where the embedded relay would
+ * be. A standalone relay has its own name, so each goes in NETBIRD_CSP
+ * (docker/init_react_envs.sh appends it to the policy); without it the browser
+ * blocks the socket and every session ends in "Could not reach the peer".
+ */
+export function renderDashboardEnv(args: { domain: string; relays?: (string | RelayEndpoint)[] }): string {
   const origin = `https://${args.domain}`;
+  const relaySockets = (args.relays ?? []).map(relay => `wss://${bareHostname(relayEndpoint(relay).host)}`);
   return `# Rendered by stacks/netbird-edge (Pulumi). Edits on the VM are overwritten.
 NETBIRD_MGMT_API_ENDPOINT=${origin}
 NETBIRD_MGMT_GRPC_API_ENDPOINT=${origin}
@@ -177,7 +188,7 @@ AUTH_REDIRECT_URI=/nb-auth
 AUTH_SILENT_REDIRECT_URI=/nb-silent-auth
 NGINX_SSL_PORT=443
 LETSENCRYPT_DOMAIN=none
-`;
+${relaySockets.length > 0 ? `NETBIRD_CSP=${relaySockets.join(" ")}\n` : ""}`;
 }
 
 /**

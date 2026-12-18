@@ -67,6 +67,20 @@ describe("renderDashboardEnv", () => {
   it("leaves TLS to Traefik", () => {
     assert.equal(vars.LETSENCRYPT_DOMAIN, "none");
   });
+
+  it("adds nothing to the CSP while the relay is the embedded one, on the management origin", () => {
+    assert.equal(vars.NETBIRD_CSP, undefined);
+  });
+
+  it("lets the browser client open a WebSocket to each standalone relay", () => {
+    const withRelays = renderDashboardEnv({ domain: "netbird.example.test", relays: ["relay-a.example.test", { host: "relay-home.example.test", stun: false }] });
+    assert.match(withRelays, /^NETBIRD_CSP=wss:\/\/relay-a\.example\.test wss:\/\/relay-home\.example\.test$/m);
+    assert.ok(withRelays.endsWith("\n"));
+  });
+
+  it("refuses a relay that is not a bare hostname, which would write into the CSP header", () => {
+    assert.throws(() => renderDashboardEnv({ domain: "netbird.example.test", relays: ["relay.example.test; script-src *"] }), /not a bare hostname/);
+  });
 });
 
 describe("parseSetupResponse", () => {
