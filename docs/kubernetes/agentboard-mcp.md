@@ -130,7 +130,7 @@ profile lists its servers and their tool counts.
 | `media` | `teamarr`, `tdarr`, `maintainerr`; **beside toolport:** `arr-plex`, `arr-jellyfin`, `ecm`, `crosswatch` |
 | `postgres` | `postgres` — every database, tools per database |
 | `research` | `context7`, `nuget`, `degoog`; **beside toolport:** `microsoft-docs` |
-| `browser` | `agent-browser` — the shared, human-logged-in agent browser; 16 allow-listed Playwright tools through `agent-tools-servers/agent-browser.yaml`. Agents follow the **Agent browser rules** in the `toolport` skill |
+| `browser` | `agent-browser` — the shared, human-logged-in agent browser; 16 allow-listed Playwright tools through `agent-tools-servers/agent-browser.yaml`. Agents load the `agent-browser` skill first |
 
 **Beside toolport** means an `MCPServerEntry` in the profile's MCPGroup
 ([`toolport-mcp/server-entries.yaml`](../../kubernetes/apps/agents/toolport-mcp/server-entries.yaml)),

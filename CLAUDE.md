@@ -106,7 +106,7 @@ through the **`toolport-*` MCP servers**, one per profile: `toolport-infrastruct
 Assistant), `toolport-media` (the *arr stack, ECM, Teamarr, Tdarr, Maintainerr — IPTV in
 `docs/kubernetes/iptv.md`), `toolport-postgres` (every database),
 `toolport-research` (docs search, Context7, Microsoft Learn) and `toolport-browser`
-(the logged-in agent browser; its rules are in the skill). Load the `toolport`
+(the logged-in agent browser; load the `agent-browser` skill first). Load the `toolport`
 skill first: discovery is lazy, so you search a profile's tools and then call them.
 
 - **`Needs authentication` on a `toolport-*` server in this pod is never a login

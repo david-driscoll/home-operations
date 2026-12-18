@@ -14,6 +14,7 @@
   "DefaultPopupsSetting": 1,
   "DownloadRestrictions": 1,
   "DownloadDirectory": "/home/neko/Downloads",
+  "AlwaysOpenPdfExternally": true,
   "PromptForDownloadLocation": false,
   "AllowFileSelectionDialogs": false,
   "BookmarkBarEnabled": false,

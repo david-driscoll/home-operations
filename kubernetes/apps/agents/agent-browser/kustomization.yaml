@@ -15,6 +15,11 @@ configMapGenerator:
   # substitution off: supervisord's %(ENV_...)s placeholders are not Flux
   # variables. subPath mounts never see ConfigMap updates, so the controller's
   # reloader annotation restarts the pod instead.
+  #
+  # AlwaysOpenPdfExternally: Chromium's PDF viewer is opaque to the agent's
+  # Playwright tools (no accessibility tree, no scrolling), so PDFs download to
+  # the share instead, where an agent reads them as files. See the
+  # agent-browser skill.
   - name: agent-browser-chromium
     files:
       - chromium.conf=./resources/chromium.conf

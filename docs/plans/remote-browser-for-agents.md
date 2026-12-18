@@ -336,7 +336,11 @@ All design questions were settled on 2026-12-16 (§4.0). These are facts to conf
 6. Agent downloads. Attached over DevTools, Playwright has Chromium write a download into Playwright's
    `TMPDIR`, then `saveAs()` copies it to `--output-dir`. PR 1 mounts the downloads volume at
    `/home/neko/Downloads` in both containers and sets `TMPDIR` there, so the two paths match.
-   Check that an agent-clicked PDF appears under `agent/`.
+   Check that an agent-clicked PDF appears under `agent/`. **Settled 2026-12-18: it does not.**
+   Chromium saves downloads itself, to `DownloadDirectory` (the share root); only Playwright's own
+   output (snapshots, screenshots, console logs) goes under `agent/<session>/`. PDFs opened in
+   Chromium's viewer were unreadable to the allow-listed tools, so `AlwaysOpenPdfExternally` now
+   makes them download. Both are in the `agent-browser` skill.
 7. Which Cilium identity authentik's VIP gets from this pod: world (the /32 rule) or `host` when the VIP
    sits on the same node. Use Hubble, then drop the rule that never matches.
 8. Whether `AGENT_BROWSER_IP` (`.199` in the LB pool) was already taken by a dynamically assigned
