@@ -10,5 +10,4 @@ resources:
   - ./flux-instance/ks.yaml
   - ./flux-operator/ks.yaml
   - ./flux-webhook-funnel/ks.yaml
-  - ./pq-canary/ks.yaml
   - ./repositories/ks.yaml
