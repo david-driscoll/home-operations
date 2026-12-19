@@ -88,7 +88,7 @@ services:
         max-file: "2"
 
   dashboard:
-    image: netbirdio/dashboard:v2.103.0@sha256:3a2dce1f6a6af53256d3607239b8024bdd8f9d80e030b51766ab0cfb5527ae94
+    image: netbirdio/dashboard:v2.103.1@sha256:ce099074c41c54e79bb60f46f34f711c588cabf42f8b56b3e10b5e8f38826319
     container_name: netbird-dashboard
     restart: unless-stopped
     networks: [netbird]
