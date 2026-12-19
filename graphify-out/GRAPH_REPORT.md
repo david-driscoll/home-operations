@@ -11,7 +11,7 @@
 - Token cost: 6,075,264 input · 1,890,975 output
 
 ## Graph Freshness
-- Built from commit: `3af2fe5a`
+- Built from commit: `ff9506cb`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -5866,8 +5866,8 @@
 4. `getPackage()` - 101 edges
 5. `getPackage()` - 99 edges
 6. `resourceOptsDefaults()` - 77 edges
-7. `getPackage()` - 65 edges
-8. `resourceOptsDefaults()` - 65 edges
+7. `resourceOptsDefaults()` - 65 edges
+8. `getPackage()` - 65 edges
 9. `getPackage()` - 59 edges
 10. `getPackage()` - 57 edges
 
@@ -5880,20 +5880,20 @@
   docs/kubernetes/pulumi-stack-artifacts.md → components/DockgeLxc.ts
 - `C1. Short-name redirect in every Traefik` --references--> `DockgeLxc`  [INFERRED]
   docs/plans/short-names.md → components/DockgeLxc.ts
-- `Layout` --references--> `stageCoderTemplate()`  [INFERRED]
-  kubernetes/apps/coder/coder/templates/README.md → components/coderTemplates.ts
+- `K. Identity for apps: nbidp` --references--> `NetbirdPrivateService`  [INFERRED]
+  docs/plans/netbird-mirror.md → dynamic/netbird/NetbirdPrivateService.ts
 
 ## Import Cycles
 - 2-file cycle: `components/helpers.ts -> dynamic/1password/OnePasswordItem.ts -> components/helpers.ts`
-- 2-file cycle: `sdks/authentik/types/input.ts -> sdks/authentik/types/output.ts -> sdks/authentik/types/input.ts`
-- 2-file cycle: `sdks/coderd/types/input.ts -> sdks/coderd/types/output.ts -> sdks/coderd/types/input.ts`
-- 2-file cycle: `sdks/forgejo/types/input.ts -> sdks/forgejo/types/output.ts -> sdks/forgejo/types/input.ts`
-- 2-file cycle: `sdks/netbird/types/input.ts -> sdks/netbird/types/output.ts -> sdks/netbird/types/input.ts`
-- 2-file cycle: `sdks/pbs/types/input.ts -> sdks/pbs/types/output.ts -> sdks/pbs/types/input.ts`
-- 2-file cycle: `sdks/tailscale/types/input.ts -> sdks/tailscale/types/output.ts -> sdks/tailscale/types/input.ts`
-- 2-file cycle: `sdks/technitium/types/input.ts -> sdks/technitium/types/output.ts -> sdks/technitium/types/input.ts`
-- 2-file cycle: `sdks/terrifi/types/input.ts -> sdks/terrifi/types/output.ts -> sdks/terrifi/types/input.ts`
 - 2-file cycle: `sdks/unifi/types/input.ts -> sdks/unifi/types/output.ts -> sdks/unifi/types/input.ts`
+- 2-file cycle: `sdks/technitium/types/input.ts -> sdks/technitium/types/output.ts -> sdks/technitium/types/input.ts`
+- 2-file cycle: `sdks/netbird/types/input.ts -> sdks/netbird/types/output.ts -> sdks/netbird/types/input.ts`
+- 2-file cycle: `sdks/coderd/types/input.ts -> sdks/coderd/types/output.ts -> sdks/coderd/types/input.ts`
+- 2-file cycle: `sdks/pbs/types/input.ts -> sdks/pbs/types/output.ts -> sdks/pbs/types/input.ts`
+- 2-file cycle: `sdks/terrifi/types/input.ts -> sdks/terrifi/types/output.ts -> sdks/terrifi/types/input.ts`
+- 2-file cycle: `sdks/authentik/types/input.ts -> sdks/authentik/types/output.ts -> sdks/authentik/types/input.ts`
+- 2-file cycle: `sdks/tailscale/types/input.ts -> sdks/tailscale/types/output.ts -> sdks/tailscale/types/input.ts`
+- 2-file cycle: `sdks/forgejo/types/input.ts -> sdks/forgejo/types/output.ts -> sdks/forgejo/types/input.ts`
 
 ## Hyperedges (group relationships)
 - **Intel GPU exporter privilege gating and scheduling dependency chain** — kubernetes_apps_observability_intel_gpu_exporter_helmrelease_cap_perfmon_gates, kubernetes_apps_observability_intel_gpu_exporter_helmrelease_gpu_intel_com_monitoring_resource, kubernetes_apps_observability_intel_gpu_exporter_ks_healthcheckexpr_inert_rationale [EXTRACTED 0.85]
@@ -28324,7 +28324,7 @@ Nodes (4): tolerations, effect, key, operator
   kubernetes/apps/kube-system/coredns/uptime.yaml · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **759 isolated node(s):** `mise-pypi-tool-environment`, `mise`, `MISE_EXPERIMENTAL`, `kubernetes-mcp-server`, `@pulumi/mcp-server` (+754 more)
+- **759 isolated node(s):** `RFC-7396`, `RFC-3339`, `RFC-2868`, `RFC-3339`, `RFC-3339` (+754 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 49257 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **410 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -28332,13 +28332,13 @@ Nodes (4): tolerations, effect, key, operator
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Phase 4: Pulumi code and cluster definitions` connect `GlobalResources` to `E. Phases`, `ref_node_fs`?**
-  _High betweenness centrality (0.006) - this node is a cross-community bridge._
-- **What connects `mise-pypi-tool-environment`, `mise`, `MISE_EXPERIMENTAL` to the rest of the system?**
+  _High betweenness centrality (0.007) - this node is a cross-community bridge._
+- **What connects `RFC-7396`, `RFC-3339`, `RFC-2868` to the rest of the system?**
   _759 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `truenas-types.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.008583690987124463 - nodes in this community are weakly interconnected._
 - **Why does `E. Phases` connect `E. Phases` to `GlobalResources`?**
-  _High betweenness centrality (0.006) - this node is a cross-community bridge._
+  _High betweenness centrality (0.007) - this node is a cross-community bridge._
 - **Should `getPackage` be split into smaller, more focused modules?**
   _Cohesion score 0.017163412127440904 - nodes in this community are weakly interconnected._
 

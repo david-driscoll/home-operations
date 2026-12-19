@@ -403,8 +403,8 @@
   },
   "docker/alpha-site/bao-standby/config/config.hcl": {
     "mtime": 1796699089.662223,
-    "seen": 1797654156.986298,
-    "ast_hash": "",
+    "seen": 1797654382.914437,
+    "ast_hash": "1154f6f2350daf5e30ee97e714603823",
     "semantic_hash": ""
   },
   "docker/alpha-site/bao-standby/restore.sh": {
@@ -415,8 +415,8 @@
   },
   "docker/alpha-site/bao-transit/config/config.hcl": {
     "mtime": 1796699089.6627123,
-    "seen": 1797654156.986302,
-    "ast_hash": "",
+    "seen": 1797654382.9144409,
+    "ast_hash": "f50b96e852f99071f9016f302a716ad0",
     "semantic_hash": ""
   },
   "docker/alpha-site/pecron-monitor/exporter/pecron_exporter.py": {
@@ -5731,8 +5731,8 @@
   },
   "kubernetes/apps/equestria/media/stremio/helmrelease.yaml": {
     "mtime": 1797634781.930383,
-    "seen": 1797654156.987179,
-    "ast_hash": "",
+    "seen": 1797654382.915479,
+    "ast_hash": "a6c30c9a54d293e922395f96de3361c6",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/stremio/ks.yaml": {
@@ -8887,8 +8887,8 @@
   },
   "kubernetes/components/common/templates/resources/kubeconfig-template.yaml": {
     "mtime": 1796699089.910472,
-    "seen": 1797654156.9879181,
-    "ast_hash": "",
+    "seen": 1797654382.916322,
+    "ast_hash": "c2ef9194a6504b419b0528702e441fd5",
     "semantic_hash": ""
   },
   "kubernetes/components/failover/fast-node-eviction/kustomization.yaml": {
@@ -9997,8 +9997,8 @@
   },
   ".vscode/mcp.json": {
     "mtime": 1796699089.634263,
-    "seen": 1797654156.986075,
-    "ast_hash": "",
+    "seen": 1797654382.9141738,
+    "ast_hash": "2e972eba37caeda14b396b5cac0245e3",
     "semantic_hash": ""
   },
   "kubernetes/apps/volsync-system/lock-canceller/unlock-stale-locks.sh": {
@@ -19753,68 +19753,68 @@
   },
   "kubernetes/apps/coder/coder/templates/modules/repository/main.tf": {
     "mtime": 1797393552.2296953,
-    "seen": 1797654156.986611,
-    "ast_hash": "",
+    "seen": 1797654382.9148102,
+    "ast_hash": "18be57610595c50febf881b970ae03be",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/ides.tf": {
     "mtime": 1796699089.7671447,
-    "seen": 1797654156.986612,
-    "ast_hash": "",
+    "seen": 1797654382.914811,
+    "ast_hash": "59ba55b96a726043afd3a76f541cc3e1",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/main.tf": {
     "mtime": 1797393552.230158,
-    "seen": 1797654156.986613,
-    "ast_hash": "",
+    "seen": 1797654382.9148118,
+    "ast_hash": "1a27761199e15e2abb57e2f3af239598",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/parameters.tf": {
     "mtime": 1796699089.7673848,
-    "seen": 1797654156.986614,
-    "ast_hash": "",
+    "seen": 1797654382.914814,
+    "ast_hash": "894b1a935520ee73a80cedd932ca4e1d",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/tools.tf": {
     "mtime": 1797393552.230414,
-    "seen": 1797654156.986615,
-    "ast_hash": "",
+    "seen": 1797654382.914815,
+    "ast_hash": "a9df7c76643c48250e156e697d67ae7a",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/variables.tf": {
     "mtime": 1796699089.7675567,
-    "seen": 1797654156.9866161,
-    "ast_hash": "",
+    "seen": 1797654382.914816,
+    "ast_hash": "325c72a57bb175c96adade6aa4a4e9b0",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/repositories/main.tf": {
     "mtime": 1796699089.7676802,
-    "seen": 1797654156.986617,
-    "ast_hash": "",
+    "seen": 1797654382.914817,
+    "ast_hash": "170623fa36fa2caa63f6da392d795be1",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/repository/main.tf": {
     "mtime": 1796699089.7678096,
-    "seen": 1797654156.986618,
-    "ast_hash": "",
+    "seen": 1797654382.914819,
+    "ast_hash": "bba0e6c751c73c8453e1d4504c68b21f",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/shared/providers.tf": {
     "mtime": 1796699089.7679305,
-    "seen": 1797654156.986619,
-    "ast_hash": "",
+    "seen": 1797654382.9148202,
+    "ast_hash": "833a5b48bedb8d59c31f8d90a13bce38",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/shared/variables.tf": {
     "mtime": 1796699089.7680078,
-    "seen": 1797654156.98662,
-    "ast_hash": "",
+    "seen": 1797654382.9148211,
+    "ast_hash": "5644b4e1ec53141b69290be3efed987a",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/shared/workspace.tf": {
     "mtime": 1796699089.768083,
-    "seen": 1797654156.986621,
-    "ast_hash": "",
+    "seen": 1797654382.9148219,
+    "ast_hash": "8ac063d67d2877abb9efe3f6d2a03cfb",
     "semantic_hash": ""
   },
   ".forgejo/workflows/merge-window.yml": {
