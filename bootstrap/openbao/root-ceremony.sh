@@ -79,8 +79,10 @@ preflight() {
   for c in bao sops jq curl python3; do command -v "$c" >/dev/null || missing+=("$c"); done
   [[ ${#missing[@]} -eq 0 ]] || die "missing command(s): ${missing[*]}"
   [[ -n "${BAO_ADDR:-}" ]] || die "BAO_ADDR is not set"
-  [[ -n "${SOPS_AGE_KEY_FILE:-}" && -f "${SOPS_AGE_KEY_FILE}" ]] \
-    || die "SOPS_AGE_KEY_FILE is unset or missing"
+  # Any source sops itself accepts: since the post-quantum move the key is a
+  # 1Password item handed over by SOPS_AGE_KEY_CMD, and a laptop has no file.
+  [[ -n "${SOPS_AGE_KEY:-}" || -n "${SOPS_AGE_KEY_CMD:-}" || ( -n "${SOPS_AGE_KEY_FILE:-}" && -f "${SOPS_AGE_KEY_FILE}" ) ]] \
+    || die "no age key: set SOPS_AGE_KEY_CMD, SOPS_AGE_KEY, or SOPS_AGE_KEY_FILE to an existing file"
   # sops resolves .sops.yaml by walking up from the CURRENT directory, not from
   # the file argument. Same trap that once initialised this cluster with
   # unrecoverable keys (see STATUS.md) — so anchor the cwd before anything else.

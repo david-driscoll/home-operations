@@ -26,7 +26,7 @@
 # credential Pulumi authenticates WITH, so it cannot live in the store it
 # unlocks (INVENTORY.md §2).
 #
-# Requires: sops, an age key (SOPS_AGE_KEY_FILE or ~/.config/sops/age/keys.txt).
+# Requires: sops, an age key (SOPS_AGE_KEY_CMD, SOPS_AGE_KEY, SOPS_AGE_KEY_FILE or ~/.config/sops/age/keys.txt).
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -65,10 +65,16 @@ command -v sops >/dev/null || die "sops is not on PATH"
 cd "${REPO_ROOT}"
 [[ -f "${APPROLE_FILE}" ]] || die "${APPROLE_FILE} not found under ${REPO_ROOT}"
 
-if [[ -n "${SOPS_AGE_KEY_FILE:-}" ]]; then
-  [[ -f "${SOPS_AGE_KEY_FILE}" ]] || die "SOPS_AGE_KEY_FILE points at ${SOPS_AGE_KEY_FILE}, which does not exist"
-elif [[ -z "${SOPS_AGE_KEY:-}" && ! -f "${HOME}/.config/sops/age/keys.txt" ]]; then
-  die "no age key — set SOPS_AGE_KEY_FILE (e.g. the repo-root age.key) or populate ~/.config/sops/age/keys.txt"
+# Any source sops itself accepts. Since the post-quantum move the key is a
+# 1Password item handed over by SOPS_AGE_KEY_CMD and a laptop has no file, while
+# .config/mise.toml still defaults SOPS_AGE_KEY_FILE to a path that may not
+# exist, so a missing file is only fatal when it is the ONLY source.
+if [[ -z "${SOPS_AGE_KEY:-}" && -z "${SOPS_AGE_KEY_CMD:-}" ]]; then
+  if [[ -n "${SOPS_AGE_KEY_FILE:-}" ]]; then
+    [[ -f "${SOPS_AGE_KEY_FILE}" ]] || die "SOPS_AGE_KEY_FILE points at ${SOPS_AGE_KEY_FILE}, which does not exist (and neither SOPS_AGE_KEY nor SOPS_AGE_KEY_CMD is set)"
+  elif [[ ! -f "${HOME}/.config/sops/age/keys.txt" ]]; then
+    die "no age key — set SOPS_AGE_KEY_CMD, SOPS_AGE_KEY or SOPS_AGE_KEY_FILE, or populate ~/.config/sops/age/keys.txt"
+  fi
 fi
 
 # --extract rather than grep/sed. sops writes YAML scalars UNQUOTED, and a

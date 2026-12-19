@@ -31,7 +31,7 @@ fetched from OpenBao instead?* If yes, it does not belong here.
 
 | Secret | Location | Consumed by | Notes |
 |---|---|---|---|
-| `age.key` | Operator laptop only. Gitignored in every repo. | `sops` everywhere | Decrypts every row below. Not in any repo, not in OpenBao, not recoverable. Losing it means re-keying the estate from the surviving plaintext. |
+| The two post-quantum age keys | 1Password items `age.pq.key` (personal) and `age.estate.pq.key` (estate; also the in-cluster `sops-age` Secret). No `age.key` file on a laptop any more. | `sops` everywhere; fnox's `age` provider (`.config/fnox.toml`) | Either one decrypts every row below. Not in any repo, not in OpenBao. Losing both means re-keying the estate from the surviving plaintext. |
 
 The age **public** keys are committed in `.sops.yaml` in this repo — the `bootstrap/`
 rule carries the same two recipients the files were encrypted under as every other
@@ -41,7 +41,10 @@ creation rule. Divergence between rules is a bug.
 ML-KEM-768 hybrid ones in three checked steps (`stage`, `cluster`, `finalize`); its header
 is the procedure. The new private keys live in 1Password, not in an `age.key` file, and a
 laptop hands them to `sops` through fnox (`.config/mise.toml` `[env]`). Until `finalize`
-has run, the row above still describes the key that matters.
+has run, the old `age.key` is the key that matters. `finalize` ran on 2026-12-19: the two
+classic keys are retired and decrypt nothing current, only OpenBao dumps taken before
+that date (`bootstrap/RUNBOOK.md` Scenario B) and old git history. Where this file or the
+runbook still says `age.key`, read "one of the two keys above".
 
 ---
 

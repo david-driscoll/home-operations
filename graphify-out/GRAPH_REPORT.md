@@ -1,7 +1,7 @@
 # Graph Report - home-operations  (2026-12-19)
 
 ## Corpus Check
-- 3954 files · ~2,549,320 words
+- 3954 files · ~2,549,685 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 117 file(s) not represented in the graph (top: (none) 50, .toml 33, .conf 6)
 
@@ -11,7 +11,7 @@
 - Token cost: 6,075,264 input · 1,890,975 output
 
 ## Graph Freshness
-- Built from commit: `eb978c62`
+- Built from commit: `cf264b3e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -28253,21 +28253,21 @@ Nodes (4): tolerations, effect, key, operator
   kubernetes/apps/kube-system/coredns/uptime.yaml · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **760 isolated node(s):** `LD_LIBRARY_PATH`, `KEY_NAME`, `POLICY_NAME`, `TOKEN_PERIOD`, `RECOVERY_FILE` (+755 more)
+- **760 isolated node(s):** `KEY_NAME`, `POLICY_NAME`, `TOKEN_PERIOD`, `RECOVERY_FILE`, `TOKEN_FILE` (+755 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 49244 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **423 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Phase 4: Pulumi code and cluster definitions` connect `rootDomain` to `E. Phases`, `ref_node_fs`?**
+- **Why does `ConsentStages` connect `flows.ts` to `Workers Configuration`?**
   _High betweenness centrality (0.007) - this node is a cross-community bridge._
-- **What connects `LD_LIBRARY_PATH`, `KEY_NAME`, `POLICY_NAME` to the rest of the system?**
+- **What connects `KEY_NAME`, `POLICY_NAME`, `TOKEN_PERIOD` to the rest of the system?**
   _760 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `truenas-types.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.008583690987124463 - nodes in this community are weakly interconnected._
-- **Why does `E. Phases` connect `E. Phases` to `rootDomain`?**
-  _High betweenness centrality (0.007) - this node is a cross-community bridge._
+- **Why does `Phase 4: Pulumi code and cluster definitions` connect `rootDomain` to `E. Phases`, `ref_node_fs`?**
+  _High betweenness centrality (0.006) - this node is a cross-community bridge._
 - **Should `getPackage` be split into smaller, more focused modules?**
   _Cohesion score 0.017163412127440904 - nodes in this community are weakly interconnected._
 

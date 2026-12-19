@@ -47,8 +47,10 @@ preflight() {
   [[ ${#missing[@]} -eq 0 ]] || die "missing command(s): ${missing[*]}"
   [[ -n "${BAO_ADDR:-}" ]] || die "BAO_ADDR is not set. export BAO_ADDR=http://<alpha-site-tailscale-ip>:8200"
   # sops needs a key to encrypt for; the recipients come from .sops.yaml.
-  [[ -n "${SOPS_AGE_KEY_FILE:-}" && -f "${SOPS_AGE_KEY_FILE}" ]] \
-    || die "SOPS_AGE_KEY_FILE is unset or missing — required to write the bootstrap files"
+  # Any source sops itself accepts: since the post-quantum move the key is a
+  # 1Password item handed over by SOPS_AGE_KEY_CMD, and a laptop has no file.
+  [[ -n "${SOPS_AGE_KEY:-}" || -n "${SOPS_AGE_KEY_CMD:-}" || ( -n "${SOPS_AGE_KEY_FILE:-}" && -f "${SOPS_AGE_KEY_FILE}" ) ]] \
+    || die "no age key: set SOPS_AGE_KEY_CMD, SOPS_AGE_KEY, or SOPS_AGE_KEY_FILE to an existing file — required to write the bootstrap files"
   # sops resolves .sops.yaml by walking up from the CURRENT DIRECTORY, not from
   # --filename-override — run from outside the repo and the encrypt fails only
   # AFTER `bao operator init` has minted keys, which then die with this

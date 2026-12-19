@@ -1,14 +1,14 @@
 {
   "bootstrap/openbao/bao-transit.sh": {
-    "mtime": 1796699089.636265,
-    "seen": 1797654156.9860868,
-    "ast_hash": "fd1e2440677a14352ae5b17b66077160",
+    "mtime": 1797659678.9882472,
+    "seen": 1797660844.037418,
+    "ast_hash": "81ffffc9b8724d57a539e8c8b8a7a1a5",
     "semantic_hash": ""
   },
   "bootstrap/openbao/equestria-init.sh": {
-    "mtime": 1796699089.6365378,
-    "seen": 1797654156.986089,
-    "ast_hash": "730c25567ac409b1ac91c2114e9039c6",
+    "mtime": 1797659678.988508,
+    "seen": 1797660844.0374222,
+    "ast_hash": "9529f52414e4f2a788fd4b47871484b9",
     "semantic_hash": ""
   },
   "bootstrap/openbao/eso-parity-check.sh": {
@@ -24,22 +24,22 @@
     "semantic_hash": ""
   },
   "bootstrap/openbao/pulumi-env.sh": {
-    "mtime": 1796699089.6370199,
-    "seen": 1797654156.986094,
-    "ast_hash": "01b840c6a27c8c267bb4a7ee3342f3c7",
+    "mtime": 1797659678.9892478,
+    "seen": 1797660844.037429,
+    "ast_hash": "8967bb626c307a932331a0fb01d82d09",
     "semantic_hash": ""
   },
   "bootstrap/openbao/restore-test.sh": {
-    "mtime": 1796699089.637451,
-    "seen": 1797654156.986099,
-    "ast_hash": "ee4b8b375e68d9bcb69b4724443f00e3",
+    "mtime": 1797659678.9887776,
+    "seen": 1797660844.0374348,
+    "ast_hash": "ace3bca5e4eb2b766a6e8368ad5dc099",
     "semantic_hash": ""
   },
   "bootstrap/openbao/root-ceremony.sh": {
-    "mtime": 1796699089.6375482,
-    "seen": 1797654156.9861,
-    "ast_hash": "c39584fdefc31776851b56438487d0b5",
-    "semantic_hash": "c39584fdefc31776851b56438487d0b5"
+    "mtime": 1797659678.9889877,
+    "seen": 1797660844.037436,
+    "ast_hash": "c3b8737eddfb175606efc583e020cb3d",
+    "semantic_hash": ""
   },
   "bootstrap/openbao/save-pulumi-passphrase.sh": {
     "mtime": 1796699089.6376333,
@@ -2784,15 +2784,15 @@
     "semantic_hash": ""
   },
   "bootstrap/INVENTORY.md": {
-    "mtime": 1797654741.013085,
-    "seen": 1797655282.605589,
-    "ast_hash": "39cc2ff9b3ac6c07525af8754f96e655",
+    "mtime": 1797659678.9897585,
+    "seen": 1797660844.0441961,
+    "ast_hash": "ee0c8bb48a6c172780256bfa749fa651",
     "semantic_hash": ""
   },
   "bootstrap/RUNBOOK.md": {
-    "mtime": 1797659394.313391,
-    "seen": 1797659558.542469,
-    "ast_hash": "762b785071e32d431b7f9f9df9504ba2",
+    "mtime": 1797659678.9899948,
+    "seen": 1797660844.044197,
+    "ast_hash": "cc3f340936148d994f11fb2c43f11022",
     "semantic_hash": ""
   },
   "bootstrap/helmfile.yaml": {
@@ -23094,9 +23094,9 @@
     "semantic_hash": ""
   },
   "scripts/lib/talos-topf.sh": {
-    "mtime": 1796699089.9241292,
-    "seen": 1797654156.988093,
-    "ast_hash": "c335448abd4af843b550dfd539651111",
+    "mtime": 1797659678.9894867,
+    "seen": 1797660844.0419462,
+    "ast_hash": "9c438ed932c7b8eb65212ae4990c1f7c",
     "semantic_hash": ""
   },
   "scripts/podsecurity-label-lint.test.ts": {

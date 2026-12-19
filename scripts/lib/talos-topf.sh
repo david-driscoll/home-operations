@@ -52,9 +52,11 @@ topf_preflight() {
     return 1
   fi
 
-  if [[ ! -f "${SOPS_AGE_KEY_FILE:-}" ]]; then
-    printf 'talos: no age key at %s (SOPS_AGE_KEY_FILE).\n' "${SOPS_AGE_KEY_FILE:-<unset>}" >&2
-    printf 'talos: it is gitignored, so a fresh clone or a git worktree will not have it.\n' >&2
+  # Any source sops accepts: a key file, or (a laptop since the post-quantum
+  # move, where the key is a 1Password item) SOPS_AGE_KEY / SOPS_AGE_KEY_CMD.
+  if [[ -z "${SOPS_AGE_KEY:-}" && -z "${SOPS_AGE_KEY_CMD:-}" && ! -f "${SOPS_AGE_KEY_FILE:-}" ]]; then
+    printf 'talos: no age key: no file at %s (SOPS_AGE_KEY_FILE), and neither SOPS_AGE_KEY nor SOPS_AGE_KEY_CMD is set.\n' "${SOPS_AGE_KEY_FILE:-<unset>}" >&2
+    printf 'talos: a key file is gitignored, so a fresh clone or a git worktree will not have it.\n' >&2
     return 1
   fi
 

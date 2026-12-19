@@ -17,11 +17,13 @@ what to do with them.
 
 ## Prerequisites for everything below
 
-- `age.key` present on the machine, `SOPS_AGE_KEY_FILE` pointing at it
+- One of the two post-quantum age keys (1Password items `age.pq.key`, `age.estate.pq.key`;
+  `bootstrap/INVENTORY.md` §1) reachable by `sops`: `SOPS_AGE_KEY_CMD`, `SOPS_AGE_KEY`, or
+  `SOPS_AGE_KEY_FILE` pointing at a file holding it. "`age.key`" below means that key.
 - `mise install` complete in this repo (`sops`, `age`, `kubectl`, `topf`, `talosctl`, `flux`); `bao` is not pinned here, install it separately
 - Tailscale connectivity to alpha-site
 
-If you do not have `age.key`, stop. Nothing below is possible without it, and there is no
+If you have neither key, stop. Nothing below is possible without it, and there is no
 way to derive it. Recovery in that case means re-keying from whatever plaintext survives.
 
 ---

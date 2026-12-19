@@ -31,8 +31,9 @@
 			"**/bin/**": true,
 			"**/apm_modules/**": true
 		},
-		// The estate's single age key, at this repo's root (gitignored). See
-		// bootstrap/INVENTORY.md for where the material itself is held.
+		// An age key FILE at this repo's root (gitignored), if you keep one. Since
+		// 2026-12 the keys are post-quantum and live in 1Password
+		// (bootstrap/INVENTORY.md §1), so this file usually does not exist.
 		"sops.defaults.ageKeyFile": "age.key",
 		"sops.binPath": "/opt/homebrew/bin/sops",
 		"sops.beta": false,

@@ -87,8 +87,10 @@ preflight() {
   # `policies` writes nothing to the repo, so it needs neither sops nor an age key.
   if [[ "${1:-}" == "policies" ]]; then cd "${REPO_ROOT}"; return 0; fi
   # sops needs a key to encrypt for; the recipients come from .sops.yaml.
-  [[ -n "${SOPS_AGE_KEY_FILE:-}" && -f "${SOPS_AGE_KEY_FILE}" ]] \
-    || die "SOPS_AGE_KEY_FILE is unset or missing — required to write the bootstrap files"
+  # Any source sops itself accepts: since the post-quantum move the key is a
+  # 1Password item handed over by SOPS_AGE_KEY_CMD, and a laptop has no file.
+  [[ -n "${SOPS_AGE_KEY:-}" || -n "${SOPS_AGE_KEY_CMD:-}" || ( -n "${SOPS_AGE_KEY_FILE:-}" && -f "${SOPS_AGE_KEY_FILE}" ) ]] \
+    || die "no age key: set SOPS_AGE_KEY_CMD, SOPS_AGE_KEY, or SOPS_AGE_KEY_FILE to an existing file — required to write the bootstrap files"
   # sops resolves .sops.yaml (and its creation rules) by walking up from the
   # CURRENT DIRECTORY, not from --filename-override. Run from anywhere else and
   # the encrypt fails — which is catastrophic here, because it fails AFTER
