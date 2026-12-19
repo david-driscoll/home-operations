@@ -94,7 +94,7 @@ fnox = "v1.53.0"
 # already pinned -- it was simply never installed in the agentboard pod, which
 # is what ../kubernetes/apps/agents/agentboard/resources/entrypoint.sh now fixes.
 pipx = "1.21.5"
-"pipx:graphifyy" = "0.9.130"
+"pipx:graphifyy" = "0.9.131"
 
 [tasks.codegen]
 description = 'Regenerate types/application-definition.d.ts from schemas/'
