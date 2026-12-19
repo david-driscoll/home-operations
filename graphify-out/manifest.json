@@ -2784,8 +2784,8 @@
     "semantic_hash": ""
   },
   "bootstrap/INVENTORY.md": {
-    "mtime": 1797644149.350629,
-    "seen": 1797654156.989745,
+    "mtime": 1797654741.013085,
+    "seen": 1797655282.605589,
     "ast_hash": "39cc2ff9b3ac6c07525af8754f96e655",
     "semantic_hash": ""
   },
@@ -2808,50 +2808,50 @@
     "semantic_hash": ""
   },
   "bootstrap/openbao/alpha-site-static-unseal.sops.yaml": {
-    "mtime": 1797653845.020888,
-    "seen": 1797654156.9860852,
+    "mtime": 1797654741.014188,
+    "seen": 1797655282.600668,
     "ast_hash": "c015c1f00ad1462df53befd629a339fa",
     "semantic_hash": ""
   },
   "bootstrap/openbao/break-glass-approle.sops.yaml": {
-    "mtime": 1797653845.041471,
-    "seen": 1797654156.986088,
+    "mtime": 1797654741.0146785,
+    "seen": 1797655282.600672,
     "ast_hash": "1e0d26a94a044a70761f3b4dd4269f1a",
     "semantic_hash": ""
   },
   "bootstrap/openbao/equestria-recovery-keys.sops.yaml": {
-    "mtime": 1797653845.0615256,
-    "seen": 1797654156.98609,
+    "mtime": 1797654741.0151763,
+    "seen": 1797655282.600675,
     "ast_hash": "98e49111ca8b616334aa0e275e1004ba",
     "semantic_hash": ""
   },
   "bootstrap/openbao/pulumi-approle.sops.yaml": {
-    "mtime": 1797653845.0866237,
-    "seen": 1797654156.986093,
+    "mtime": 1797654741.0157228,
+    "seen": 1797655282.600679,
     "ast_hash": "40192996d04954752642a30d140dddef",
     "semantic_hash": ""
   },
   "bootstrap/openbao/pulumi-passphrase.sops.yaml": {
-    "mtime": 1797653845.107974,
-    "seen": 1797654156.9860952,
+    "mtime": 1797654741.0162766,
+    "seen": 1797655282.600681,
     "ast_hash": "30ae68f20c9d606daa0c14c50174c348",
     "semantic_hash": ""
   },
   "bootstrap/openbao/recovery-keys.sops.yaml": {
-    "mtime": 1797653845.148543,
-    "seen": 1797654156.9860969,
+    "mtime": 1797654741.0187466,
+    "seen": 1797655282.600684,
     "ast_hash": "5d0c3f27e9defd5f4f9d4f82bf431238",
     "semantic_hash": ""
   },
   "bootstrap/openbao/restore-test-approle.sops.yaml": {
-    "mtime": 1797653845.1715384,
-    "seen": 1797654156.9860978,
+    "mtime": 1797654741.0193202,
+    "seen": 1797655282.6006851,
     "ast_hash": "d158d043f810c3537250e4f4511f4c79",
     "semantic_hash": ""
   },
   "bootstrap/openbao/transit-token.sops.yaml": {
-    "mtime": 1797653845.1902857,
-    "seen": 1797654156.986102,
+    "mtime": 1797654741.0197399,
+    "seen": 1797655282.6006908,
     "ast_hash": "67e648ef5f64a0f5a46a09c2b98ebe0b",
     "semantic_hash": ""
   },
@@ -4422,8 +4422,8 @@
     "semantic_hash": "c3a529286934f460e89cd7e052c6030b"
   },
   "kubernetes/apps/equestria/books/readarr-ebook/apikey.sops.yaml": {
-    "mtime": 1797653845.22902,
-    "seen": 1797654156.9867861,
+    "mtime": 1797654741.4471855,
+    "seen": 1797655282.60161,
     "ast_hash": "93ed2f4cfddf34adb8286899a965ca38",
     "semantic_hash": ""
   },
@@ -4872,9 +4872,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/immich/helmrelease.yaml": {
-    "mtime": 1797634781.9253142,
-    "seen": 1797654156.986919,
-    "ast_hash": "7914054ae52179ea0a87511e5c366eb6",
+    "mtime": 1797654740.3538587,
+    "seen": 1797655282.6017869,
+    "ast_hash": "340d66deb4fbe1309500270156802d7c",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/immich/ks.yaml": {
@@ -5550,8 +5550,8 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/plex/config.sops.yaml": {
-    "mtime": 1797653845.248087,
-    "seen": 1797654156.987136,
+    "mtime": 1797654741.4474103,
+    "seen": 1797655282.602116,
     "ast_hash": "c010799b5e019be896281816b749f9ab",
     "semantic_hash": ""
   },
@@ -5910,8 +5910,8 @@
     "semantic_hash": "e9152ca8e8e1280d90c697b5078b8858"
   },
   "kubernetes/apps/equestria/pvr/iptv-sync/config.sops.yaml": {
-    "mtime": 1797653845.2667394,
-    "seen": 1797654156.987217,
+    "mtime": 1797654741.4476533,
+    "seen": 1797655282.60223,
     "ast_hash": "e6dfefe8181c041c86481fbfc3317fb5",
     "semantic_hash": ""
   },
@@ -6192,9 +6192,9 @@
     "semantic_hash": "3940eaa90f9277a6609cee643482e096"
   },
   "kubernetes/apps/flux-system/kustomization.yaml": {
-    "mtime": 1796699089.8423676,
-    "seen": 1797654156.987293,
-    "ast_hash": "6e37c1e83fd3d757f27deeec63aaa572",
+    "mtime": 1797655000.9328136,
+    "seen": 1797655282.602331,
+    "ast_hash": "2d37bdadc1868598260b376ae2411d3f",
     "semantic_hash": ""
   },
   "kubernetes/apps/flux-system/repositories/home-operations.yaml": {
@@ -8484,8 +8484,8 @@
     "semantic_hash": "3ef830987f023ab38c535957c2a402ba"
   },
   "kubernetes/apps/stargate-command/mosquitto/users.sops.yaml": {
-    "mtime": 1797653845.4323618,
-    "seen": 1797654156.987811,
+    "mtime": 1797654741.455586,
+    "seen": 1797655282.603078,
     "ast_hash": "9223816ea01dba80de228cce8ad99165",
     "semantic_hash": ""
   },
@@ -9066,8 +9066,8 @@
     "semantic_hash": "aa03a0736095695b953c97ca0a64bdf0"
   },
   "kubernetes/flux/meta/cluster-secrets.sops.yaml": {
-    "mtime": 1797653845.4535408,
-    "seen": 1797654156.9880419,
+    "mtime": 1797654741.4572191,
+    "seen": 1797655282.603411,
     "ast_hash": "9d388691f8b05ff8040b46acaa9f51b8",
     "semantic_hash": ""
   },
@@ -9108,14 +9108,14 @@
     "semantic_hash": "7af2f1546fd626afb6221e9da461b34c"
   },
   "kubernetes/flux/meta/shared-secrets.sops.yaml": {
-    "mtime": 1797653845.474194,
-    "seen": 1797654156.98805,
+    "mtime": 1797654741.4581573,
+    "seen": 1797655282.603422,
     "ast_hash": "032bfb93d51555fc16c82e08b6098b0c",
     "semantic_hash": ""
   },
   "kubernetes/flux/meta/sops-age.sops.yaml": {
-    "mtime": 1797654203.7113388,
-    "seen": 1797654226.7102258,
+    "mtime": 1797654746.409412,
+    "seen": 1797655282.6034229,
     "ast_hash": "79a5001676e840303e997dd7b4efe82f",
     "semantic_hash": ""
   },
@@ -9672,8 +9672,8 @@
     "semantic_hash": "7cb7ba2e9a4937d32b0679e5fe116703"
   },
   ".config/bao-approle.sops.yaml": {
-    "mtime": 1797653844.9812152,
-    "seen": 1797654156.985966,
+    "mtime": 1797654741.005758,
+    "seen": 1797655282.600502,
     "ast_hash": "37d87ab86a56839396e7bd07e627b373",
     "semantic_hash": ""
   },
@@ -9708,8 +9708,8 @@
     "semantic_hash": ""
   },
   ".sops.yaml": {
-    "mtime": 1797653844.9499674,
-    "seen": 1797654156.98607,
+    "mtime": 1797654741.0120454,
+    "seen": 1797655282.600648,
     "ast_hash": "c3f6c49c8d763815ad2eee503fa2c77d",
     "semantic_hash": ""
   },
@@ -9990,8 +9990,8 @@
     "semantic_hash": ""
   },
   "talos/talsecret.sops.yaml": {
-    "mtime": 1797653845.5150297,
-    "seen": 1797654156.988683,
+    "mtime": 1797654741.460281,
+    "seen": 1797655282.6042721,
     "ast_hash": "e653c306d3098f24f383e27d5438e71a",
     "semantic_hash": ""
   },
@@ -18186,8 +18186,8 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/pvr/xcproxy/playlists.sops.yaml": {
-    "mtime": 1797653845.2876494,
-    "seen": 1797654156.987233,
+    "mtime": 1797654741.4478817,
+    "seen": 1797655282.602252,
     "ast_hash": "be8088066fe6ff3376e9875c910d3305",
     "semantic_hash": ""
   },
@@ -18354,8 +18354,8 @@
     "semantic_hash": ""
   },
   "bootstrap/openbao/pulumi-state-s3.sops.yaml": {
-    "mtime": 1797653845.1289117,
-    "seen": 1797654156.9860961,
+    "mtime": 1797654741.016543,
+    "seen": 1797655282.600683,
     "ast_hash": "bc921ac99787696036ae01140d040913",
     "semantic_hash": ""
   },
@@ -18858,8 +18858,8 @@
     "semantic_hash": ""
   },
   ".config/domains.sops.yaml": {
-    "mtime": 1797653845.0017982,
-    "seen": 1797654156.985968,
+    "mtime": 1797654741.006514,
+    "seen": 1797655282.6005042,
     "ast_hash": "4db167308584459803ca647e6bfe8807",
     "semantic_hash": ""
   },
@@ -19902,8 +19902,8 @@
     "semantic_hash": ""
   },
   ".config/fnox/openbao.lua": {
-    "mtime": 1797653969.1891792,
-    "seen": 1797654156.9859688,
+    "mtime": 1797654741.0085611,
+    "seen": 1797655282.6005068,
     "ast_hash": "4e1350fec7a2047edc5c461e4800476d",
     "semantic_hash": ""
   },
@@ -23790,8 +23790,8 @@
     "semantic_hash": ""
   },
   "scripts/age-pq-rekey.sh": {
-    "mtime": 1797644167.1036887,
-    "seen": 1797654156.988068,
+    "mtime": 1797654741.4596019,
+    "seen": 1797655282.603445,
     "ast_hash": "66d5408b4a3f614037f84e77bf74af31",
     "semantic_hash": ""
   },
@@ -23811,6 +23811,18 @@
     "mtime": 1797634781.7969365,
     "seen": 1797654156.98913,
     "ast_hash": "2c080b18999a558cf54276096a5da689",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/flux-system/pq-canary/ks.yaml": {
+    "mtime": 1797655000.862499,
+    "seen": 1797655282.6023319,
+    "ast_hash": "9f4bac69b8b9d8b771a3f4264ddf39ce",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/flux-system/pq-canary/kustomization.yaml": {
+    "mtime": 1797655000.860147,
+    "seen": 1797655282.6023328,
+    "ast_hash": "3d6da7bf3c6ccd3e1e95b7092b32d54f",
     "semantic_hash": ""
   },
   "package-lock.json": {
