@@ -1158,7 +1158,7 @@ public class TmdbEnricher(
 
       try
       {
-        if (await cache.TryGetAsync<Movie>($"search-movie-{title}-{yearHint}") is { HasValue: true } cached)
+        if (await cache.TryGetAsync<Movie>($"tmdb4-search-movie-{title}-{yearHint}") is { HasValue: true } cached)
           return cached.Value;
       }
       catch (FusionCacheSerializationException)
@@ -1179,7 +1179,7 @@ public class TmdbEnricher(
        | MovieMethods.Changes
        );
 
-      await cache.SetAsync($"search-movie-{title}-{yearHint}", detail, TimeSpan.FromDays(7));
+      await cache.SetAsync($"tmdb4-search-movie-{title}-{yearHint}", detail, TimeSpan.FromDays(7));
       return detail;
     }
     catch (TMDbLib.Objects.Exceptions.RequestLimitExceededException rl)
@@ -1197,7 +1197,7 @@ public class TmdbEnricher(
 
       try
       {
-        if (await cache.TryGetAsync<TvShow>($"search-series-{title}") is { HasValue: true } cached)
+        if (await cache.TryGetAsync<TvShow>($"tmdb4-search-series-{title}") is { HasValue: true } cached)
           return cached.Value;
       }
       catch (FusionCacheSerializationException)
@@ -1220,7 +1220,7 @@ public class TmdbEnricher(
        | TvShowMethods.Changes
        );
 
-      await cache.SetAsync($"search-series-{title}", detail, TimeSpan.FromDays(7));
+      await cache.SetAsync($"tmdb4-search-series-{title}", detail, TimeSpan.FromDays(7));
       return detail;
     }
     catch (TMDbLib.Objects.Exceptions.RequestLimitExceededException rl)
