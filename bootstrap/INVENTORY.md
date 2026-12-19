@@ -37,6 +37,12 @@ The age **public** keys are committed in `.sops.yaml` in this repo — the `boot
 rule carries the same two recipients the files were encrypted under as every other
 creation rule. Divergence between rules is a bug.
 
+**Moving to post-quantum keys.** `scripts/age-pq-rekey.sh` replaces both recipients with
+ML-KEM-768 hybrid ones in three checked steps (`stage`, `cluster`, `finalize`); its header
+is the procedure. The new private keys live in 1Password, not in an `age.key` file, and a
+laptop hands them to `sops` through fnox (`.config/mise.toml` `[env]`). Until `finalize`
+has run, the row above still describes the key that matters.
+
 ---
 
 ## 2. OpenBao seal chain — lives in `bootstrap/openbao/`

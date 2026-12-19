@@ -12,9 +12,18 @@
 # the environment mise provides, so run fnox under mise (an activated shell, or
 # `mise x -- fnox ...`).
 #
-# The chain is the same as before: age key -> sops -> AppRole -> OpenBao. fnox
-# has no sops provider and its `vault` provider takes only a token, so both
-# links are small Lua plugins next to this file (fnox >= 1.40.0).
+# The chain: age key -> sops -> AppRole -> OpenBao when nobody is at the
+# keyboard (CI, pods, agents), and a browser OIDC login straight to OpenBao
+# when somebody is. fnox has no sops provider, and its `vault` provider needs a
+# `vault` CLI this repo does not pin, so both links are small Lua plugins next
+# to this file (fnox >= 1.40.0). .config/fnox/openbao.lua says how it chooses.
+#
+# The age key itself is NOT a secret of this file: a committed entry would name
+# one person's password manager, and the pods have no such provider. Each
+# machine supplies it: a pod exports SOPS_AGE_KEY_FILE (the mounted key), a
+# laptop defines SOPS_AGE_KEY in its own ~/.config/fnox/config.toml and sets
+# SOPS_AGE_KEY_CMD="fnox get SOPS_AGE_KEY" (sops runs it), or drops an age.key
+# at the repo root. .config/mise.toml's [env] has the detail.
 #
 # vals itself is NOT gone: components/store/refs.ts still uses it to resolve
 # `ref+openbao://` inside docker env documents, and the in-cluster Pulumi
@@ -22,7 +31,8 @@
 
 # Stop the upward search here. A worktree lives under the main checkout
 # (.claude/worktrees/<name>/), and without this a worktree would also load the
-# main checkout's copy of this file.
+# main checkout's copy of this file. The global ~/.config/fnox/config.toml
+# still loads: `root` only ends the walk up the directory tree.
 root = true
 
 # Nothing here enters an interactive shell, even with `fnox activate`: these
@@ -38,7 +48,8 @@ plugin = "./fnox/sops.lua"
 type = "lua"
 plugin = "./fnox/openbao.lua"
 # Resolved by fnox before the plugin runs: BAO_ADDR from mise's environment,
-# the AppRole from the sops secrets below.
+# the AppRole from the sops secrets below. The plugin logs in with OIDC for a
+# person and with the AppRole for anything unattended (FNOX_BAO_AUTH overrides).
 options = { address = { secret = "BAO_ADDR" }, role_id = { secret = "BAO_ROLE_ID" }, secret_id = { secret = "BAO_SECRET_ID" } }
 
 [secrets]
@@ -48,8 +59,8 @@ options = { address = { secret = "BAO_ADDR" }, role_id = { secret = "BAO_ROLE_ID
 # secret rather than top-level so it does not also harden the secrets in your
 # personal ~/.config/fnox/config.toml, which fnox merges in.
 #
-# The AppRole the openbao provider logs in WITH. It lives in SOPS, not in
-# OpenBao: the credential you authenticate with cannot live in the store it
+# The AppRole the openbao provider logs in WITH when it is not using OIDC. It
+# lives in SOPS, not in OpenBao: the credential you authenticate with cannot live in the store it
 # unlocks (bootstrap/INVENTORY.md §2). Create or rotate it with
 # ./scripts/bao-mise-approle.sh. Also injected into the command, because
 # Pulumi's own OpenBao client (components/bao.ts) logs in with it too.

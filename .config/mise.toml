@@ -210,6 +210,11 @@ activate_aggressive = true
 # age key is absent (CI, Renovate, a fresh laptop); off, the two names are
 # just empty there, and nothing that needs them works anyway.
 sops.strict = false
+# Decrypt with the pinned `sops` CLI, not mise's built-in reader. The built-in
+# one refuses any file that lists a post-quantum age recipient (`age1pq1…`),
+# even next to a classic one, and it never runs SOPS_AGE_KEY_CMD, which is how
+# a laptop gets the age key out of fnox. Costs one `sops` process per load.
+sops.rops = false
 
 # fnox as mise's secrets source (experimental, mise >= 2026.10.4). It adds a
 # NARROWER way in than `fnox exec`: mise asks fnox for the named keys only and
@@ -245,7 +250,7 @@ sops.strict = false
 # credential still comes from the mise AppRole in SOPS, so no
 # `eval "$(bootstrap/openbao/pulumi-env.sh)"` step is needed. That script still
 # works and is still the break-glass path when the AppRole is revoked: fnox's
-# openbao provider uses an exported BAO_TOKEN ahead of the AppRole.
+# openbao provider uses an exported BAO_TOKEN ahead of OIDC and the AppRole.
 
 # The estate's root domain and tailnet: the two names this public repo never
 # writes (docs/plans/private-domain-scrub.md). They are the one exception to
@@ -261,6 +266,14 @@ sops.strict = false
 #
 # SOPS_AGE_KEY_FILE comes first because mise's own decryption reads it from
 # here.
+#
+# The file does not have to exist. sops takes the key from whichever source
+# has it, and a laptop that keeps the key in a password manager has no
+# age.key: there the personal ~/.config/fnox/config.toml defines SOPS_AGE_KEY
+# and the shell carries SOPS_AGE_KEY_CMD="fnox get SOPS_AGE_KEY" (or
+# `fnox activate` exports SOPS_AGE_KEY itself). Either must already be in the
+# environment mise starts in: mise hands its own `sops` only what it inherits,
+# so setting SOPS_AGE_KEY_CMD in this block would not reach it.
 #
 # It is only a DEFAULT. An agentboard pod already exports SOPS_AGE_KEY_FILE pointing
 # at the mounted estate identity (/var/run/secrets/sops-age/age.agekey, see
@@ -308,7 +321,10 @@ _.python.venv = { path = "{{config_root}}/.venv", create = true }
 # Where OpenBao is. fnox's openbao provider (.config/fnox/openbao.lua) reads
 # this, and so does `components/bao.ts` for the Pulumi provider.
 #
-# The AppRole they log in with, BAO_ROLE_ID / BAO_SECRET_ID, is in
+# The fnox provider logs a person in with OIDC (`bao login -method=oidc`, once
+# per token lifetime) and anything unattended with the AppRole;
+# FNOX_BAO_AUTH=oidc|approle overrides its choice. Pulumi and vals always use
+# the AppRole. BAO_ROLE_ID / BAO_SECRET_ID are in
 # .config/fnox.toml (from .config/bao-approle.sops.yaml). It used to be a pair
 # of `ref+sops://` values here, which is why vals-run had to resolve in two
 # passes; fnox resolves a provider's credential before the provider itself.
