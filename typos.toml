@@ -27,6 +27,7 @@ extend-exclude = [
   # the private names and the mise AppRole), base64 like the files above.
   # `typos --write-changes` on it would corrupt those values just the same.
   ".config/fnox.toml",
+  "kubernetes/apps/kube-system/openbao-replica/resources/age-recipients.txt",
   # Vendored vendor-SDK wrappers -- 37 findings, none of them ours to fix.
   # Already excluded in .config/hk.pkl and in biome.json.
   "sdks/**",

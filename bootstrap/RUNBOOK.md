@@ -105,6 +105,9 @@ runs.
    ```sh
    age --decrypt -i "$SOPS_AGE_KEY_FILE" openbao-<stamp>.sql.age > openbao.sql
    ```
+   Dumps from 2026-12-19 on are encrypted to the post-quantum keys (`age1pq1…`), so this
+   needs **age 1.3 or newer** and a post-quantum identity (1Password items `age.pq.key`
+   or `age.estate.pq.key`). An older dump needs one of the two retired classic keys.
 3. **Restore and start the standby.** `restore.sh` in the stack directory drives the
    whole sequence: starts `standby-postgres`, restores (refusing a non-empty database
    or a still-encrypted file), then starts `bao-standby` with the transit token you

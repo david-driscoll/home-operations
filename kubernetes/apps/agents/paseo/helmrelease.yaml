@@ -171,6 +171,12 @@ spec:
               # in .config/fnox.toml, which is the only thing that gives ROOT_DOMAIN and
               # TAILSCALE_DOMAIN a value here; without it both are empty.
               SOPS_AGE_KEY_FILE: /var/run/secrets/sops-age/age.agekey
+              # The same file for fnox's `age` provider, which does not read the
+              # SOPS_* variables: .config/fnox.toml holds the private names and
+              # the AppRole age-encrypted. mise sets this for a mise-activated
+              # shell, but the daemon starts agents without one, and a bare
+              # `fnox exec` there would have no identity.
+              FNOX_AGE_KEY_FILE: /var/run/secrets/sops-age/age.agekey
               # Each toolport profile's in-cluster door: an anonymous vMCP over
               # the profile's MCPGroup (toolport plus its MCPServerEntry
               # backends; ../toolport-mcp/<profile>.yaml). The repo-root
