@@ -6,8 +6,9 @@
  *
  * - in the cluster, every Stack CR carries `envRefs.ROOT_DOMAIN`, a literal that
  *   Flux substitutes from shared-secrets (kubernetes/apps/pulumi/<stack>/stack.yaml);
- * - locally, mise decrypts `.config/domains.sops.yaml` into `[env]` on every
- *   load (.config/mise.toml), so any command run under mise has it.
+ * - locally, mise exports it on every load (.config/mise.toml), read from the
+ *   age-encrypted copy in `.config/fnox.toml`, so any command run under mise
+ *   has it.
  *
  * A plain function rather than a Pulumi `Output` so that code which must run
  * without a Pulumi runtime -- components/store/clusters.ts parses the cluster
@@ -23,7 +24,7 @@ export function rootDomain(): string {
   if (!value) {
     throw new Error(
       "ROOT_DOMAIN is not set. In a Stack it comes from envRefs (Flux substitutes it from shared-secrets); " +
-        "locally run under mise, which decrypts .config/domains.sops.yaml (needs the age key, SOPS_AGE_KEY_FILE). " +
+        "locally run under mise, which reads it from .config/fnox.toml (needs the age key; see [providers.age] there). " +
         "Tests: ROOT_DOMAIN=example.com.",
     );
   }

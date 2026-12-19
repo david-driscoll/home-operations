@@ -161,7 +161,7 @@ config can stay plaintext and reviewable in `helmrelease.yaml`.
 How the Pulumi operator authenticates before it can read anything. Minted by
 `equestria-init.sh init`; exported for a local break-glass run by `pulumi-env.sh`. The
 applied copy is `kubernetes/apps/pulumi/secrets/openbao-approle.sops.yaml`, and
-`.config/mise.toml` uses a separate `mise` role (`.config/bao-approle.sops.yaml`) so this
+`.config/mise.toml` uses a separate `mise` role (age-encrypted in `.config/fnox.toml`) so this
 one can be rotated without touching the operator.
 
 ```yaml

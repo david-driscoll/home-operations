@@ -7,7 +7,11 @@
 -- A reference is `<repo-relative file>#<key path>`, the same shape as the
 -- `ref+sops://` values it replaces:
 --
---   BAO_ROLE_ID = { provider = "sops", value = ".config/bao-approle.sops.yaml#role_id" }
+--   SOME_VALUE = { provider = "sops", value = "path/to/file.sops.yaml#some_key" }
+--
+-- Nothing in .config/fnox.toml uses it since 2026-12 (the AppRole moved to
+-- the age provider); it stays for a break-glass override, see the Pulumi
+-- passphrase note there.
 --
 -- The key path is `/`-separated for nested keys, with an optional leading `/`
 -- (vals' `#/role_id` form works too). Read-only: write a sops file with `sops`.

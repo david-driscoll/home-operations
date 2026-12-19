@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+#
+# private-name [--decrypt] <ROOT_DOMAIN|TAILSCALE_DOMAIN>
+#
+# Prints the estate's root domain or tailnet name, or NOTHING when it cannot be
+# read. .config/mise.toml calls this from an `exec()` template on every load,
+# so it must be quick, silent, and never fail: without the age key (CI,
+# Renovate, a fresh laptop) the name is simply empty, and nothing that needs it
+# works there anyway.
+#
+# The names are age-encrypted in .config/fnox.toml (docs/plans/private-domain-scrub.md).
+#
+# Order:
+#   1. A value already in the environment. A shell that got the names another
+#      way (a personal fnox config, a pod's env) costs no decryption at all.
+#   2. `fnox get`, with whatever identity fnox finds (see [providers.age] in
+#      .config/fnox.toml), helped by the sops variables a machine may already
+#      carry: SOPS_AGE_KEY, then SOPS_AGE_KEY_FILE, then <repo>/age.key, then
+#      whatever SOPS_AGE_KEY_CMD prints.
+#
+# An empty answer and no idea why? PRIVATE_NAME_DEBUG=1 prints fnox's errors:
+#   PRIVATE_NAME_DEBUG=1 scripts/private-name --decrypt ROOT_DOMAIN
+#
+# --decrypt skips step 1, for a caller that must see what .config/fnox.toml
+# really holds (`mise run private-names-sync`, scripts/private-domain-guard).
+#
+# THE GUARD. mise runs this while it resolves its own environment. If `fnox`
+# on PATH is a mise shim, the shim starts mise, which resolves its environment,
+# which runs this again: a fork bomb. PRIVATE_NAME_RESOLVING breaks the loop:
+# the inner call prints nothing, and the outer fnox still decrypts.
+set -uo pipefail
+
+decrypt_only=""
+if [[ "${1:-}" == "--decrypt" ]]; then
+  decrypt_only=1
+  shift
+fi
+name="${1:-}"
+case "$name" in ROOT_DOMAIN | TAILSCALE_DOMAIN) ;; *) exit 0 ;; esac
+
+value="${!name:-}"
+if [[ -z "$decrypt_only" && -n "$value" && "$value" != ref+* ]]; then
+  printf '%s' "$value"
+  exit 0
+fi
+
+[[ -n "$decrypt_only" || -z "${PRIVATE_NAME_RESOLVING:-}" ]] || exit 0
+export PRIVATE_NAME_RESOLVING=1
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 0
+
+fnox="$(command -v fnox 2>/dev/null)" || fnox=""
+if [[ -z "$fnox" ]]; then
+  # mise has not put its tools on PATH yet when it evaluates [env]: take the
+  # newest installed fnox straight from mise's data directory.
+  for candidate in "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"/installs/fnox/[0-9]*/fnox; do
+    [[ -x "$candidate" ]] && fnox="$candidate"
+  done
+fi
+[[ -n "$fnox" ]] || { [[ -z "${PRIVATE_NAME_DEBUG:-}" ]] || echo "private-name: no fnox on PATH or in mise's installs" >&2; exit 0; }
+
+# Silent by default (see the top). PRIVATE_NAME_DEBUG=1 lets the errors out.
+# (File descriptor 9 rather than a path: /dev/stderr cannot always be reopened.)
+exec 9>/dev/null
+[[ -z "${PRIVATE_NAME_DEBUG:-}" ]] || exec 9>&2
+
+if [[ -z "${FNOX_AGE_KEY:-}" ]]; then
+  if [[ -n "${SOPS_AGE_KEY:-}" ]]; then
+    export FNOX_AGE_KEY="$SOPS_AGE_KEY"
+  elif [[ -z "${FNOX_AGE_KEY_FILE:-}" || ! -r "${FNOX_AGE_KEY_FILE}" ]]; then
+    unset FNOX_AGE_KEY_FILE
+    for candidate in "${SOPS_AGE_KEY_FILE:-}" "$repo/age.key"; do
+      if [[ -n "$candidate" && -r "$candidate" ]]; then
+        export FNOX_AGE_KEY_FILE="$candidate"
+        break
+      fi
+    done
+    # A laptop with the key in a password manager has no file: use the command
+    # sops itself would run (SOPS_AGE_KEY_CMD), when the shell carries one.
+    # That command is usually `fnox get ...`, and mise has not put its tools
+    # on PATH yet when it evaluates [env], so lend it the fnox found above.
+    if [[ -z "${FNOX_AGE_KEY_FILE:-}" && -n "${SOPS_AGE_KEY_CMD:-}" ]]; then
+      key="$(PATH="$(dirname "$fnox"):$PATH" sh -c "$SOPS_AGE_KEY_CMD" 2>&9 </dev/null)" || key=""
+      [[ -z "$key" ]] || export FNOX_AGE_KEY="$key"
+      unset key
+    fi
+  fi
+fi
+
+# From .config/ so fnox finds fnox.toml wherever mise was started.
+value="$(cd "$repo/.config" && "$fnox" get "$name" 2>&9 </dev/null)" || value=""
+printf '%s' "$value"
+exit 0

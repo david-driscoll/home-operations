@@ -1,34 +1,36 @@
 #!/usr/bin/env bash
-#MISE description="Re-create .config/domains.sops.yaml, mise's copy of the root domain and tailnet, from shared-secrets"
+#MISE description="Re-encrypt the root domain and tailnet in .config/fnox.toml, mise's copy, from shared-secrets"
 #
 # The repo never writes the estate's root domain or tailnet name
 # (docs/plans/private-domain-scrub.md). Their home is ROOT_DOMAIN and
 # TAILSCALE_DOMAIN in kubernetes/flux/meta/shared-secrets.sops.yaml, which Flux
-# reads. mise cannot read that file -- it is a Secret manifest, and mise's
-# `_.file` wants flat keys -- so .config/domains.sops.yaml carries a flat copy
-# that .config/mise.toml decrypts on load.
+# reads. Local tools get them from mise, which asks fnox (scripts/private-name)
+# for the copy that is age-encrypted in .config/fnox.toml, to the recipients
+# of that file's [providers.age].
 #
 # A copy can drift, so this is the only way to write it, and
 # scripts/private-domain-guard fails the commit when the two disagree. Run it
-# after changing either name in shared-secrets.
+# after changing either name in shared-secrets, or the recipients.
 #
-# The plaintext only ever exists in a private temp directory, removed on exit.
+# The plaintext is piped from sops to fnox and never touches disk or argv.
 set -Eeuo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 src="$root/kubernetes/flux/meta/shared-secrets.sops.yaml"
-dst="$root/.config/domains.sops.yaml"
+dst="$root/.config/fnox.toml"
 
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/private-names.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT
-chmod 700 "$tmp"
-
-sops -d --output-type json "$src" |
-  jq -e '{ROOT_DOMAIN: .stringData.ROOT_DOMAIN, TAILSCALE_DOMAIN: .stringData.TAILSCALE_DOMAIN}
-         | if (.ROOT_DOMAIN // "") == "" or (.TAILSCALE_DOMAIN // "") == "" then error("a name is missing from shared-secrets") else . end' \
-    >"$tmp/names.json"
-
-# --filename-override picks the .config/ creation rule in .sops.yaml (and the
-# YAML output format) for a source file that lives elsewhere.
-sops --encrypt --input-type json --output-type yaml --filename-override "$dst" --output "$dst" "$tmp/names.json"
-printf 'private-names-sync: wrote %s\n' "${dst#"$root"/}"
+for name in ROOT_DOMAIN TAILSCALE_DOMAIN; do
+  # `fnox set` on an existing entry keeps its provider and `env = false`; a
+  # missing one would be created as plain text, so refuse instead.
+  grep -qE "^${name} = \\{ provider = \"age\"" "$dst" ||
+    { echo "private-names-sync: no age entry for ${name} in ${dst#"$root"/}" >&2; exit 1; }
+  value="$(sops --decrypt --extract "[\"stringData\"][\"${name}\"]" "$src")"
+  [[ -n "$value" ]] || { echo "private-names-sync: ${name} is missing from ${src#"$root"/}" >&2; exit 1; }
+  (cd "$root/.config" && printf '%s' "$value" | fnox set "$name" --provider age >/dev/null)
+  # Encrypting needs no key, so prove the result reads back before it is trusted.
+  back="$("$root/scripts/private-name" --decrypt "$name")" || back=""
+  [[ "$back" == "$value" ]] ||
+    { echo "private-names-sync: ${name} was written but does not decrypt back (is an identity for [providers.age] available?)" >&2; exit 1; }
+done
+unset value back
+printf 'private-names-sync: wrote ROOT_DOMAIN and TAILSCALE_DOMAIN to %s\n' "${dst#"$root"/}"

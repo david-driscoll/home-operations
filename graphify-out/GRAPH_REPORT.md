@@ -6,12 +6,12 @@
 - Unclassified: 117 file(s) not represented in the graph (top: (none) 50, .toml 33, .conf 6)
 
 ## Summary
-- 80329 nodes · 90941 edges · 5974 communities (5562 shown, 412 thin omitted)
+- 80337 nodes · 90962 edges · 5982 communities (5559 shown, 423 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 739 edges (avg confidence: 0.86)
 - Token cost: 6,075,264 input · 1,890,975 output
 
 ## Graph Freshness
-- Built from commit: `33cdbda2`
+- Built from commit: `884278de`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -61,7 +61,7 @@
 - agent-tools-servers kustomize root
 - degoog-env ExternalSecret
 - stringData
-- headerInjection
+- server-entries.yaml
 - Browser Rendering Patterns
 - Browser Rendering Patterns
 - labels
@@ -166,7 +166,7 @@
 - sync.ts
 - Homelab Attack Surface Inventory
 - Artifacts Configuration
-- Wrangler Programmatic API
+- Wrangler Configuration
 - Homelab Attack Surface Inventory
 - target
 - Issue Lifecycle — Repo Connection & PR Flow
@@ -288,7 +288,7 @@
 - Cloudflare Workers Best Practices
 - default-stages.ts
 - AuthentikApplication
-- Transit seal against bao-transit on alpha-site
+- Converting the 22 OnePasswordItem CRs
 - dynamic/package.json
 - pbs/types/output.ts
 - Terraform-derived Pulumi provider (MPL 2.0)
@@ -326,7 +326,7 @@
 - UX/UI Designer
 - test
 - spec
-- AGENTS.md (APM Generated Instructions)
+- Core Implementation Process
 - Binding Patterns and Best Practices
 - Pipelines API Reference
 - PyIceberg Client API
@@ -410,7 +410,7 @@
 - TURN API Reference
 - Common Patterns
 - Hono (Recommended)
-- Wrangler Configuration
+- Wrangler Programmatic API
 - Wrangler Development Patterns
 - Cloudflare Wrangler
 - .agents/skills/loki/scripts/logql.sh
@@ -959,6 +959,7 @@
 - spec
 - Garage offsite S3 — the geo-replicated postgres backup store
 - Suggest Awesome GitHub Copilot Instructions
+- .claude/skills/cloudflare/references/workers/README.md
 - Skill: crew-help
 - renovate kustomize resource list
 - postgres-values ExternalSecret
@@ -1001,7 +1002,7 @@
 - Common Patterns
 - Smart Placement API
 - data
-- Cloudflare Snippets Skill Reference
+- Snippets Patterns
 - values
 - Common Errors
 - Cloudflare Tail Workers
@@ -1012,7 +1013,6 @@
 - Workers AI Configuration
 - Workers Playground API
 - Workers Playground Patterns
-- .agents/skills/cloudflare/references/workers/README.md
 - Cloudflare Workflows
 - Zaraz Gotchas
 - Cloudflare Zaraz
@@ -1519,7 +1519,7 @@
 - spec
 - spec
 - ValidatingAdmissionPolicy funnel-gateway-shape
-- server-entries.yaml
+- rootDomain
 - authentik/getGroup.ts
 - ValidatingAdmissionPolicy funnel-tag-reserved-services
 - instanceSelector
@@ -2528,7 +2528,7 @@
 - internal
 - internal
 - spec
-- main_test.go
+- relayProbe.ts
 - app
 - app
 - app
@@ -2645,9 +2645,9 @@
 - install
 - spec
 - spec
-- GlobalResources (components/globals.ts)
+- tokens.ts
 - spec
-- buildGraph
+- buildMapGraph
 - spec
 - ports
 - repository.signing
@@ -2782,7 +2782,7 @@
 - degoog
 - degoog
 - holm
-- spec
+- sources/netbird.ts
 - api
 - requests
 - issuerRef
@@ -2958,7 +2958,7 @@
 - bindings
 - rollback
 - rollback
-- internal
+- coderTemplates.ts
 - rollback
 - rollback
 - githubConfigSecret
@@ -3219,7 +3219,7 @@
 - Provider
 - spec
 - spec
-- The CALMS Framework (Pillars of DevOps)
+- DevOps Core Principles
 - filters
 - websecure
 - prometheus
@@ -3241,7 +3241,7 @@
 - values
 - securityContext
 - obsidian-sync
-- install
+- sources/tailscale.ts
 - radarr-log CNPG Database
 - spec
 - securityContext
@@ -3631,7 +3631,7 @@
 - configMap
 - spec
 - spec
-- Component Decision Tree
+- Authentik Single-externalHost Tailnet-URL Workaround
 - workers
 - tolerations
 - envRefs
@@ -3678,7 +3678,7 @@
 - values
 - spec
 - spec
-- plans/region-exits.md
+- NetBird: failover, acknowledging it, and failing back
 - persistence
 - app
 - mosquitto
@@ -3692,7 +3692,7 @@
 - region-exits/kustomization.yaml
 - global
 - spec
-- Queues Patterns & Best Practices
+- Kubernetes Manifests Instructions
 - data
 - securityContext
 - config
@@ -3794,7 +3794,7 @@
 - values
 - securityContext
 - topologySpreadConstraints
-- Converting the 22 OnePasswordItem CRs
+- spec
 - spec
 - spec
 - services
@@ -3959,8 +3959,8 @@
 - unpoller/externalsecret.yaml
 - spec
 - restic
-- Wrangler Configuration
-- containers
+- HTML CSS Style Color Guide
+- Authentik active-active: equestria + alpha-site behind one VIP
 - topf.yaml
 - RCloneBackend
 - paseo/httproute.yaml
@@ -4106,7 +4106,7 @@
 - tests
 - tests
 - tests
-- KV API Reference
+- Wrangler Configuration
 - steps
 - spec
 - spec
@@ -4168,7 +4168,7 @@
 - spec
 - navidrome/ciliumnetworkpolicy.yaml
 - spec
-- R2 API Reference
+- Manual steps
 - spec
 - sops
 - spec
@@ -4271,10 +4271,10 @@
 - env
 - env
 - env
+- env
 - spec
 - spec
-- spec
-- Common Errors
+- containers
 - spec
 - spec
 - data
@@ -4323,7 +4323,7 @@
 - services/tailscale.yaml
 - lock-canceller/helmrelease.yaml
 - spec
-- labels
+- Common Errors
 - Agent browser
 - sarif
 - sync_users.py
@@ -4500,13 +4500,13 @@
 - limit-range.yaml
 - routes
 - replicationsource.yaml
-- BaoStore — the OpenBao read implementation
+- KV API Reference
 - Gateway Routing Reference
 - mcp_configs
 - Cloudflare Workers
 - Gateway Routing Reference
-- values
-- install
+- KV Configuration
+- R2 API Reference
 - spec
 - dataFrom
 - internal
@@ -4617,8 +4617,8 @@
 - garage-history-copy/kustomization.yaml
 - github-status/alert.yaml
 - KV Configuration
-- Queues API Reference
-- Cloudflare R2 Object Storage
+- ReplicationDestination ${APP}-dst
+- DO Storage Testing
 - install
 - standby-entrypoint.sh
 - devices
@@ -4733,7 +4733,7 @@
 - OCIRepository pulumi-operator
 - values
 - system/kustomization.yaml
-- DO Storage Testing
+- Queues API Reference
 - unifi-network/kustomization.yaml
 - additional
 - install
@@ -4764,7 +4764,7 @@
 - spec
 - containers
 - oidcConfigRef
-- MCPExternalAuthConfig arr-plex
+- Cloudflare R2 Object Storage
 - spec
 - spec
 - toolhive/kustomization.yaml
@@ -4892,7 +4892,7 @@
 - oidcConfigRef
 - package.json
 - oidcConfigRef
-- securityContext
+- config
 - data
 - spec
 - data
@@ -5722,7 +5722,7 @@
 - propertyMappingSourceScim.ts
 - mise-pypi-tool-environment
 - confbox@^0.3.2
-- Niobe — Networking & DNS
+- metadata
 - @pulumi/http@^0.3.7
 - propertyMappingSourceTelegram.ts
 - providerGoogleWorkspace.ts
@@ -5804,31 +5804,31 @@
 - authentik/token.ts
 - authentik/user.ts
 - userExpirationRule.ts
-- pulumi preview as the validation substitute
-- /data/backup permission-denied on host UID 165534
+- AuthentikGroups
+- sourceRef
 - getCertificateKeyPair.ts
 - getPropertyMappingSourceTelegram.ts
 - authentik/getUser.ts
 - getWebauthnDeviceType.ts
-- Nothing else new lands on this Pi
-- fix-permissions
-- Common Patterns
+- longhorn-critical StorageClass
+- Session Management
+- Staged is a replica count, not a Flux suspension
 - datastore.ts
 - metricsServer.ts
 - pruneJob.ts
 - s3endpoint.ts
 - webhookNotification.ts
-- MCPServerEntry home-assistant
+- Go/no-go checklist
 - crosswatch
 - jobTargetRef
 - metadata
-- MCPServerEntry microsoft-docs
 - securityContext
 - CronJob openbao-watchdog
 - spec
 - spec
 - spec
-- sourceRef
+- vip.ip must change to equestria's VIP
+- Tier 0 / Tier 1 / Tier 2 membership
 - getMetricsServer.ts
 - getNotificationEndpoint.ts
 - getRemoteGroups.ts
@@ -5869,18 +5869,18 @@
   docs/kubernetes/pulumi-stack-artifacts.md → components/DockgeLxc.ts
 - `C1. Short-name redirect in every Traefik` --references--> `DockgeLxc`  [INFERRED]
   docs/plans/short-names.md → components/DockgeLxc.ts
-- `F. Rollout, in order` --references--> `withoutNodeAttr()`  [INFERRED]
-  docs/plans/cloudflare-tunnel-to-funnel.md → components/tailscale/nodeAttrs.ts
+- `2. Copy the OpenBao item — DONE 2026-09-05` --references--> `BaoStore`  [INFERRED]
+  docs/runbooks/homelable-celestia-to-equestria.md → components/store/bao.ts
 
 ## Import Cycles
 - 2-file cycle: `components/helpers.ts -> dynamic/1password/OnePasswordItem.ts -> components/helpers.ts`
 - 2-file cycle: `sdks/unifi/types/input.ts -> sdks/unifi/types/output.ts -> sdks/unifi/types/input.ts`
 - 2-file cycle: `sdks/technitium/types/input.ts -> sdks/technitium/types/output.ts -> sdks/technitium/types/input.ts`
 - 2-file cycle: `sdks/netbird/types/input.ts -> sdks/netbird/types/output.ts -> sdks/netbird/types/input.ts`
+- 2-file cycle: `sdks/authentik/types/input.ts -> sdks/authentik/types/output.ts -> sdks/authentik/types/input.ts`
 - 2-file cycle: `sdks/coderd/types/input.ts -> sdks/coderd/types/output.ts -> sdks/coderd/types/input.ts`
 - 2-file cycle: `sdks/pbs/types/input.ts -> sdks/pbs/types/output.ts -> sdks/pbs/types/input.ts`
 - 2-file cycle: `sdks/terrifi/types/input.ts -> sdks/terrifi/types/output.ts -> sdks/terrifi/types/input.ts`
-- 2-file cycle: `sdks/authentik/types/input.ts -> sdks/authentik/types/output.ts -> sdks/authentik/types/input.ts`
 - 2-file cycle: `sdks/tailscale/types/input.ts -> sdks/tailscale/types/output.ts -> sdks/tailscale/types/input.ts`
 - 2-file cycle: `sdks/forgejo/types/input.ts -> sdks/forgejo/types/output.ts -> sdks/forgejo/types/input.ts`
 
@@ -5992,7 +5992,7 @@
 - **GPU feature enablement stack (NFD labels, device plugin, RuntimeClass)** — kubernetes_apps_kube_system_features_kustomization_features_aggregator, kubernetes_apps_kube_system_features_node_feature_discovery_helmrelease_node_feature_discovery, kubernetes_apps_kube_system_features_nvidia_helmrelease_nvidia_device_plugin, kubernetes_apps_kube_system_features_nvidia_helmrelease_runtimeclass_nvidia [INFERRED 0.95]
 - **Repeated five-range internal/tailnet allowlist** — kubernetes_apps_network_traefik_middleware_internal_network_internal_network, kubernetes_apps_network_traefik_middleware_cloudflare_ips_cloudflare_ips, kubernetes_apps_network_traefik_middleware_fail2ban_fail2ban, kubernetes_apps_network_traefik_middleware_crowdsec_crowdsec_bouncer_plugin [INFERRED 0.95]
 
-## Communities (5974 total, 412 thin omitted)
+## Communities (5982 total, 423 thin omitted)
 
 ### Community 0 - "truenas-types.ts"
 Cohesion: 0.01
@@ -6032,7 +6032,7 @@ Nodes (9): SearXNG Env ExternalSecret, SearXNG HelmRelease, SearXNG Flux Kustomi
 
 ### Community 9 - "flows.ts"
 Cohesion: 0.03
-Nodes (69): ApplicationCertificate, AuthenticationStages, AuthenticatorStages, ConsentStages, authenticationFlow(), authenticatorStaticSetup(), authenticatorTotpSetup(), authenticatorWebauthnSetup() (+61 more)
+Nodes (59): ApplicationCertificate, AuthenticationStages, AuthenticatorStages, ConsentStages, authenticationFlow(), authenticatorStaticSetup(), authenticatorTotpSetup(), authenticatorWebauthnSetup() (+51 more)
 
 ### Community 10 - "authentik/bin/index.d.ts"
 Cohesion: 0.02
@@ -6051,28 +6051,28 @@ Cohesion: 0.02
 Nodes (148): ApGroupArgs, ApGroupState, BgpArgs, BgpState, ClientArgs, ClientState, ClientQosRateArgs, ClientQosRateState (+140 more)
 
 ### Community 14 - "store/index.ts"
-Cohesion: 0.03
-Nodes (75): BaoClient, CategoryEnum, assertClustersFound(), assertNotDirectory(), BACKUP_PLAN_KEYS, backupPlanKeys(), BaoItem, BaoStore (+67 more)
+Cohesion: 0.05
+Nodes (35): BaoClient, assertClustersFound(), assertNotDirectory(), BACKUP_PLAN_KEYS, backupPlanKeys(), BaoItem, BaoStore, CLUSTER_KEYS (+27 more)
 
 ### Community 15 - "kubernetes.ts"
-Cohesion: 0.03
-Nodes (129): BuildContext, BuildOutput, KIND_RANK, collectAll(), dockerLuna, kubernetes, netbird, proxmoxDown (+121 more)
+Cohesion: 0.04
+Nodes (98): BuildContext, buildGraph(), ensureGroup(), ensureNetwork(), ensureRoute(), plain(), putNode(), resolveNetwork() (+90 more)
 
 ### Community 16 - "pbs/index.ts"
 Cohesion: 0.03
 Nodes (65): GotifyNotificationArgs, GotifyNotificationState, Datastore, getDatastore, getDatastoreOutput, getDatastores, getDatastoresOutput, getMetricsServer (+57 more)
 
 ### Community 17 - "canvas.ts"
-Cohesion: 0.04
-Nodes (89): Canvas, canvasBuilder(), DesignName, DRIFT_COLORS, MUTED_COLOR, AP_MAC, base(), Builder (+81 more)
+Cohesion: 0.08
+Nodes (65): Canvas, canvasBuilder(), DesignName, NodeSpec, ZoneSpec, Drift, Hop, KEY_LABELS (+57 more)
 
 ### Community 18 - "acl-manager.ts"
 Cohesion: 0.04
-Nodes (74): authentikVip, dnsServers, Groups, KubernetesCluster, kubernetesClusters, Tailscale, ADR-0005, getTailscaleIp() (+66 more)
+Nodes (75): GroupDef, authentikVip, dnsServers, Groups, KubernetesCluster, kubernetesClusters, Roles, Tailscale (+67 more)
 
 ### Community 19 - "ref_node_fs"
 Cohesion: 0.04
-Nodes (91): addAccess(), addDockerStack(), addKubernetesApp(), clusterVars(), composeRouters(), Definition, disabledReason(), DockerStackInput (+83 more)
+Nodes (87): addAccess(), addDockerStack(), addKubernetesApp(), clusterVars(), composeRouters(), Definition, disabledReason(), DockerStackInput (+79 more)
 
 ### Community 20 - "forgejo/index.ts"
 Cohesion: 0.04
@@ -6080,7 +6080,7 @@ Nodes (55): BranchProtectionArgs, BranchProtectionState, BranchProtection, Colla
 
 ### Community 21 - "src/main.ts"
 Cohesion: 0.05
-Nodes (77): assertLabel(), assertRelType(), declaredNodeStatements(), declaredRelStatements(), declaredSchemaStatements(), declaredStaleStatements(), declaredWriteStatements(), LoadRecord (+69 more)
+Nodes (74): assertLabel(), assertRelType(), declaredNodeStatements(), declaredRelStatements(), declaredSchemaStatements(), declaredStaleStatements(), declaredWriteStatements(), LoadRecord (+66 more)
 
 ### Community 22 - "resourceOptsDefaults"
 Cohesion: 0.09
@@ -6116,11 +6116,11 @@ Nodes (7): CrowdSec ApplicationDefinition (LAPI), crowdsec-secrets ExternalSecre
 
 ### Community 30 - "drift.ts"
 Cohesion: 0.06
-Nodes (63): Declared but not observed, Declared layer contents, Drift, Machines the collector could not join, Observed but not declared, Reach drift, Routes with no live router, Stale sources (+55 more)
+Nodes (64): Declared but not observed, Declared layer contents, Drift, Machines the collector could not join, Observed but not declared, Reach drift, Routes with no live router, Stale sources (+56 more)
 
 ### Community 31 - "bao-reorg/index.ts"
 Cohesion: 0.03
-Nodes (66): bootstrap/openbao/equestria-init.sh (ESO policies), KvReadResult, docs/openbao-shared-secrets-reorg.md, apply, argv, bao, canonical(), consumed (+58 more)
+Nodes (65): bootstrap/openbao/equestria-init.sh (ESO policies), KvReadResult, docs/openbao-shared-secrets-reorg.md, apply, argv, bao, canonical(), consumed (+57 more)
 
 ### Community 32 - "Forgejo celestia to equestria Cutover"
 Cohesion: 0.12
@@ -6135,8 +6135,8 @@ Cohesion: 0.04
 Nodes (54): AclArgs, AclState, DnsNameserversArgs, DnsNameserversState, DnsPreferencesArgs, DnsPreferencesState, DnsSearchPathsArgs, DnsSearchPathsState (+46 more)
 
 ### Community 35 - "join.test.ts"
-Cohesion: 0.22
-Nodes (8): ctx, dockerHost, gatewayContainer, gatewayPeer, lxc, obs(), tailscaleLuna, unifiClient()
+Cohesion: 0.18
+Nodes (10): JoinContext, ctx, dockerHost, gatewayContainer, gatewayPeer, lxc, obs(), tailscaleLuna (+2 more)
 
 ### Community 36 - "HelmRepository coder-v2"
 Cohesion: 0.22
@@ -6152,7 +6152,7 @@ Nodes (56): datasourceName, inputName, GrafanaFolder kubernetes, GrafanaDashboar
 
 ### Community 39 - "ref_node_assert"
 Cohesion: 0.03
-Nodes (61): AuthentikApplicationManager, AuthentikResourcesArgs, hostOf(), outpostProxyProviders(), PROXY_TWIN_LABEL, ProxyHostTwin, proxyHostTwins(), ProxyHostVariant (+53 more)
+Nodes (48): AuthentikApplicationManager, AuthentikResourcesArgs, hostOf(), outpostProxyProviders(), PROXY_TWIN_LABEL, ProxyHostTwin, proxyHostTwins(), ProxyHostVariant (+40 more)
 
 ### Community 40 - "application-definition.d.ts"
 Cohesion: 0.04
@@ -6160,7 +6160,7 @@ Nodes (44): Alert, ApplicationDefinitionSchema, AuthentikDefinition, Client, Dns
 
 ### Community 41 - "copilot-sdk-csharp.instructions.md"
 Cohesion: 0.08
-Nodes (25): Append Mode (Default - Preserves Guardrails), Automatic Cleanup with Using, Best Practices, Bring Your Own Key (BYOK), Connectivity Testing, Core Principles, Creating Sessions, Enabling Streaming (+17 more)
+Nodes (24): Append Mode (Default - Preserves Guardrails), Automatic Cleanup with Using, Best Practices, Bring Your Own Key (BYOK), Common Patterns, Connectivity Testing, Core Principles, Enabling Streaming (+16 more)
 
 ### Community 42 - "agent-tools-servers kustomize root"
 Cohesion: 0.11
@@ -6174,9 +6174,9 @@ Nodes (5): Retrom Flux Kustomization, degoog-env ExternalSecret, DEGOOG_VALKEY_U
 Cohesion: 0.04
 Nodes (56): stringData, ACME_EMAIL, AGENT_BROWSER_IP, AUTOMATION_CNAME, AUTOMATION_DOMAIN, AUTOMATION_TAILSCALE_VIP, AUTOMATION_VIP, BACKBLAZE_BUCKET (+48 more)
 
-### Community 45 - "headerInjection"
-Cohesion: 0.10
-Nodes (23): MCPExternalAuthConfig crosswatch, MCPExternalAuthConfig ecm, MCPExternalAuthConfig cloudflare, headerName, valueSecretRef, spec, apiVersion, kind (+15 more)
+### Community 45 - "server-entries.yaml"
+Cohesion: 0.05
+Nodes (57): ExternalSecret toolport-server-entries, MCPServerEntry home-assistant, MCPServerEntry cloudflare, MCPServerEntry microsoft-docs, MCPExternalAuthConfig arr-plex, MCPExternalAuthConfig arr-jellyfin, MCPExternalAuthConfig crosswatch, MCPExternalAuthConfig ecm (+49 more)
 
 ### Community 46 - "Browser Rendering Patterns"
 Cohesion: 0.04
@@ -6196,7 +6196,7 @@ Nodes (5): driscoll.dev/v1 ApplicationDefinition schema, LibreSpeed ApplicationD
 
 ### Community 50 - "stacks/netbird/index.ts"
 Cohesion: 0.02
-Nodes (188): NetbirdApiCredential, NETBIRD_APP_SUBDOMAIN, DEX_NAMESPACE, DEX_PORT, DEX_SERVICE, chooseToken(), expiresAtSeconds(), expiringTokens() (+180 more)
+Nodes (173): NetbirdApiCredential, NETBIRD_APP_SUBDOMAIN, Implementation notes (2026-11-03), K. Identity for apps: nbidp, C1. Mullvad devices, in `stacks/netbird`, C2. NetBird, in `stacks/netbird`, C3. Tailscale, in `stacks/unifi-network`, C. Pulumi (+165 more)
 
 ### Community 51 - "data"
 Cohesion: 0.04
@@ -6220,7 +6220,7 @@ Nodes (14): ToolHive Registry ApplicationDefinition, toolhive-registry-postgres 
 
 ### Community 56 - "netbird-edge/index.ts"
 Cohesion: 0.02
-Nodes (155): AzureEdgeVm, AzureEdgeVmArgs, AZURE_EDGE_IMAGE, AZURE_EDGE_MONTHLY_USD, AZURE_EDGE_OS_DISK_GB, AZURE_EDGE_OS_DISK_TYPE, AZURE_EDGE_REGIONS, AZURE_EDGE_VM_SIZE (+147 more)
+Nodes (116): AzureEdgeVm, AzureEdgeVmArgs, AZURE_EDGE_IMAGE, AZURE_EDGE_MONTHLY_USD, AZURE_EDGE_OS_DISK_GB, AZURE_EDGE_OS_DISK_TYPE, AZURE_EDGE_REGIONS, AZURE_EDGE_VM_SIZE (+108 more)
 
 ### Community 57 - "collections"
 Cohesion: 0.05
@@ -6228,7 +6228,7 @@ Nodes (52): imdb_list, summary, template, visible_home, visible_shared, collecti
 
 ### Community 58 - "GlobalResources"
 Cohesion: 0.02
-Nodes (121): BackupPlanOrchestrator, BAO_CREDENTIAL_HINT, baoEnv(), baoEnvUnresolved(), baoKvSecret(), BaoKvSecretArgs, baoProvenance(), baoSlug() (+113 more)
+Nodes (124): BackupPlanOrchestrator, BAO_CREDENTIAL_HINT, baoEnv(), baoEnvUnresolved(), baoKvSecret(), BaoKvSecretArgs, baoProvenance(), baoSlug() (+116 more)
 
 ### Community 59 - "Kubernetes Deployment Best Practices"
 Cohesion: 0.05
@@ -6247,8 +6247,8 @@ Cohesion: 0.04
 Nodes (21): Acl, Contacts, DnsNameservers, DnsPreferences, DnsSearchPaths, DnsSplitNameservers, FederatedIdentity, getAcl() (+13 more)
 
 ### Community 63 - "Cloudflare Workers KV"
-Cohesion: 0.05
-Nodes (36): Delete Operations, Error Handling, Get with Metadata, KV API Reference, List Operations, Parallel Reads, Performance Considerations, Read Operations (+28 more)
+Cohesion: 0.07
+Nodes (27): "429 Rate Limit on Concurrent Writes", Common Errors, Cost Examples, "Inefficient Multiple Gets", KV Gotchas & Troubleshooting, Limits, "Negative Lookup Caching", "Null Reference Error" (+19 more)
 
 ### Community 64 - "Kustomize overlay flux-operator"
 Cohesion: 0.20
@@ -6275,8 +6275,8 @@ Cohesion: 0.05
 Nodes (39): Advanced Mounts (Per-Controller/Container), app-template Values Reference, Basic Deployment, Container-Level (Privileged Sidecar), Containers, Controller Examples, Controllers, CronJob (+31 more)
 
 ### Community 70 - "main.go"
-Cohesion: 0.10
-Nodes (20): discard, externalSecretDoc, externalSecretSpec, finding, report, secretTarget, templateConfigMap, templateFromEntry (+12 more)
+Cohesion: 0.08
+Nodes (29): discard, externalSecretDoc, externalSecretSpec, finding, report, secretTarget, templateConfigMap, templateFromEntry (+21 more)
 
 ### Community 71 - "Technitium ipvlan Networking"
 Cohesion: 0.07
@@ -6379,8 +6379,8 @@ Cohesion: 0.05
 Nodes (47): DB_POSTGRESDB_DATABASE, DB_POSTGRESDB_HOST, DB_POSTGRESDB_PASSWORD, DB_POSTGRESDB_PORT, DB_POSTGRESDB_USER, DB_TYPE, N8N_ENCRYPTION_KEY, N8N_LICENSE_ACTIVATION_KEY (+39 more)
 
 ### Community 96 - "OPClient"
-Cohesion: 0.06
-Nodes (35): OPClient, OPClientItem, OPClientItemFields, OPClientItemFiles, OPClientItemInput, OPClientItemSections, PurposeEnum, TypeEnum (+27 more)
+Cohesion: 0.05
+Nodes (38): OPClient, OPClientItem, OPClientItemFields, OPClientItemFiles, OPClientItemInput, OPClientItemSections, PurposeEnum, TypeEnum (+30 more)
 
 ### Community 97 - "coder HelmRelease"
 Cohesion: 0.11
@@ -6407,8 +6407,8 @@ Cohesion: 0.06
 Nodes (31): "Client can't connect to WiFi", Client Groups, Clients, Common Scenarios, Content Filtering, Devices, DNS Records, DPI Application Lookup (+23 more)
 
 ### Community 103 - "Component Decision Tree"
-Cohesion: 0.07
-Nodes (29): Advanced HelmRelease Patterns, Backend Service (auth, DB, no storage), Common Patterns by Application Type, Container Image Selection, Create Standard Kubernetes Deployment, Dashboard (no auth, light storage), Deployment, Finding and Pinning Versions (+21 more)
+Cohesion: 0.05
+Nodes (37): 1. Database Support, 2. Authentication/Authorization, 3. Persistent Storage, 4. Network Connectivity, 5. Secret Management, 6. Cache/Session Storage, 7. Persistent Storage Method, Backend Service (auth, DB, no storage) (+29 more)
 
 ### Community 104 - "Component Decision Tree"
 Cohesion: 0.05
@@ -6419,8 +6419,8 @@ Cohesion: 0.06
 Nodes (31): "Client can't connect to WiFi", Client Groups, Clients, Common Scenarios, Content Filtering, Devices, DNS Records, DPI Application Lookup (+23 more)
 
 ### Community 106 - "garage.ts"
-Cohesion: 0.03
-Nodes (86): BACKREST_CREDENTIALS_DIR, BACKREST_CREDENTIALS_FILE, BACKREST_CREDENTIALS_PROFILE, BACKREST_GARAGE_REPO_ENV, BACKREST_GARAGE_REPO_FLAGS, backrestGarageBucket(), backrestGarageEndpoint(), backrestGarageRepoUri() (+78 more)
+Cohesion: 0.02
+Nodes (128): BACKREST_CREDENTIALS_DIR, BACKREST_CREDENTIALS_FILE, BACKREST_CREDENTIALS_PROFILE, BACKREST_GARAGE_REPO_ENV, BACKREST_GARAGE_REPO_FLAGS, backrestGarageBucket(), backrestGarageEndpoint(), backrestGarageRepoUri() (+120 more)
 
 ### Community 107 - "crew-commands/SKILL.md"
 Cohesion: 0.06
@@ -6448,7 +6448,7 @@ Nodes (47): apiVersion, dbHost, dbName, dbPassword, dbPort, dbType, dbUser, enab
 
 ### Community 113 - "Cloudflare Workers KV"
 Cohesion: 0.07
-Nodes (27): "429 Rate Limit on Concurrent Writes", Common Errors, Cost Examples, "Inefficient Multiple Gets", KV Gotchas & Troubleshooting, Limits, "Negative Lookup Caching", "Null Reference Error" (+19 more)
+Nodes (27): Delete Operations, Error Handling, Get with Metadata, KV API Reference, List Operations, Parallel Reads, Performance Considerations, Read Operations (+19 more)
 
 ### Community 114 - ".agents/skills/instruction-eval/scripts/eval.py"
 Cohesion: 0.11
@@ -6547,8 +6547,8 @@ Cohesion: 0.06
 Nodes (25): DeviceArgs, DeviceState, DnsRecordArgs, DnsRecordState, FirewallGroup, FirewallGroupArgs, FirewallGroupState, GetAccountArgs (+17 more)
 
 ### Community 138 - "Kubernetes Deployment Best Practices"
-Cohesion: 0.04
-Nodes (60): **1. Centralized Logging**, **1. ConfigMaps**, 1. **Deployment Frequency (DF)**, **1. Liveness Probe**, **1. Network Policies**, **1. Pods**, **1. Pods Not Starting (Pending, CrashLoopBackOff)**, **1. Resource Requests and Limits** (+52 more)
+Cohesion: 0.05
+Nodes (40): **1. Centralized Logging**, **1. ConfigMaps**, **1. Liveness Probe**, **1. Network Policies**, **1. Pods**, **1. Pods Not Starting (Pending, CrashLoopBackOff)**, **1. Resource Requests and Limits**, **1. Rolling Updates (Default)** (+32 more)
 
 ### Community 139 - "Examples"
 Cohesion: 0.07
@@ -6584,7 +6584,7 @@ Nodes (25): Artifacts API Reference, Binding Notes, Git-Compatible Access, Names
 
 ### Community 147 - "sync.ts"
 Cohesion: 0.07
-Nodes (30): exitCode(), CanvasSaveRequest, isOwnedRow(), NodeProperty, CanvasState, Design, HomelableClient, HomelableClientOptions (+22 more)
+Nodes (35): exitCode(), CanvasSaveRequest, isOwnedRow(), NodeProperty, CanvasState, Design, HomelableClient, HomelableClientOptions (+27 more)
 
 ### Community 148 - "Homelab Attack Surface Inventory"
 Cohesion: 0.07
@@ -6594,9 +6594,9 @@ Nodes (28): AUTH-001: OAuth2-Proxy 7-Day Cookie, AUTH-002: Vaultwarden Admin Red
 Cohesion: 0.07
 Nodes (25): Artifacts API Reference, Binding Notes, Git-Compatible Access, Namespace Methods, Repo Handle Methods, Repo Routes, REST API, Token Routes (+17 more)
 
-### Community 150 - "Wrangler Programmatic API"
-Cohesion: 0.17
-Nodes (12): Best Practices, Dynamic Reconfiguration, Event System, getPlatformProxy, Multi-Worker Registry, Options, Remote Mode, See Also (+4 more)
+### Community 150 - "Wrangler Configuration"
+Cohesion: 0.09
+Nodes (23): Best Practices, Dynamic Reconfiguration, Event System, getPlatformProxy, Multi-Worker Registry, Options, Remote Mode, See Also (+15 more)
 
 ### Community 151 - "Homelab Attack Surface Inventory"
 Cohesion: 0.07
@@ -6712,7 +6712,7 @@ Nodes (24): 1.1 Intra-Namespace Lateral Movement, 1.2 Cross-Namespace Escape, 1.
 
 ### Community 179 - "Durable Objects Configuration"
 Cohesion: 0.07
-Nodes (25): CPU Limits, DO Storage Configuration, Initialization, KV-backed (Legacy), Location Control, SQLite-backed (Recommended), TypeScript Setup, Cloudflare Durable Objects Storage (+17 more)
+Nodes (26): CPU Limits, DO Storage Configuration, Initialization, KV-backed (Legacy), Location Control, SQLite-backed (Recommended), TypeScript Setup, Basic Testing (+18 more)
 
 ### Community 180 - "Common Errors"
 Cohesion: 0.08
@@ -6863,8 +6863,8 @@ Cohesion: 0.09
 Nodes (22): ❄️ Cold (include when task needs history — add `--include-cold`), ❄️ Cold Tier — Summarized Cross-Session History, Escalation, 🔥 Hot (always included), 🔥 Hot Tier — Current Session Context, Implementation Checklist (tracked in #1264), Integration with Scribe Agent (design — not yet implemented), Memory Context (+14 more)
 
 ### Community 217 - "DockgeLxc ComponentResource"
-Cohesion: 0.12
-Nodes (15): Code metrics and largest files, High-churn files (last 90 days), Provisioning a Dockge LXC — concrete flow, AuthentikApplicationManager, DockgeLxc ComponentResource, Component file dependency graph, ProxmoxHost ComponentResource, StandardDns ComponentResource (+7 more)
+Cohesion: 0.07
+Nodes (20): Alpha Site (Pi 4 Docker host), Code metrics and largest files, High-churn files (last 90 days), Provisioning a Dockge LXC — concrete flow, AuthentikApplicationManager, DockgeLxc ComponentResource, Component file dependency graph, ProxmoxHost ComponentResource (+12 more)
 
 ### Community 218 - ".github/skills/cross-crew-communication/SKILL.md"
 Cohesion: 0.09
@@ -6995,8 +6995,8 @@ Cohesion: 0.43
 Nodes (5): Pushover alerting provider, Gatus external-endpoint: Forgejo Actions canary, Gatus external-endpoint: openbao nightly-dump, Gatus external-endpoint: openbao restore-test, toGatusKey(group, name) token convention
 
 ### Community 251 - "07 — Authentik moves to alpha-site"
-Cohesion: 0.06
-Nodes (38): 01 — Stabilise (consolidation Phase 0), vault#127 — etcd fsync starvation on fluttershy/kerfuffle PNY SATA disks, 02 — VolSync two-writer cleanup, CONNECT_HOST repoint from op-connect.sgc to op-connect.equestria, 03 — Secrets bootstrap independence, 04 — Pulumi state backend: Minio-on-truenas → Postgres DIY on celestia, system/backups backend prefix mismatch, 05 — Import audit (+30 more)
+Cohesion: 0.11
+Nodes (31): 01 — Stabilise (consolidation Phase 0), 02 — VolSync two-writer cleanup, CONNECT_HOST repoint from op-connect.sgc to op-connect.equestria, 03 — Secrets bootstrap independence, system/backups backend prefix mismatch, 05 — Import audit, 06 — One age key, In-cluster sops-age Secret rotation (+23 more)
 
 ### Community 252 - "Reflect Skill"
 Cohesion: 0.10
@@ -7035,8 +7035,8 @@ Cohesion: 0.09
 Nodes (21): compilerOptions, allowImportingTsExtensions, erasableSyntaxOnly, experimentalDecorators, forceConsistentCasingInFileNames, module, moduleResolution, noEmit (+13 more)
 
 ### Community 261 - "backup.ts"
-Cohesion: 0.03
-Nodes (114): ACME_FILE, BACKUP_HEARTBEAT_GROUP, BACKUP_INTERVAL_MINUTES, BACKUP_STALE_AFTER_MINUTES, backupHeartbeat(), backupPaths(), BackupScriptArgs, NETBIRD_DATA_VOLUME (+106 more)
+Cohesion: 0.04
+Nodes (102): ACME_FILE, BACKUP_HEARTBEAT_GROUP, BACKUP_INTERVAL_MINUTES, BACKUP_STALE_AFTER_MINUTES, backupHeartbeat(), backupPaths(), BackupScriptArgs, NETBIRD_DATA_VOLUME (+94 more)
 
 ### Community 262 - "Cloudflare Durable Objects"
 Cohesion: 0.10
@@ -7082,9 +7082,9 @@ Nodes (19): DefaultStagesParent, getAuthenticationIdentification(), getAuthentic
 Cohesion: 0.06
 Nodes (34): AuthentikApplication, BackchannelProviders, BackchannelProvidersObj, Group, LaunchUrl, MetaDescription, MetaHide, MetaIcon (+26 more)
 
-### Community 273 - "Transit seal against bao-transit on alpha-site"
-Cohesion: 0.17
-Nodes (4): Alpha Site (Pi 4 Docker host), bao-transit container on alpha-site, Transit seal against bao-transit on alpha-site, Known issues, not yet fixed
+### Community 273 - "Converting the 22 OnePasswordItem CRs"
+Cohesion: 0.09
+Nodes (8): Converting the 22 OnePasswordItem CRs, vals adoption — one reference syntax, two tiers, bao-store-parity.ts parity gate, BaoStore — the OpenBao read implementation, Known issues, not yet fixed, Phase 11 — the hand-over, Phase 9 — the vault repo's own stack, VaultStore base class
 
 ### Community 274 - "dynamic/package.json"
 Cohesion: 0.11
@@ -7115,8 +7115,8 @@ Cohesion: 0.05
 Nodes (43): apiVersion, labels, name, namespace, kind, app.kubernetes.io/name, driscoll.dev/name, metadata (+35 more)
 
 ### Community 281 - "bao-mise-approle.sh"
-Cohesion: 0.28
-Nodes (19): APPROLE_FILE, cmd_create(), cmd_rotate(), cmd_verify(), die(), ensure_role(), extract(), log() (+11 more)
+Cohesion: 0.23
+Nodes (25): cmd_create(), cmd_migrate(), cmd_rotate(), cmd_verify(), die(), ensure_role(), extract(), FNOX_FILE (+17 more)
 
 ### Community 282 - "Authentik"
 Cohesion: 0.10
@@ -7234,9 +7234,9 @@ Nodes (43): concurrency, cancel-in-progress, group, PULUMI_SKIP_UPDATE_CHECK, jo
 Cohesion: 0.05
 Nodes (43): kind, name, OCIRepository spegel, HelmRelease spegel, apiVersion, kind, metadata, spec (+35 more)
 
-### Community 311 - "AGENTS.md (APM Generated Instructions)"
-Cohesion: 0.07
-Nodes (30): 1. Plan Analysis and Preparation, 2. Systematic Implementation Process, 3. Implementation Quality Standards, 4. Continuous Progress and Validation, 5. Reference Gathering Guidelines, 6. Completion and Documentation, 7. Problem Resolution, Additional Resources (+22 more)
+### Community 311 - "Core Implementation Process"
+Cohesion: 0.15
+Nodes (13): 1. Plan Analysis and Preparation, 2. Systematic Implementation Process, 3. Implementation Quality Standards, 4. Continuous Progress and Validation, 5. Reference Gathering Guidelines, 6. Completion and Documentation, 7. Problem Resolution, Core Implementation Process (+5 more)
 
 ### Community 312 - "Binding Patterns and Best Practices"
 Cohesion: 0.17
@@ -7359,8 +7359,8 @@ Cohesion: 0.13
 Nodes (4): M3uParser, RegexPatterns, SeriesInfo, StringHelpers
 
 ### Community 342 - "Piece S' — Low-power / control-plane-only mode"
-Cohesion: 0.06
-Nodes (15): critical / bulk Longhorn node tags, longhorn-critical StorageClass, tsidp staging spec, Per-namespace home-operations redirect pattern, longhorn-controlplane zone-split StorageClass (unbuilt), Low Power — sheds workloads, not nodes, py-kube-downscaler mechanism and polarity, Three-state power model (Full / Low Power / Battery) (+7 more)
+Cohesion: 0.09
+Nodes (11): Per-namespace home-operations redirect pattern, Low Power — sheds workloads, not nodes, py-kube-downscaler mechanism and polarity, Three-state power model (Full / Low Power / Battery), age-unseal keypair, A scoped age key for the static-unseal file, Migrate bootstrap-apps.sh into Pulumi, Migration churn failure modes beyond the CRD cascade (+3 more)
 
 ### Community 343 - "Rai — RAI Reviewer"
 Cohesion: 0.20
@@ -7424,7 +7424,7 @@ Nodes (30): author, bugs, url, dependencies, @muhlba91/pulumi-proxmoxve@^8.8.1, 
 
 ### Community 358 - "ref_node_assert"
 Cohesion: 0.02
-Nodes (121): CODER_TEMPLATES_ROOT, copyFilter(), defaultCoderTemplateStagingRoot(), EXCLUDED, listCoderTemplates(), stageCoderTemplate(), StageCoderTemplateArgs, installPatchmonAgent() (+113 more)
+Nodes (98): installPatchmonAgent(), PATCHMON_ENROLLMENT_PATH, PatchmonAgentArgs, patchmonEnrollScript(), patchmonSkipScript(), patchmonUrl(), shellQuote(), args (+90 more)
 
 ### Community 359 - "egress"
 Cohesion: 0.07
@@ -7435,8 +7435,8 @@ Cohesion: 0.11
 Nodes (18): "Catalog not enabled on bucket", Configure Environment, Create API Token, Enable R2 Data Catalog, HTTP API, "Permission denied", Permission Scope, Prerequisites (+10 more)
 
 ### Community 361 - "Snippets Configuration Guide"
-Cohesion: 0.14
-Nodes (13): 1. Dashboard (GUI), 2. REST API, 3. Terraform, 4. Pulumi, API Key (Legacy), API Token (Recommended), Authentication, Configuration Methods (+5 more)
+Cohesion: 0.12
+Nodes (16): 1. Dashboard (GUI), 2. REST API, 3. Terraform, 4. Pulumi, API Key (Legacy), API Token (Recommended), Authentication, Common Expression Patterns (+8 more)
 
 ### Community 362 - "Tunnel Patterns"
 Cohesion: 0.12
@@ -7455,8 +7455,8 @@ Cohesion: 0.11
 Nodes (18): "Catalog not enabled on bucket", Configure Environment, Create API Token, Enable R2 Data Catalog, HTTP API, "Permission denied", Permission Scope, Prerequisites (+10 more)
 
 ### Community 366 - "Snippets Configuration Guide"
-Cohesion: 0.14
-Nodes (13): 1. Dashboard (GUI), 2. REST API, 3. Terraform, 4. Pulumi, API Key (Legacy), API Token (Recommended), Authentication, Configuration Methods (+5 more)
+Cohesion: 0.12
+Nodes (16): 1. Dashboard (GUI), 2. REST API, 3. Terraform, 4. Pulumi, API Key (Legacy), API Token (Recommended), Authentication, Common Expression Patterns (+8 more)
 
 ### Community 367 - "Tunnel Patterns"
 Cohesion: 0.12
@@ -7570,9 +7570,9 @@ Nodes (15): Advanced Patterns, Basic Form (Implicit Rendering), Cloudflare Worke
 Cohesion: 0.12
 Nodes (16): Accessing ExecutionContext, Basic Setup, Error Handling, Framework Comparison, Hono (Recommended), itty-router (Minimalist), Middleware, OpenAPI/Swagger (Hono OpenAPI) (+8 more)
 
-### Community 395 - "Wrangler Configuration"
-Cohesion: 0.09
-Nodes (23): Best Practices, Dynamic Reconfiguration, Event System, getPlatformProxy, Multi-Worker Registry, Options, Remote Mode, See Also (+15 more)
+### Community 395 - "Wrangler Programmatic API"
+Cohesion: 0.17
+Nodes (12): Best Practices, Dynamic Reconfiguration, Event System, getPlatformProxy, Multi-Worker Registry, Options, Remote Mode, See Also (+4 more)
 
 ### Community 396 - "Wrangler Development Patterns"
 Cohesion: 0.12
@@ -7899,8 +7899,8 @@ Cohesion: 0.13
 Nodes (14): Action Item Enforcement, Blocking Semantics, Cadence Enforcement, Coordinator Integration, Core Function: Test-RetroOverdue, Detection Logic, Purpose, Ralph integration example (+6 more)
 
 ### Community 478 - "1Password used as a cross-stack state store"
-Cohesion: 0.13
-Nodes (4): Minio on TrueNAS — Pulumi state and backups, eso-parity-check.sh pre-batch gate, The five jobs 1Password was doing, Phase 10 — the PushSecrets are retired
+Cohesion: 0.10
+Nodes (10): OPClient — 1Password Connect client, Error and logging conventions, Pulumi-managed Docker deployment workflow, Minio on TrueNAS — Pulumi state and backups, 1Password Connect integration, eso-parity-check.sh pre-batch gate, The five jobs 1Password was doing, 1Password → OpenBao migration plan (+2 more)
 
 ### Community 479 - "region-exits/externalsecret.yaml"
 Cohesion: 0.22
@@ -8107,8 +8107,8 @@ Cohesion: 0.14
 Nodes (14): Browser Compatibility, Browser Tab, Code Editor, Configuration, Deploying from Playground, DevTools Integration, Getting Started, HTTP Test Panel (+6 more)
 
 ### Community 530 - "canvas.ts"
-Cohesion: 0.07
-Nodes (41): RFC-4122, CanvasBuilder, CanvasEdge, CanvasNode, customColors(), DEFAULT_VIEWPORT, DESIGN_NAMES, DRIFT_TEXT (+33 more)
+Cohesion: 0.06
+Nodes (43): RFC-4122, CanvasBuilder, CanvasEdge, CanvasNode, customColors(), DEFAULT_VIEWPORT, DESIGN_NAMES, DRIFT_COLORS (+35 more)
 
 ### Community 531 - "Configuration"
 Cohesion: 0.14
@@ -8131,8 +8131,8 @@ Cohesion: 0.14
 Nodes (13): Conflict Handling, Crew Notes Protocol, Decision notes, Every work round, Fetch / Push, Namespaces, Note JSON Schema, One-time setup (+5 more)
 
 ### Community 536 - "SGC folds into equestria (consolidation plan)"
-Cohesion: 0.17
-Nodes (4): Repo consolidation and Flux re-point (piece 21), Stargate Command (SGC) cluster, github-status-token replicated into 17 namespaces, volsync component ExternalSecret fan-out
+Cohesion: 0.07
+Nodes (13): Equestria cluster, Repo consolidation and Flux re-point (piece 21), Stargate Command (SGC) cluster, ClusterDefinition discriminated union, GlobalResources (components/globals.ts), Stack system flow (mise → GlobalResources → components), Path aliases @components/@dynamic/@openapi, Vendor SDK wrappers and their providers (+5 more)
 
 ### Community 537 - "Role openbao-watchdog"
 Cohesion: 0.20
@@ -8347,8 +8347,8 @@ Cohesion: 0.15
 Nodes (13): Base, CNI API Reference, CNI Objects (BGP config), cURL, Health Checks, Interconnects, Not Available via API, Python SDK (+5 more)
 
 ### Community 590 - "Queues Patterns & Best Practices"
-Cohesion: 0.07
-Nodes (26): Ack/Retry Precedence Rules, Batch Operations, Consumer: Pull-based (HTTP), Consumer: Push-based (Worker), Exponential Backoff, Interfaces, Multiple Queues, Single Consumer, Producer: Send Messages (+18 more)
+Cohesion: 0.06
+Nodes (30): CLI Commands, Consumer Configuration (Pull-based), Consumer Configuration (Push-based), Content Type Selection, Create Queue, Producer Binding, Queues Configuration, TypeScript Types (+22 more)
 
 ### Community 591 - "REST API"
 Cohesion: 0.15
@@ -8603,8 +8603,8 @@ Cohesion: 0.17
 Nodes (12): AI Code Execution, Billing by Plan, Custom Metadata Routing, Edge Functions Platform, Hostname Routing, Multi-Tenant Patterns, Orange-to-Orange (O2O) Behavior, Resource Isolation (+4 more)
 
 ### Community 654 - "JellyfinConfiguration.ts"
-Cohesion: 0.08
-Nodes (32): Accounts, Changing things later, How the stack writes it, Jellyfin: sign-in through authentik, Permissions, Quick Connect and the QR code, Setup, SSO-only: off for now (+24 more)
+Cohesion: 0.09
+Nodes (27): Accounts, Changing things later, How the stack writes it, Jellyfin: sign-in through authentik, Permissions, Quick Connect and the QR code, Setup, SSO-only: off for now (+19 more)
 
 ### Community 655 - "Network Policy Management"
 Cohesion: 0.12
@@ -8792,7 +8792,7 @@ Nodes (33): AuthentikApplicationResponse, Pagination, Results, MetaIconThemedUrl
 
 ### Community 702 - ".agents/skills/cloudflare/references/do-storage/README.md"
 Cohesion: 0.07
-Nodes (26): CPU Limits, DO Storage Configuration, Initialization, KV-backed (Legacy), Location Control, SQLite-backed (Recommended), TypeScript Setup, Basic Testing (+18 more)
+Nodes (25): CPU Limits, DO Storage Configuration, Initialization, KV-backed (Legacy), Location Control, SQLite-backed (Recommended), TypeScript Setup, Cloudflare Durable Objects Storage (+17 more)
 
 ### Community 704 - "Break-glass SOPS artifact set in bootstrap/openbao"
 Cohesion: 0.29
@@ -8919,8 +8919,8 @@ Cohesion: 0.18
 Nodes (11): Architecture, Cloudflare R2 Data Catalog Skill Reference, Current Status, Decision Tree: Is R2 Data Catalog Right For You?, In This Reference, Limits, Reading Order, See Also (+3 more)
 
 ### Community 735 - "R2 Patterns & Best Practices"
-Cohesion: 0.18
-Nodes (11): Batch Delete, Caching with Cache API, Checksum Validation & Storage Transitions, Client-Side Uploads (Presigned URLs), Conditional GET (304 Not Modified), Multipart with Progress, Public Bucket with Custom Domain, r2.dev Public URLs (+3 more)
+Cohesion: 0.06
+Nodes (30): CLI Operations, DELETE, GET (Download), HEAD (Metadata Only), LIST, Multipart Uploads, Presigned URLs (S3 SDK), PUT (Upload) (+22 more)
 
 ### Community 736 - "Cloudflare R2 SQL Skill Reference"
 Cohesion: 0.18
@@ -9211,8 +9211,8 @@ Cohesion: 0.05
 Nodes (40): reloader.stakater.com/auto, apiVersion, name, args, command, env, name, securityContext (+32 more)
 
 ### Community 808 - "Phase 8a — stacks write generated credentials to OpenBao"
-Cohesion: 0.20
-Nodes (10): ApplicationDefinition CRD drives Authentik registration, addUptimeGatus() central uptime registration, helpers.ts utility module, Gatus uptime monitoring registration, Authentik application generation from a definition, definition.yaml app definition file, Gatus/uptime definitions for alpha-site, Generated OIDC client credentials written to 1Password (+2 more)
+Cohesion: 0.12
+Nodes (13): No CI/CD pipelines detected, ApplicationDefinition CRD drives Authentik registration, addUptimeGatus() central uptime registration, helpers.ts utility module, TypeScript strict-mode settings, Gatus uptime monitoring registration, No test framework configured, Authentik application generation from a definition (+5 more)
 
 ### Community 809 - "Context7-aware development"
 Cohesion: 0.18
@@ -9367,12 +9367,12 @@ Cohesion: 0.06
 Nodes (9): GotifyNotification, NotificationMatcher, Provider, Remote, SendmailNotification, SmtpNotification, SyncJob, getPackage() (+1 more)
 
 ### Community 848 - "Queues Patterns & Best Practices"
-Cohesion: 0.06
-Nodes (30): CLI Commands, Consumer Configuration (Pull-based), Consumer Configuration (Push-based), Content Type Selection, Create Queue, Producer Binding, Queues Configuration, TypeScript Types (+22 more)
+Cohesion: 0.05
+Nodes (39): Ack/Retry Precedence Rules, Batch Operations, Consumer: Pull-based (HTTP), Consumer: Push-based (Worker), Exponential Backoff, Interfaces, Multiple Queues, Single Consumer, Producer: Send Messages (+31 more)
 
 ### Community 849 - "DO Storage Patterns & Best Practices"
-Cohesion: 0.10
-Nodes (18): Batch Processing with Alarms, Cleanup, DO Storage Patterns & Best Practices, In-Memory Caching, Initialization Pattern, Parent-Child Coordination, Rate Limiting, Safe Counter / Optimized Write (+10 more)
+Cohesion: 0.20
+Nodes (10): Batch Processing with Alarms, Cleanup, DO Storage Patterns & Best Practices, In-Memory Caching, Initialization Pattern, Parent-Child Coordination, Rate Limiting, Safe Counter / Optimized Write (+2 more)
 
 ### Community 851 - "Configuration"
 Cohesion: 0.20
@@ -9543,8 +9543,8 @@ Cohesion: 0.20
 Nodes (10): Batch Operations, D1 API Reference, Error Handling, Prepared Statements (Required for Security), Query Execution Methods, Read Replication (Paid Plans), REST API (HTTP) Access, Sessions API (Paid Plans) (+2 more)
 
 ### Community 893 - "R2 Patterns & Best Practices"
-Cohesion: 0.06
-Nodes (30): CLI Operations, DELETE, GET (Download), HEAD (Metadata Only), LIST, Multipart Uploads, Presigned URLs (S3 SDK), PUT (Upload) (+22 more)
+Cohesion: 0.18
+Nodes (11): Batch Delete, Caching with Cache API, Checksum Validation & Storage Transitions, Client-Side Uploads (Presigned URLs), Conditional GET (304 Not Modified), Multipart with Progress, Public Bucket with Custom Domain, r2.dev Public URLs (+3 more)
 
 ### Community 894 - "ghcr.mjs"
 Cohesion: 0.12
@@ -9754,6 +9754,10 @@ Nodes (9): Bootstrap ceremony — one time, in this order, Garage offsite S3 —
 Cohesion: 0.17
 Nodes (11): Context Analysis Criteria, File Structure Requirements, Front Matter Structure, Icons Reference, Local Instructions Discovery Process, Output Format, Process, Requirements (+3 more)
 
+### Community 948 - ".claude/skills/cloudflare/references/workers/README.md"
+Cohesion: 0.12
+Nodes (10): API Token Scopes, Bucket Management, CORS Configuration, Event Notifications, Location Hints, Object Lifecycles, R2 Configuration, S3 SDK Setup (+2 more)
+
 ### Community 949 - "Skill: crew-help"
 Cohesion: 0.20
 Nodes (9): A) Invoke the Crew coordinator agent (most common), B) See what Crew commands exist, C) Initialize Crew in a fresh project, Crew is a custom agent, not a skill, How this skill was discovered, How to actually use Crew, See also, Skill: crew-help (+1 more)
@@ -9918,9 +9922,9 @@ Nodes (16): cf-placement Header (Beta), Detecting Smart Placement in Code, Inter
 Cohesion: 0.05
 Nodes (40): API_LIMIT, BACKEND_INTERNAL_URL, DATABASE_URL, DISABLE_REGISTRATION, DISABLE_SSRF_PROTECTION, DISALLOW_PLUS, FACEBOOK_APP_ID, FACEBOOK_APP_SECRET (+32 more)
 
-### Community 991 - "Cloudflare Snippets Skill Reference"
-Cohesion: 0.22
-Nodes (9): Cloudflare Snippets Skill Reference, Description, Execution Model, In This Reference, Quick Start, Reading Order, See Also, Snippets vs Workers Decision Matrix (+1 more)
+### Community 991 - "Snippets Patterns"
+Cohesion: 0.10
+Nodes (18): A/B Testing, API Auth Header Injection, Bot Detection, CORS Headers, Geo-Based Routing, Maintenance Mode, Pattern Selection, Security Headers (+10 more)
 
 ### Community 992 - "values"
 Cohesion: 0.05
@@ -9961,10 +9965,6 @@ Nodes (9): Cache, Crypto, ExecutionContext, Fetch, Handler, Limits (Playground =
 ### Community 1001 - "Workers Playground Patterns"
 Cohesion: 0.22
 Nodes (9): Authentication, Caching, CORS Handling, Error Handling, Hono Framework, JSON API, Proxy Pattern, Router Pattern (+1 more)
-
-### Community 1002 - ".agents/skills/cloudflare/references/workers/README.md"
-Cohesion: 0.12
-Nodes (10): API Token Scopes, Bucket Management, CORS Configuration, Event Notifications, Location Hints, Object Lifecycles, R2 Configuration, S3 SDK Setup (+2 more)
 
 ### Community 1003 - "Cloudflare Workflows"
 Cohesion: 0.22
@@ -10239,8 +10239,8 @@ Cohesion: 0.22
 Nodes (8): Boundaries, Collaboration, How I Work, Identity, Model, Mouse — Verification & Review, Voice, What I Own
 
 ### Community 1071 - "Advanced HelmRelease Patterns"
-Cohesion: 0.12
-Nodes (16): Advanced HelmRelease Patterns, Auto-Reload on Secret Changes, For Media Apps: Unix Permissions, Init Containers for Setup Tasks, Multi-Container Services, Probes for Reliability, Strategy Selection, Auto-Reload on Secret Changes (+8 more)
+Cohesion: 0.09
+Nodes (22): Advanced HelmRelease Patterns, Auto-Reload on Secret Changes, For Media Apps: Unix Permissions, Init Containers for Setup Tasks, Multi-Container Services, Probes for Reliability, Strategy Selection, Advanced HelmRelease Patterns (+14 more)
 
 ### Community 1072 - "Oracle — Observability & SRE"
 Cohesion: 0.22
@@ -10323,8 +10323,8 @@ Cohesion: 0.11
 Nodes (9): volsync-mover-nfs MutatingAdmissionPolicy injects the per-cluster repository mount, RUNBOOK Scenario B — the break-glass standby is a procedure, not a command, Eight ungated OnePasswordItem dual-writes, ClusterDefinition, ComponentResource pattern, GlobalResources (central provider + credential wiring), Home Operations Development Guide, OPClient (1Password Connect client) (+1 more)
 
 ### Community 1092 - "kubernetes/components/postgres Flux component"
-Cohesion: 0.14
-Nodes (11): Adding a new app to the postgres component, Credential Secret via pgsql-user-template, DatabaseRole/Database CNPG objects, kubernetes/components/postgres Flux component, KV v2 mount layout (secrets/docs/meta), op-to-bao conversion script (plan/apply/verify), 1Password → OpenBao migration plan, OpenBao path scheme and title→slug rule (+3 more)
+Cohesion: 0.12
+Nodes (10): Adding a new app to the postgres component, Credential Secret via pgsql-user-template, DatabaseRole/Database CNPG objects, kubernetes/components/postgres Flux component, KV v2 mount layout (secrets/docs/meta), op-to-bao conversion script (plan/apply/verify), OpenBao path scheme and title→slug rule, Staged migration phases 0–11 (+2 more)
 
 ### Community 1093 - "env"
 Cohesion: 0.05
@@ -10743,8 +10743,8 @@ Cohesion: 0.25
 Nodes (8): Background Mode (Default), Boundaries, Confidence Ratings (Verification Mode), Devil's Advocate Output (DA Mode), Fact Checker State, Fact Checker — Verification & Devil's Advocate, Roster Entry, Triggers
 
 ### Community 1197 - "04 — Pulumi state backend: Minio-on-truenas → Postgres DIY on celestia"
-Cohesion: 0.22
-Nodes (4): Minio retained as a versioned stack-export archive, The live literal import on the home-operations Minio bucket, StandardDns imports are structurally inert (but the wire is still there), Minio bucket protect + retainOnDelete
+Cohesion: 0.13
+Nodes (7): vault#127 — etcd fsync starvation on fluttershy/kerfuffle PNY SATA disks, Minio retained as a versioned stack-export archive, 04 — Pulumi state backend: Minio-on-truenas → Postgres DIY on celestia, The live literal import on the home-operations Minio bucket, StandardDns imports are structurally inert (but the wire is still there), skystar as proposed test target (recommended, not decided), Minio bucket protect + retainOnDelete
 
 ### Community 1198 - "spec"
 Cohesion: 0.05
@@ -10839,8 +10839,8 @@ Cohesion: 0.06
 Nodes (37): apiVersion, labels, name, namespace, kind, app.kubernetes.io/name, driscoll.dev/name, metadata (+29 more)
 
 ### Community 1221 - "DockgeLxc.ts"
-Cohesion: 0.01
-Nodes (213): AuthentikOutputs, BACKREST_LEDGER_PATH, BACKREST_LEDGER_SEED, BackrestLedger, isStringArray(), LedgerRemovals, parseBackrestLedger(), planLedgerRemovals() (+205 more)
+Cohesion: 0.02
+Nodes (175): AuthentikOutputs, GarageRepository, PreSyncArgs, dns, defaultDatabaseName(), normalize(), parseDatabasesFile(), parseStackPostgresDeclaration() (+167 more)
 
 ### Community 1222 - "templates"
 Cohesion: 0.06
@@ -10927,8 +10927,8 @@ Cohesion: 0.08
 Nodes (26): tailnet-cluster-ops ClusterRole, tailnet-cluster-ops ClusterRoleBinding, equestria-kubeproxy Probe, equestria-kubeproxy Service, apiVersion, kind, resources, carvedOutServices (+18 more)
 
 ### Community 1243 - "REST API Operations"
-Cohesion: 0.06
-Nodes (30): Available APIs in Snippets, Cloudflare Properties (`request.cf`), Create/Update Snippet, Delete Snippet, Get Snippet, Header Operations, HTTP Properties, List Snippet Rules (+22 more)
+Cohesion: 0.10
+Nodes (21): Available APIs in Snippets, Cloudflare Properties (`request.cf`), Create/Update Snippet, Delete Snippet, Get Snippet, Header Operations, HTTP Properties, List Snippet Rules (+13 more)
 
 ### Community 1244 - ".agents/skills/cloudflare/references/static-assets/gotchas.md"
 Cohesion: 0.29
@@ -11227,8 +11227,8 @@ Cohesion: 0.29
 Nodes (6): Anti-Patterns, Context, Examples, Patterns, Reviewer Rejection Protocol, Strict Lockout Semantics
 
 ### Community 1322 - "groupRef"
-Cohesion: 0.37
-Nodes (14): name, name, spec, spec, spec, spec, spec, spec (+6 more)
+Cohesion: 0.14
+Nodes (26): MCPServerEntry ecm, MCPServerEntry arr-plex, MCPServerEntry arr-jellyfin, name, name, apiVersion, kind, metadata (+18 more)
 
 ### Community 1323 - "Loki Credential-Drift Alert Rules"
 Cohesion: 0.20
@@ -11955,8 +11955,8 @@ Cohesion: 0.06
 Nodes (36): apiVersion, labels, name, namespace, kind, app.kubernetes.io/name, driscoll.dev/name, metadata (+28 more)
 
 ### Community 1504 - "spec"
-Cohesion: 0.06
-Nodes (35): apiVersion, labels, name, namespace, kind, app.kubernetes.io/name, driscoll.dev/name, metadata (+27 more)
+Cohesion: 0.08
+Nodes (27): labels, name, namespace, app.kubernetes.io/name, driscoll.dev/name, labels, substitute, kind (+19 more)
 
 ### Community 1505 - "spec"
 Cohesion: 0.13
@@ -11978,9 +11978,9 @@ Nodes (36): apiVersion, labels, name, namespace, apiVersion, kind, name, namespa
 Cohesion: 0.07
 Nodes (36): ValidatingAdmissionPolicy funnel-gateway-shape, ValidatingAdmissionPolicyBinding funnel-gateway-shape, ValidatingAdmissionPolicy funnel-listenerset-reserved, ValidatingAdmissionPolicyBinding funnel-listenerset-reserved, expression, name, resourceRules, name (+28 more)
 
-### Community 1510 - "server-entries.yaml"
-Cohesion: 0.09
-Nodes (25): MCPServerEntry ecm, MCPServerEntry cloudflare, MCPExternalAuthConfig arr-jellyfin, MCPExternalAuthConfig home-assistant, MCPServerEntry arr-plex, MCPServerEntry crosswatch, apiVersion, kind (+17 more)
+### Community 1510 - "rootDomain"
+Cohesion: 0.06
+Nodes (53): rootDomain(), rootDomainSlug(), GATEWAY_TYPES, gatewayWanIpv4(), HOME_RELAY, homeRelayDomain(), isPublicIpv4(), compose (+45 more)
 
 ### Community 1511 - "authentik/getGroup.ts"
 Cohesion: 0.09
@@ -12015,8 +12015,8 @@ Cohesion: 0.06
 Nodes (46): @llamaduck/forgejo-ts, rxjs, author, bugs, url, dependencies, @axnic/pulumi-garage@^1.1.2, @kubernetes/client-node@^2.0.3 (+38 more)
 
 ### Community 1519 - "Promote"
-Cohesion: 0.07
-Nodes (28): authentik failover: promote the alpha-site standby, F0. Pre-flight, F1. Wake authentik-pg without authentik, F2. Freeze the Pi's authentik and dump the promoted server, F3. Drop the standby's old slot on the primary, F4. Restore into authentik-pg, F5. Point the Pi's authentik back at authentik-pg, F6. Re-clone the standby (+20 more)
+Cohesion: 0.11
+Nodes (19): authentik failover: promote the alpha-site standby, F0. Pre-flight, F1. Wake authentik-pg without authentik, F2. Freeze the Pi's authentik and dump the promoted server, F3. Drop the standby's old slot on the primary, F4. Restore into authentik-pg, F5. Point the Pi's authentik back at authentik-pg, F6. Re-clone the standby (+11 more)
 
 ### Community 1520 - "spec"
 Cohesion: 0.06
@@ -12051,8 +12051,8 @@ Cohesion: 0.07
 Nodes (35): apiVersion, kind, metadata, spec, apiVersion, kind, metadata, spec (+27 more)
 
 ### Community 1528 - "sources/tailscale.ts"
-Cohesion: 0.04
-Nodes (55): memoryHomelable(), check(), DEFAULT_RETRY, fixtureClient(), answer(), httpClient(), get(), HttpClientOptions (+47 more)
+Cohesion: 0.05
+Nodes (45): DEFAULT_RETRY, fixtureClient(), answer(), httpClient(), get(), HttpClientOptions, joinUrl(), parseRetryAfter() (+37 more)
 
 ### Community 1529 - "agent-browser"
 Cohesion: 0.10
@@ -12151,8 +12151,8 @@ Cohesion: 0.09
 Nodes (22): external-dns.kubernetes.io/target, apiVersion, name, port, group, kind, name, extensionRef (+14 more)
 
 ### Community 1553 - "data"
-Cohesion: 0.17
-Nodes (12): arr-jellyfin, arr-plex, cloudflare, crosswatch, ecm, home-assistant, target, creationPolicy (+4 more)
+Cohesion: 0.09
+Nodes (23): arr-jellyfin, arr-plex, cloudflare, crosswatch, ecm, home-assistant, remoteRef, secretKey (+15 more)
 
 ### Community 1554 - "TechnitiumUserZoneView.ts"
 Cohesion: 0.11
@@ -12671,8 +12671,8 @@ Cohesion: 0.06
 Nodes (31): reloader.stakater.com/auto, apiVersion, command, env, envFrom, name, volumeMounts, name (+23 more)
 
 ### Community 1686 - "spec"
-Cohesion: 0.11
-Nodes (18): name, value, name, memory, spec, cpu, memory, limits (+10 more)
+Cohesion: 0.07
+Nodes (29): args, command, name, securityContext, volumeMounts, name, value, name (+21 more)
 
 ### Community 1687 - "OCIRepository tuppr"
 Cohesion: 0.06
@@ -13259,8 +13259,8 @@ Cohesion: 0.40
 Nodes (5): "BGP Session Down", Common Errors, "Low Throughput", "Status: Pending", "Status: Unhealthy"
 
 ### Community 1870 - "media/kustomization.yaml"
-Cohesion: 0.13
-Nodes (13): apiVersion, kind, metadata, name, apiVersion, kind, metadata, name (+5 more)
+Cohesion: 0.09
+Nodes (21): apiVersion, kind, resources, apiVersion, kind, metadata, name, apiVersion (+13 more)
 
 ### Community 1872 - "Hyperdrive (Database Accelerator)"
 Cohesion: 0.67
@@ -13531,8 +13531,8 @@ Cohesion: 0.50
 Nodes (4): Local Development, Secret Management (Production), Store Management, Wrangler Commands
 
 ### Community 1985 - "spec"
-Cohesion: 0.06
-Nodes (32): labels, name, namespace, app.kubernetes.io/name, driscoll.dev/name, metadata, labels, name (+24 more)
+Cohesion: 0.08
+Nodes (24): name, namespace, substitute, kind, name, namespace, spec, components (+16 more)
 
 ### Community 1986 - "Storage Selection"
 Cohesion: 0.40
@@ -14087,8 +14087,8 @@ Cohesion: 0.07
 Nodes (28): groups, url, apiVersion, oauth2, conditions, group, maintenance-windows, method (+20 more)
 
 ### Community 2219 - "spec"
-Cohesion: 0.10
-Nodes (21): spec, runAsGroup, runAsNonRoot, runAsUser, seccompProfile, spec, activeDeadlineSeconds, backoffLimit (+13 more)
+Cohesion: 0.07
+Nodes (27): downscaler/exclude, apiVersion, spec, kind, metadata, annotations, name, runAsGroup (+19 more)
 
 ### Community 2220 - "spec"
 Cohesion: 0.07
@@ -14119,8 +14119,8 @@ Cohesion: 0.07
 Nodes (26): groups, url, apiVersion, oauth2, conditions, group, method, url (+18 more)
 
 ### Community 2274 - "spec"
-Cohesion: 0.13
-Nodes (15): kind, name, mode, cleanupOnFail, force, recreate, spec, chartRef (+7 more)
+Cohesion: 0.08
+Nodes (25): kind, name, mode, createNamespace, remediation, replace, retries, strategy (+17 more)
 
 ### Community 2281 - "spec"
 Cohesion: 0.08
@@ -14343,8 +14343,8 @@ Cohesion: 0.09
 Nodes (21): groups, apiVersion, proxy, conditions, group, method, url, kind (+13 more)
 
 ### Community 2397 - "values"
-Cohesion: 0.18
-Nodes (11): hostnames, kind, parentRefs, rules, kind, name, namespace, internal (+3 more)
+Cohesion: 0.10
+Nodes (21): controller, ports, type, port, hostnames, kind, parentRefs, rules (+13 more)
 
 ### Community 2398 - "jellyfin"
 Cohesion: 0.11
@@ -14439,8 +14439,8 @@ Cohesion: 0.14
 Nodes (18): forceRename, hostnames, kind, parentRefs, rules, hostnames, kind, parentRefs (+10 more)
 
 ### Community 2426 - "n8n"
-Cohesion: 0.15
-Nodes (13): downscaler/exclude, reloader.stakater.com/auto, n8n, n8n, annotations, containers, env, envFrom (+5 more)
+Cohesion: 0.08
+Nodes (27): downscaler/exclude, reloader.stakater.com/auto, n8n, n8n, securityContext, command, image, securityContext (+19 more)
 
 ### Community 2427 - "hook-files"
 Cohesion: 0.14
@@ -14455,8 +14455,8 @@ Cohesion: 0.12
 Nodes (18): downscaler/exclude, reloader.stakater.com/auto, annotations, replicas, strategy, postiz, cdn, postiz (+10 more)
 
 ### Community 2430 - "securityContext"
-Cohesion: 0.08
-Nodes (27): controller, ports, type, existingClaim, globalMounts, securityContext, path, subPath (+19 more)
+Cohesion: 0.11
+Nodes (18): controller, ports, type, securityContext, port, http, type, fsGroupChangePolicy (+10 more)
 
 ### Community 2431 - "listeners"
 Cohesion: 0.10
@@ -15011,8 +15011,8 @@ Cohesion: 0.22
 Nodes (9): TZ, technitium, container_name, env_file, environment, image, network_mode, restart (+1 more)
 
 ### Community 2569 - "E. Phases"
-Cohesion: 0.10
-Nodes (17): A. What this does and does not buy, B. Audit (main at #2188, 2026-09-29), C. Conventions, D. Enforcement (phase 1), E. Phases, F. Open decisions, Phase 1: prose, comments, rules, guard, Phase 2: Flux-rendered values (+9 more)
+Cohesion: 0.15
+Nodes (13): A. What this does and does not buy, B. Audit (main at #2188, 2026-09-29), C. Conventions, D. Enforcement (phase 1), E. Phases, F. Open decisions, Phase 1: prose, comments, rules, guard, Phase 2: Flux-rendered values (+5 more)
 
 ### Community 2570 - "securityContext"
 Cohesion: 0.25
@@ -15302,9 +15302,9 @@ Nodes (11): hostnames, kind, parentRefs, rules, kind, name, namespace, internal 
 Cohesion: 0.15
 Nodes (14): kind, name, remediation, retries, strategy, spec, chartRef, install (+6 more)
 
-### Community 2642 - "main_test.go"
-Cohesion: 0.16
-Nodes (15): Common Expression Patterns, Expression Functions, Filter Expressions, Common Expression Patterns, Expression Functions, Filter Expressions, kustomizationDirs(), scan() (+7 more)
+### Community 2642 - "relayProbe.ts"
+Cohesion: 0.07
+Nodes (41): FAILOVER_VIEW_DIR, FAILOVER_VIEW_HEALTH_PATH, FAILOVER_VIEW_INTERVAL_SECONDS, FAILOVER_VIEW_PREFIX, failoverViewPaths(), FailoverViewScriptArgs, renderFailoverViewCurlConfig(), renderFailoverViewScript() (+33 more)
 
 ### Community 2643 - "app"
 Cohesion: 0.15
@@ -15367,8 +15367,8 @@ Cohesion: 0.20
 Nodes (11): controller, ports, type, controller, ports, type, port, http (+3 more)
 
 ### Community 2658 - "DO Storage Patterns & Best Practices"
-Cohesion: 0.20
-Nodes (10): Batch Processing with Alarms, Cleanup, DO Storage Patterns & Best Practices, In-Memory Caching, Initialization Pattern, Parent-Child Coordination, Rate Limiting, Safe Counter / Optimized Write (+2 more)
+Cohesion: 0.10
+Nodes (18): Batch Processing with Alarms, Cleanup, DO Storage Patterns & Best Practices, In-Memory Caching, Initialization Pattern, Parent-Child Coordination, Rate Limiting, Safe Counter / Optimized Write (+10 more)
 
 ### Community 2659 - "spec"
 Cohesion: 0.07
@@ -15770,17 +15770,17 @@ Nodes (30): apiVersion, labels, name, namespace, kind, app.kubernetes.io/name, d
 Cohesion: 0.07
 Nodes (30): apiVersion, labels, name, namespace, kind, app.kubernetes.io/name, driscoll.dev/name, metadata (+22 more)
 
-### Community 2759 - "GlobalResources (components/globals.ts)"
-Cohesion: 0.11
-Nodes (11): Equestria cluster, ClusterDefinition discriminated union, GlobalResources (components/globals.ts), OPClient — 1Password Connect client, Stack system flow (mise → GlobalResources → components), Error and logging conventions, Path aliases @components/@dynamic/@openapi, Pulumi-managed Docker deployment workflow (+3 more)
+### Community 2759 - "tokens.ts"
+Cohesion: 0.10
+Nodes (31): chooseToken(), expiresAtSeconds(), expiringTokens(), EXPIRY_WARNING_DAYS, MIN_REMAINING_MS, NETBIRD_AUTOMATION_BAO_PATH, NETBIRD_MCP_BAO_PATH, NETBIRD_OPERATOR_BAO_PATH (+23 more)
 
 ### Community 2760 - "spec"
 Cohesion: 0.07
 Nodes (30): apiVersion, labels, name, namespace, kind, app.kubernetes.io/name, driscoll.dev/name, metadata (+22 more)
 
-### Community 2761 - "buildGraph"
-Cohesion: 0.21
-Nodes (12): buildGraph(), ensureGroup(), ensureNetwork(), ensureRoute(), plain(), putNode(), resolveNetwork(), resolveReachTarget() (+4 more)
+### Community 2761 - "buildMapGraph"
+Cohesion: 0.08
+Nodes (20): base(), Builder, fixtureGraph(), fixtureGraphWithDeclared(), graphBuilder(), buildMapGraph(), counterpartByKey(), hops() (+12 more)
 
 ### Community 2762 - "spec"
 Cohesion: 0.22
@@ -16318,9 +16318,9 @@ Nodes (7): controller, ports, type, port, http, degoog, service
 Cohesion: 0.29
 Nodes (7): holm, env, envFrom, image, probes, resources, securityContext
 
-### Community 2896 - "spec"
-Cohesion: 0.13
-Nodes (15): remoteRef, secretKey, ExternalSecret toolport-server-entries, apiVersion, kind, metadata, spec, key (+7 more)
+### Community 2896 - "sources/netbird.ts"
+Cohesion: 0.09
+Nodes (30): addNetbird(), clientPolicyName(), group(), NetbirdDeclarations, InterfaceObservation, NETBIRD_NETWORK_ID, ReachTarget, asArray() (+22 more)
 
 ### Community 2897 - "api"
 Cohesion: 0.33
@@ -17018,9 +17018,9 @@ Nodes (4): cleanupOnFail, force, recreate, rollback
 Cohesion: 0.50
 Nodes (4): cleanupOnFail, force, recreate, rollback
 
-### Community 3072 - "internal"
-Cohesion: 0.18
-Nodes (11): hostnames, kind, parentRefs, rules, kind, name, namespace, internal (+3 more)
+### Community 3072 - "coderTemplates.ts"
+Cohesion: 0.08
+Nodes (23): CODER_TEMPLATES_ROOT, copyFilter(), defaultCoderTemplateStagingRoot(), EXCLUDED, listCoderTemplates(), stageCoderTemplate(), StageCoderTemplateArgs, apiVersion (+15 more)
 
 ### Community 3073 - "rollback"
 Cohesion: 0.50
@@ -17119,8 +17119,8 @@ Cohesion: 0.09
 Nodes (21): groups, apiVersion, proxy, conditions, group, method, url, kind (+13 more)
 
 ### Community 3097 - "spec"
-Cohesion: 0.08
-Nodes (25): groups, apiVersion, proxy, conditions, group, maintenance-windows, method, url (+17 more)
+Cohesion: 0.10
+Nodes (21): groups, proxy, conditions, group, maintenance-windows, method, url, duration (+13 more)
 
 ### Community 3098 - "spec"
 Cohesion: 0.12
@@ -17163,8 +17163,8 @@ Cohesion: 0.11
 Nodes (17): auth, disable-password, oidc, require-auth, secret-key, document, head, client-id (+9 more)
 
 ### Community 3123 - "spec"
-Cohesion: 0.12
-Nodes (17): groups, proxy, conditions, group, method, url, externalHost, mode (+9 more)
+Cohesion: 0.07
+Nodes (25): groups, apiVersion, proxy, conditions, group, method, url, kind (+17 more)
 
 ### Community 3124 - "spec"
 Cohesion: 0.11
@@ -17990,9 +17990,9 @@ Nodes (33): apiVersion, labels, name, namespace, kind, app.kubernetes.io/name, d
 Cohesion: 0.11
 Nodes (17): apiVersion, remoteRef, secretKey, kind, metadata, name, key, property (+9 more)
 
-### Community 3333 - "The CALMS Framework (Pillars of DevOps)"
-Cohesion: 0.33
-Nodes (6): 1. **C - Culture**, 2. **A - Automation**, 3. **L - Lean**, 4. **M - Measurement**, 5. **S - Sharing**, The CALMS Framework (Pillars of DevOps)
+### Community 3333 - "DevOps Core Principles"
+Cohesion: 0.13
+Nodes (15): 1. **C - Culture**, 1. **Deployment Frequency (DF)**, 2. **A - Automation**, 2. **Lead Time for Changes (LTFC)**, 3. **Change Failure Rate (CFR)**, 3. **L - Lean**, 4. **M - Measurement**, 4. **Mean Time to Recovery (MTTR)** (+7 more)
 
 ### Community 3334 - "filters"
 Cohesion: 0.33
@@ -18078,9 +18078,9 @@ Nodes (6): securityContext, fsGroup, fsGroupChangePolicy, runAsGroup, runAsNonRo
 Cohesion: 0.33
 Nodes (6): port, controller, ports, http, obsidian-sync, service
 
-### Community 3355 - "install"
-Cohesion: 0.20
-Nodes (10): createNamespace, remediation, replace, retries, strategy, install, upgrade, cleanupOnFail (+2 more)
+### Community 3355 - "sources/tailscale.ts"
+Cohesion: 0.15
+Nodes (24): parseHujson(), removeTrailingCommas(), stripHujson(), PlainNode, ReachObservation, TAILNET_NETWORK_ID, collectTailscale(), EXIT_ROUTES (+16 more)
 
 ### Community 3356 - "radarr-log CNPG Database"
 Cohesion: 0.33
@@ -19355,12 +19355,12 @@ Cohesion: 0.10
 Nodes (26): literal, type, literal, type, literal, type, literal, type (+18 more)
 
 ### Community 3698 - "spec"
-Cohesion: 0.13
-Nodes (15): kind, name, mode, cleanupOnFail, force, recreate, spec, chartRef (+7 more)
+Cohesion: 0.08
+Nodes (25): kind, name, mode, createNamespace, remediation, replace, retries, strategy (+17 more)
 
 ### Community 3699 - "envRefs"
-Cohesion: 0.09
-Nodes (28): type, literal, type, literal, type, literal, type, literal (+20 more)
+Cohesion: 0.10
+Nodes (26): literal, type, literal, type, literal, type, literal, type (+18 more)
 
 ### Community 3700 - "spec"
 Cohesion: 0.22
@@ -19372,7 +19372,7 @@ Nodes (9): existingClaim, globalMounts, path, subPath, existingClaim, globalMoun
 
 ### Community 3702 - "envRefs"
 Cohesion: 0.09
-Nodes (28): literal, type, literal, type, literal, type, literal, type (+20 more)
+Nodes (28): type, literal, type, literal, type, literal, type, literal (+20 more)
 
 ### Community 3703 - "spec"
 Cohesion: 0.22
@@ -19423,12 +19423,12 @@ Cohesion: 0.32
 Nodes (8): resources, resources, resources, memory, cpu, memory, limits, requests
 
 ### Community 3715 - "Region exits: family choose where their traffic leaves from"
-Cohesion: 0.12
-Nodes (18): A. Decisions, B. Facts this rests on (read 2026-11-06), C2. NetBird, in `stacks/netbird`, C3. Tailscale, in `stacks/unifi-network`, C. Pulumi, D1. Namespace and app, D2. Containers in each pod, D3. Forwarding (gluetun post-rules) (+10 more)
+Cohesion: 0.09
+Nodes (19): Consequences, Considered options, Region exits are gluetun pods on Equestria shared by NetBird and Tailscale, The region picker is its own Nuxt app; each region exit keeps a JSON agent, A. Decisions, B. Facts this rests on (read 2026-11-06), D1. Namespace and app, D2. Containers in each pod (+11 more)
 
 ### Community 3716 - "MullvadDevice.ts"
-Cohesion: 0.08
-Nodes (33): 1. Before merging: OpenBao, 2. Stop the celestia containers and take the data, 3. Merge, 4. Restore the data, 5. Add celestia to Arcane, 6. Remove the PBS remotes from PDM, 7. Verify, 8. Follow-up PR: tailnet hostnames (+25 more)
+Cohesion: 0.06
+Nodes (38): 1. Before merging: OpenBao, 2. Stop the celestia containers and take the data, 3. Merge, 4. Restore the data, 5. Add celestia to Arcane, 6. Remove the PBS remotes from PDM, 7. Verify, 8. Follow-up PR: tailnet hostnames (+30 more)
 
 ### Community 3717 - "services"
 Cohesion: 0.29
@@ -19562,9 +19562,9 @@ Nodes (21): groups, apiVersion, proxy, conditions, group, method, url, kind (+13
 Cohesion: 0.09
 Nodes (21): groups, apiVersion, proxy, conditions, group, method, url, kind (+13 more)
 
-### Community 3750 - "Component Decision Tree"
-Cohesion: 0.14
-Nodes (14): 1. Database Support, 2. Authentication/Authorization, 3. Persistent Storage, 4. Network Connectivity, 5. Secret Management, 6. Cache/Session Storage, 7. Persistent Storage Method, Component Decision Tree (+6 more)
+### Community 3750 - "Authentik Single-externalHost Tailnet-URL Workaround"
+Cohesion: 0.11
+Nodes (16): Authentik Single-externalHost Tailnet-URL Workaround, apiVersion, kind, metadata, name, apiVersion, kind, apiVersion (+8 more)
 
 ### Community 3751 - "workers"
 Cohesion: 0.50
@@ -19735,8 +19735,8 @@ Cohesion: 0.13
 Nodes (15): kind, name, mode, cleanupOnFail, force, recreate, spec, chartRef (+7 more)
 
 ### Community 3795 - "values"
-Cohesion: 0.13
-Nodes (15): securityContext, port, controller, ports, type, http, type, fsGroupChangePolicy (+7 more)
+Cohesion: 0.08
+Nodes (26): securityContext, port, hostnames, kind, parentRefs, rules, controller, ports (+18 more)
 
 ### Community 3796 - "spec"
 Cohesion: 0.13
@@ -19746,9 +19746,9 @@ Nodes (15): kind, name, mode, cleanupOnFail, force, recreate, spec, chartRef (+7
 Cohesion: 0.13
 Nodes (15): kind, name, mode, cleanupOnFail, force, recreate, spec, chartRef (+7 more)
 
-### Community 3798 - "plans/region-exits.md"
-Cohesion: 0.10
-Nodes (15): Consequences, Considered options, Region exits are gluetun pods on Equestria shared by NetBird and Tailscale, The region picker is its own Nuxt app; each region exit keeps a JSON agent, Apple TV, For the admin: send an invite, For the person: set it up, Getting onto the estate with NetBird (+7 more)
+### Community 3798 - "NetBird: failover, acknowledging it, and failing back"
+Cohesion: 0.07
+Nodes (22): Consequences, NetBird's management server runs on Azure, with a DNS lease as the fence, Apple TV, For the admin: send an invite, For the person: set it up, Getting onto the estate with NetBird, What works, When it doesn't work (+14 more)
 
 ### Community 3799 - "persistence"
 Cohesion: 0.16
@@ -19802,9 +19802,9 @@ Nodes (17): reloader.stakater.com/auto, sizeLimit, name, value, deploymentAnnota
 Cohesion: 0.15
 Nodes (13): kind, name, cleanupOnFail, force, recreate, spec, chartRef, interval (+5 more)
 
-### Community 3812 - "Queues Patterns & Best Practices"
-Cohesion: 0.15
-Nodes (13): Async Task Processing, Buffering API Calls, Dead Letter Queue Pattern, Delayed Job Processing, Event-Driven Workflows, Fan-out Pattern, Idempotency Pattern, Integration: D1 Batch Writes (+5 more)
+### Community 3812 - "Kubernetes Manifests Instructions"
+Cohesion: 0.13
+Nodes (16): Best Practices Summary, CALMS Framework (DevOps Pillars), Context7-Aware Development Instructions, GitHub Copilot SDK (C#) Usage Guide, AGENTS.md (APM Generated Instructions), DORA Metrics (Deployment Frequency, LTFC, CFR, MTTR), Health Probes, Kubernetes Manifests Instructions (+8 more)
 
 ### Community 3813 - "data"
 Cohesion: 0.07
@@ -19891,8 +19891,8 @@ Cohesion: 0.18
 Nodes (11): karakeep, advancedMounts, existingClaim, path, karakeep, meilisearch, data, tmpfs (+3 more)
 
 ### Community 3834 - "n8n/definition.yaml"
-Cohesion: 0.09
-Nodes (20): Authentik Single-externalHost Tailnet-URL Workaround, apiVersion, kind, metadata, name, apiVersion, kind, metadata (+12 more)
+Cohesion: 0.10
+Nodes (18): apiVersion, kind, metadata, name, apiVersion, kind, metadata, name (+10 more)
 
 ### Community 3835 - "equestria/kustomization.yaml"
 Cohesion: 0.18
@@ -20210,9 +20210,9 @@ Nodes (8): securityContext, type, fsGroup, fsGroupChangePolicy, runAsGroup, runA
 Cohesion: 0.25
 Nodes (8): shareProcessNamespace, topologySpreadConstraints, matchLabels, labelSelector, maxSkew, topologyKey, whenUnsatisfiable, defaultPodOptions
 
-### Community 3914 - "Converting the 22 OnePasswordItem CRs"
-Cohesion: 0.17
-Nodes (5): The 4 ExternalSecrets that stay on 1Password, Converting the 22 OnePasswordItem CRs, ClusterSecretStore/openbao and the ESO auth role, Phase 11 — the hand-over, Phase 7 — SGC cutover
+### Community 3914 - "spec"
+Cohesion: 0.12
+Nodes (16): dir, sourceRef, apiVersion, kind, name, spec, backend, continueResyncOnCommitMatch (+8 more)
 
 ### Community 3915 - "spec"
 Cohesion: 0.07
@@ -20623,8 +20623,8 @@ Cohesion: 0.50
 Nodes (4): cleanupOnFail, force, recreate, rollback
 
 ### Community 4017 - "spec"
-Cohesion: 0.06
-Nodes (36): apiVersion, kind, metadata, name, apiVersion, kind, metadata, name (+28 more)
+Cohesion: 0.07
+Nodes (28): apiVersion, labels, kind, app.kubernetes.io/name, driscoll.dev/name, metadata, labels, name (+20 more)
 
 ### Community 4018 - "spec"
 Cohesion: 0.08
@@ -20695,8 +20695,8 @@ Cohesion: 0.08
 Nodes (24): apiVersion, name, port, group, kind, name, extensionRef, type (+16 more)
 
 ### Community 4036 - "spec"
-Cohesion: 0.07
-Nodes (30): labels, name, namespace, app.kubernetes.io/name, driscoll.dev/name, labels, substitute, kind (+22 more)
+Cohesion: 0.08
+Nodes (25): name, namespace, substitute, kind, name, namespace, spec, components (+17 more)
 
 ### Community 4037 - "spec"
 Cohesion: 0.08
@@ -20866,13 +20866,13 @@ Nodes (23): apiVersion, labels, kind, app.kubernetes.io/name, driscoll.dev/name,
 Cohesion: 0.08
 Nodes (23): apiVersion, kind, metadata, name, driscoll.dev/volsync-backend, fsGroup, runAsGroup, runAsUser (+15 more)
 
-### Community 4079 - "Wrangler Configuration"
-Cohesion: 0.18
-Nodes (11): Advanced, Auto-Provisioning (Beta), Bindings, Config Format, Environments, Field Inheritance, Placement, Routing (+3 more)
+### Community 4079 - "HTML CSS Style Color Guide"
+Cohesion: 0.17
+Nodes (12): Additional Resources, Appropriate Use Cases, Background Colors, Best Practices, Color Definitions, Color Usage Guidelines, Colors to Avoid, Colors to Use Sparingly (+4 more)
 
-### Community 4080 - "containers"
+### Community 4080 - "Authentik active-active: equestria + alpha-site behind one VIP"
 Cohesion: 0.18
-Nodes (11): args, command, name, securityContext, volumeMounts, spec, containers, podTemplateSpec (+3 more)
+Nodes (9): As run (2026-09-13), Authentik active-active: equestria + alpha-site behind one VIP, Decision A — Battery / Low Power (decided 2026-09-13), Decisions (and the facts they rest on), Phase 6 gate, Phases, Target, Version lock (+1 more)
 
 ### Community 4081 - "topf.yaml"
 Cohesion: 0.08
@@ -21383,12 +21383,12 @@ Cohesion: 0.10
 Nodes (20): groups, apiVersion, proxy, conditions, method, url, kind, metadata (+12 more)
 
 ### Community 4208 - "key"
-Cohesion: 0.12
-Nodes (21): secret, type, secret, secret, type, secret, type, secret (+13 more)
+Cohesion: 0.09
+Nodes (31): secret, type, secret, type, secret, type, secret, type (+23 more)
 
 ### Community 4209 - "key"
-Cohesion: 0.10
-Nodes (29): secret, type, secret, type, secret, type, secret, type (+21 more)
+Cohesion: 0.12
+Nodes (21): secret, type, secret, secret, type, secret, type, secret (+13 more)
 
 ### Community 4210 - "key"
 Cohesion: 0.12
@@ -21454,9 +21454,9 @@ Nodes (19): description, any_of, required, forbidden, keywords, mode, skill, tes
 Cohesion: 0.10
 Nodes (19): description, any_of, required, judge_criteria, keywords, mode, skill, tests (+11 more)
 
-### Community 4226 - "KV API Reference"
-Cohesion: 0.20
-Nodes (10): Delete Operations, Error Handling, Get with Metadata, KV API Reference, List Operations, Parallel Reads, Performance Considerations, Read Operations (+2 more)
+### Community 4226 - "Wrangler Configuration"
+Cohesion: 0.18
+Nodes (11): Advanced, Auto-Provisioning (Beta), Bindings, Config Format, Environments, Field Inheritance, Placement, Routing (+3 more)
 
 ### Community 4227 - "steps"
 Cohesion: 0.10
@@ -21631,8 +21631,8 @@ Cohesion: 0.11
 Nodes (18): kustomize.toolkit.fluxcd.io/prune, apiVersion, name, kind, metadata, annotations, name, ensure (+10 more)
 
 ### Community 4270 - "RoleBinding this-sa"
-Cohesion: 0.09
-Nodes (23): secret-store Component, RoleBinding this-sa, ServiceAccount this-sa, name, apiVersion, kind, metadata, roleRef (+15 more)
+Cohesion: 0.12
+Nodes (18): secret-store Component, RoleBinding this-sa, ServiceAccount this-sa, name, apiVersion, kind, metadata, roleRef (+10 more)
 
 ### Community 4271 - "spec"
 Cohesion: 0.11
@@ -21651,8 +21651,8 @@ Cohesion: 0.25
 Nodes (8): Changing an address or the main host, Holm: the family home page, How a guide change reaches Holm, Secrets, The config comes from the setup guide, The first rollout (2026-11-05), The trust boundary, Things upstream defaults that are changed here
 
 ### Community 4275 - "Self-hosted NetBird for client access (Oracle Always Free, Azure fallback)"
-Cohesion: 0.04
-Nodes (49): Consequences, NetBird's management server runs on Azure, with a DNS lease as the fence, A. Goal and scope, Azure primary (#3001, 2026-11-03), B. Why client access is mostly "route the LAN", C. Topology, D. OCI primary (free-tier guarded), Drill: combined failover and reclamation (#2892, 2026-11-05) (+41 more)
+Cohesion: 0.07
+Nodes (30): A. Goal and scope, Azure primary (#3001, 2026-11-03), B. Why client access is mostly "route the LAN", C. Topology, D. OCI primary (free-tier guarded), Drill: combined failover and reclamation (#2892, 2026-11-05), E. Azure fallback and automated failover, F. NetBird server (+22 more)
 
 ### Community 4276 - "ha-mcp/networkpolicy.yaml"
 Cohesion: 0.12
@@ -21702,9 +21702,9 @@ Nodes (17): apiVersion, matchLabels, matchLabels, fromEndpoints, fromEntities, t
 Cohesion: 0.11
 Nodes (17): groups, apiVersion, conditions, group, method, url, kind, metadata (+9 more)
 
-### Community 4288 - "R2 API Reference"
-Cohesion: 0.20
-Nodes (10): CLI Operations, DELETE, GET (Download), HEAD (Metadata Only), LIST, Multipart Uploads, Presigned URLs (S3 SDK), PUT (Upload) (+2 more)
+### Community 4288 - "Manual steps"
+Cohesion: 0.18
+Nodes (10): 1. Stop the celestia stack, 2. Copy the OpenBao item — DONE 2026-09-05, 4. Let it start, and check the whole chain, 5. Run the Pulumi home stack to release the DNS name, 6. Verify the scanner actually reaches the target VLANs, 7. Soak, then clean up, Homelable: celestia → equestria cutover, Manual steps (+2 more)
 
 ### Community 4289 - "spec"
 Cohesion: 0.11
@@ -22114,9 +22114,9 @@ Nodes (16): name, value, valueFrom, memory, spec, cpu, memory, limits (+8 more)
 Cohesion: 0.12
 Nodes (16): name, value, valueFrom, memory, spec, cpu, memory, limits (+8 more)
 
-### Community 4391 - "spec"
-Cohesion: 0.06
-Nodes (32): name, value, valueFrom, dir, sourceRef, memory, spec, cpu (+24 more)
+### Community 4391 - "env"
+Cohesion: 0.12
+Nodes (16): name, value, valueFrom, memory, spec, cpu, memory, limits (+8 more)
 
 ### Community 4392 - "spec"
 Cohesion: 0.12
@@ -22126,9 +22126,9 @@ Nodes (15): apiVersion, conditions, group, method, url, kind, metadata, name (+7
 Cohesion: 0.12
 Nodes (15): kustomize.toolkit.fluxcd.io/prune, apiVersion, name, kind, metadata, annotations, name, spec (+7 more)
 
-### Community 4394 - "Common Errors"
-Cohesion: 0.20
-Nodes (10): "429 Rate Limit on Concurrent Writes", Common Errors, Cost Examples, "Inefficient Multiple Gets", KV Gotchas & Troubleshooting, Limits, "Negative Lookup Caching", "Null Reference Error" (+2 more)
+### Community 4394 - "containers"
+Cohesion: 0.18
+Nodes (11): reloader.stakater.com/auto, env, name, securityContext, annotations, metadata, spec, allowPrivilegeEscalation (+3 more)
 
 ### Community 4395 - "spec"
 Cohesion: 0.13
@@ -22322,9 +22322,9 @@ Nodes (13): talos-etcd-restic-keys ExternalSecret (kube-system/etcd), apiVersion
 Cohesion: 0.13
 Nodes (14): apiVersion, apiGroup, kind, name, kind, metadata, name, storage (+6 more)
 
-### Community 4443 - "labels"
-Cohesion: 0.50
-Nodes (5): labels, app.kubernetes.io/name, driscoll.dev/name, labels, commonMetadata
+### Community 4443 - "Common Errors"
+Cohesion: 0.20
+Nodes (10): "429 Rate Limit on Concurrent Writes", Common Errors, Cost Examples, "Inefficient Multiple Gets", KV Gotchas & Troubleshooting, Limits, "Negative Lookup Caching", "Null Reference Error" (+2 more)
 
 ### Community 4444 - "Agent browser"
 Cohesion: 0.40
@@ -22359,8 +22359,8 @@ Cohesion: 0.14
 Nodes (14): name, runs-on, steps, BASE_REF, CRANE_SHA256, CRANE_VERSION, jobs, compose (+6 more)
 
 ### Community 4452 - "spec"
-Cohesion: 0.08
-Nodes (25): reloader.stakater.com/auto, env, name, securityContext, name, memory, annotations, metadata (+17 more)
+Cohesion: 0.11
+Nodes (18): apiVersion, name, kind, memory, metadata, name, cpu, memory (+10 more)
 
 ### Community 4453 - "ExternalSecret toolhive-homelable"
 Cohesion: 0.16
@@ -22795,8 +22795,8 @@ Cohesion: 0.17
 Nodes (11): description, summary, groups, interval, name, rules, severity, alert (+3 more)
 
 ### Community 4561 - "Tdarr: direct play and long-term storage"
-Cohesion: 0.09
-Nodes (18): Applying it, Health checks, Music, Not covered, Tdarr: direct play and long-term storage, The music pilot (2026-09-29), The pilot (2026-09-28), The target (+10 more)
+Cohesion: 0.11
+Nodes (12): Applying it, Health checks, Music, Not covered, Tdarr: direct play and long-term storage, The music pilot (2026-09-29), The pilot (2026-09-28), The target (+4 more)
 
 ### Community 4562 - "spec"
 Cohesion: 0.17
@@ -23026,9 +23026,9 @@ Nodes (12): name, namespace, kind, match, middlewares, priority, services, name 
 Cohesion: 0.18
 Nodes (10): AGENTS.md: Two storage classes, not one, tuppr TalosUpgrade healthChecks (talos.yaml, 15m timeout), apiVersion, kind, metadata, name, spec, sourcePVC (+2 more)
 
-### Community 4620 - "BaoStore — the OpenBao read implementation"
-Cohesion: 0.22
-Nodes (5): bao-store-parity.ts parity gate, BaoStore — the OpenBao read implementation, Phase 8 — the read seam, Phase 9 — the vault repo's own stack, VaultStore base class
+### Community 4620 - "KV API Reference"
+Cohesion: 0.20
+Nodes (10): Delete Operations, Error Handling, Get with Metadata, KV API Reference, List Operations, Parallel Reads, Performance Considerations, Read Operations (+2 more)
 
 ### Community 4621 - "Gateway Routing Reference"
 Cohesion: 0.18
@@ -23046,13 +23046,13 @@ Nodes (11): Cloudflare Workers, Essential Commands, Handler Signatures, In This 
 Cohesion: 0.18
 Nodes (11): ClusterIssuers, Common Issues, Gateway Routing Reference, Gateway Selection, HTTPRoute Field Reference, Network Policy Profile by Gateway, parentRefs, parentRefs Details (+3 more)
 
-### Community 4625 - "values"
+### Community 4625 - "KV Configuration"
 Cohesion: 0.20
-Nodes (10): controller, ports, type, port, http, app, values, controllers (+2 more)
+Nodes (9): Bulk Operations, CLI Operations, Create Namespace, KV Configuration, Local Development, REST API, Single Operations, TypeScript Types (+1 more)
 
-### Community 4626 - "install"
+### Community 4626 - "R2 API Reference"
 Cohesion: 0.20
-Nodes (10): createNamespace, remediation, replace, retries, strategy, install, upgrade, cleanupOnFail (+2 more)
+Nodes (10): CLI Operations, DELETE, GET (Download), HEAD (Metadata Only), LIST, Multipart Uploads, Presigned URLs (S3 SDK), PUT (Upload) (+2 more)
 
 ### Community 4627 - "spec"
 Cohesion: 0.18
@@ -23427,12 +23427,12 @@ Cohesion: 0.18
 Nodes (10): alloy, enabled, loki, enabled, lvm-localpv, enabled, minio, enabled (+2 more)
 
 ### Community 4720 - "spec"
-Cohesion: 0.18
-Nodes (11): name, spec, backend, continueResyncOnCommitMatch, destroyOnFinalize, prerequisites, resyncFrequencySeconds, retryMaxBackoffDurationSeconds (+3 more)
-
-### Community 4721 - "spec"
 Cohesion: 0.12
 Nodes (17): dir, sourceRef, name, apiVersion, kind, name, spec, backend (+9 more)
+
+### Community 4721 - "spec"
+Cohesion: 0.18
+Nodes (11): name, spec, backend, continueResyncOnCommitMatch, destroyOnFinalize, prerequisites, resyncFrequencySeconds, retryMaxBackoffDurationSeconds (+3 more)
 
 ### Community 4722 - "spec"
 Cohesion: 0.18
@@ -23494,13 +23494,13 @@ Nodes (10): apiVersion, kind, name, kind, metadata, name, name, spec (+2 more)
 Cohesion: 0.20
 Nodes (9): Bulk Operations, CLI Operations, Create Namespace, KV Configuration, Local Development, REST API, Single Operations, TypeScript Types (+1 more)
 
-### Community 4737 - "Queues API Reference"
-Cohesion: 0.22
-Nodes (9): Ack/Retry Precedence Rules, Batch Operations, Consumer: Pull-based (HTTP), Consumer: Push-based (Worker), Exponential Backoff, Interfaces, Multiple Queues, Single Consumer, Producer: Send Messages (+1 more)
+### Community 4737 - "ReplicationDestination ${APP}-dst"
+Cohesion: 0.31
+Nodes (5): volsync component contract, ExternalSecret ${APP}-volsync, volsync Component, PersistentVolumeClaim ${APP}, ReplicationDestination ${APP}-dst
 
-### Community 4738 - "Cloudflare R2 Object Storage"
+### Community 4738 - "DO Storage Testing"
 Cohesion: 0.22
-Nodes (9): Cloudflare R2 Object Storage, Core Operations, Event Notifications, In This Reference, Overview, Quick Start, Reading Order, See Also (+1 more)
+Nodes (9): Basic Testing, DO Storage Testing, Setup, Test Isolation, Testing Alarms, Testing Concurrency, Testing PITR, Testing SQL Storage (+1 more)
 
 ### Community 4739 - "install"
 Cohesion: 0.20
@@ -23958,9 +23958,9 @@ Nodes (10): metricsSecure, name, value, enabled, values, controller, extraEnv, f
 Cohesion: 0.20
 Nodes (9): apiVersion, components, kind, patches, patch, target, resources, group (+1 more)
 
-### Community 4853 - "DO Storage Testing"
+### Community 4853 - "Queues API Reference"
 Cohesion: 0.22
-Nodes (9): Basic Testing, DO Storage Testing, Setup, Test Isolation, Testing Alarms, Testing Concurrency, Testing PITR, Testing SQL Storage (+1 more)
+Nodes (9): Ack/Retry Precedence Rules, Batch Operations, Consumer: Pull-based (HTTP), Consumer: Push-based (Worker), Exponential Backoff, Interfaces, Multiple Queues, Single Consumer, Producer: Send Messages (+1 more)
 
 ### Community 4854 - "unifi-network/kustomization.yaml"
 Cohesion: 0.20
@@ -24082,9 +24082,9 @@ Nodes (9): reloader.stakater.com/auto, envFrom, name, securityContext, annotatio
 Cohesion: 0.50
 Nodes (4): oidcConfigRef, audience, name, resourceUrl
 
-### Community 4884 - "MCPExternalAuthConfig arr-plex"
-Cohesion: 0.19
-Nodes (9): MCPExternalAuthConfig arr-plex, MCPServerEntry arr-jellyfin, apiVersion, kind, metadata, spec, apiVersion, kind (+1 more)
+### Community 4884 - "Cloudflare R2 Object Storage"
+Cohesion: 0.22
+Nodes (9): Cloudflare R2 Object Storage, Core Operations, Event Notifications, In This Reference, Overview, Quick Start, Reading Order, See Also (+1 more)
 
 ### Community 4885 - "spec"
 Cohesion: 0.22
@@ -24594,9 +24594,9 @@ Nodes (15): author, bugs, url, jsonc-morph@^0.4.2, description, homepage, licens
 Cohesion: 0.50
 Nodes (4): oidcConfigRef, audience, name, resourceUrl
 
-### Community 5012 - "securityContext"
-Cohesion: 0.28
-Nodes (9): securityContext, pod, securityContext, type, fsGroupChangePolicy, runAsGroup, runAsNonRoot, runAsUser (+1 more)
+### Community 5012 - "config"
+Cohesion: 0.25
+Nodes (9): existingClaim, globalMounts, path, subPath, config, truenas-media, existingClaim, globalMounts (+1 more)
 
 ### Community 5013 - "data"
 Cohesion: 0.25
@@ -27786,9 +27786,9 @@ Nodes (3): PropertyMappingSourceSaml, PropertyMappingSourceSamlArgs, PropertyMap
 Cohesion: 0.25
 Nodes (3): PropertyMappingSourceScim, PropertyMappingSourceScimArgs, PropertyMappingSourceScimState
 
-### Community 5849 - "Niobe — Networking & DNS"
-Cohesion: 0.25
-Nodes (7): Boundaries, Collaboration, How I Work, Identity, Model, Niobe — Networking & DNS, Voice
+### Community 5849 - "metadata"
+Cohesion: 0.29
+Nodes (8): labels, app.kubernetes.io/name, driscoll.dev/name, metadata, labels, name, namespace, commonMetadata
 
 ### Community 5851 - "propertyMappingSourceTelegram.ts"
 Cohesion: 0.25
@@ -28098,9 +28098,9 @@ Nodes (3): User, UserArgs, UserState
 Cohesion: 0.25
 Nodes (3): UserExpirationRule, UserExpirationRuleArgs, UserExpirationRuleState
 
-### Community 5931 - "pulumi preview as the validation substitute"
-Cohesion: 0.29
-Nodes (3): No CI/CD pipelines detected, TypeScript strict-mode settings, No test framework configured
+### Community 5932 - "sourceRef"
+Cohesion: 0.33
+Nodes (6): dir, sourceRef, apiVersion, kind, name, fluxSource
 
 ### Community 5933 - "getCertificateKeyPair.ts"
 Cohesion: 0.33
@@ -28118,13 +28118,13 @@ Nodes (5): getUser(), GetUserArgs, getUserOutput(), GetUserOutputArgs, GetUserRe
 Cohesion: 0.33
 Nodes (5): getWebauthnDeviceType(), GetWebauthnDeviceTypeArgs, getWebauthnDeviceTypeOutput(), GetWebauthnDeviceTypeOutputArgs, GetWebauthnDeviceTypeResult
 
-### Community 5938 - "fix-permissions"
+### Community 5937 - "longhorn-critical StorageClass"
 Cohesion: 0.40
-Nodes (5): command, image, securityContext, fix-permissions, initContainers
+Nodes (3): critical / bulk Longhorn node tags, longhorn-critical StorageClass, longhorn-controlplane zone-split StorageClass (unbuilt)
 
-### Community 5939 - "Common Patterns"
-Cohesion: 0.50
-Nodes (4): Common Patterns, Multi-Turn Conversation, Simple Query-Response, Tool with Complex Return Type
+### Community 5938 - "Session Management"
+Cohesion: 0.40
+Nodes (5): Creating Sessions, Resuming Sessions, Session Config Options, Session Management, Session Operations
 
 ### Community 5940 - "datastore.ts"
 Cohesion: 0.25
@@ -28146,10 +28146,6 @@ Nodes (3): S3Endpoint, S3EndpointArgs, S3EndpointState
 Cohesion: 0.25
 Nodes (3): WebhookNotification, WebhookNotificationArgs, WebhookNotificationState
 
-### Community 5945 - "MCPServerEntry home-assistant"
-Cohesion: 0.50
-Nodes (4): MCPServerEntry home-assistant, apiVersion, kind, metadata
-
 ### Community 5946 - "crosswatch"
 Cohesion: 0.29
 Nodes (7): crosswatch, env, envFrom, image, probes, resources, securityContext
@@ -28161,10 +28157,6 @@ Nodes (7): activeDeadlineSeconds, backoffLimit, template, app.kubernetes.io/name
 ### Community 5948 - "metadata"
 Cohesion: 0.29
 Nodes (7): ignoreNullValues, query, serverAddress, threshold, triggers, metadata, type
-
-### Community 5949 - "MCPServerEntry microsoft-docs"
-Cohesion: 0.50
-Nodes (4): MCPServerEntry microsoft-docs, apiVersion, kind, metadata
 
 ### Community 5950 - "securityContext"
 Cohesion: 0.33
@@ -28185,10 +28177,6 @@ Nodes (6): spec, activeDeadlineSeconds, backoffLimit, jobTemplate, template, ttl
 ### Community 5954 - "spec"
 Cohesion: 0.33
 Nodes (6): containers, restartPolicy, securityContext, serviceAccountName, volumes, spec
-
-### Community 5955 - "sourceRef"
-Cohesion: 0.33
-Nodes (6): dir, sourceRef, apiVersion, kind, name, fluxSource
 
 ### Community 5959 - "getMetricsServer.ts"
 Cohesion: 0.33
@@ -28265,21 +28253,21 @@ Nodes (4): tolerations, effect, key, operator
   kubernetes/apps/kube-system/coredns/uptime.yaml · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **759 isolated node(s):** `RFC-7396`, `RFC-3339`, `RFC-2868`, `RFC-3339`, `RFC-3339` (+754 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 49241 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **412 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **760 isolated node(s):** `ROLE`, `POLICY`, `FNOX_FILE`, `OLD_APPROLE_FILE`, `PLACEHOLDER` (+755 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 49244 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **423 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Phase 4: Pulumi code and cluster definitions` connect `GlobalResources` to `E. Phases`, `ref_node_fs`?**
-  _High betweenness centrality (0.005) - this node is a cross-community bridge._
-- **What connects `RFC-7396`, `RFC-3339`, `RFC-2868` to the rest of the system?**
-  _759 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Why does `Phase 4: Pulumi code and cluster definitions` connect `rootDomain` to `E. Phases`, `ref_node_fs`?**
+  _High betweenness centrality (0.006) - this node is a cross-community bridge._
+- **What connects `ROLE`, `POLICY`, `FNOX_FILE` to the rest of the system?**
+  _760 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `truenas-types.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.008583690987124463 - nodes in this community are weakly interconnected._
-- **Why does `E. Phases` connect `E. Phases` to `GlobalResources`?**
-  _High betweenness centrality (0.005) - this node is a cross-community bridge._
+- **Why does `E. Phases` connect `E. Phases` to `rootDomain`?**
+  _High betweenness centrality (0.006) - this node is a cross-community bridge._
 - **Should `getPackage` be split into smaller, more focused modules?**
   _Cohesion score 0.017163412127440904 - nodes in this community are weakly interconnected._
 

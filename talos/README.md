@@ -60,7 +60,7 @@ A TOPF bump can change these defaults, which is why it is never automerged. Afte
 - The etcd secretbox key is exported by the tasks from that bundle (`scripts/lib/talos-topf.sh`),
   because templates cannot read the bundle.
 - The root domain (registry mirrors, cert SANs) comes from `ROOT_DOMAIN` in the environment, which
-  mise exports from `.config/domains.sops.yaml`. The repo never writes it
+  mise exports from the encrypted copy in `.config/fnox.toml`. The repo never writes it
   (`docs/plans/private-domain-scrub.md`), and the templates fail rather than render without it.
 
 ## Tasks

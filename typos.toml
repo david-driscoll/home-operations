@@ -23,6 +23,10 @@ extend-exclude = [
   "*.sops.env",
   "*.sops.toml",
   "*.agekey",
+  # Not a SOPS file, but it holds age ciphertext INLINE (fnox's `age` provider:
+  # the private names and the mise AppRole), base64 like the files above.
+  # `typos --write-changes` on it would corrupt those values just the same.
+  ".config/fnox.toml",
   # Vendored vendor-SDK wrappers -- 37 findings, none of them ours to fix.
   # Already excluded in .config/hk.pkl and in biome.json.
   "sdks/**",

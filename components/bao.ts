@@ -72,7 +72,7 @@ export function baoEnvUnresolved(): boolean {
 }
 
 /** Appended to credential errors so the fix is in the message that reports them. */
-export const BAO_CREDENTIAL_HINT = "Run it through `fnox exec -- <command>`, which resolves the AppRole in .config/bao-approle.sops.yaml (or set BAO_TOKEN directly).";
+export const BAO_CREDENTIAL_HINT = "Run it through `fnox exec -- <command>`, which resolves the AppRole in .config/fnox.toml (or set BAO_TOKEN directly).";
 
 export class BaoClient {
   private readonly addr: string;

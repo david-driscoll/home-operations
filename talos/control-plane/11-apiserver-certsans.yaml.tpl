@@ -9,7 +9,7 @@
 # `apply-config --dry-run` diff, before anything was applied. That is why this
 # is restated by hand rather than trusted to a tool's mapping.
 {{- $rootDomain := env "ROOT_DOMAIN" }}
-{{- if not $rootDomain }}{{ fail "ROOT_DOMAIN is unset -- mise exports it from .config/domains.sops.yaml, which needs the age key" }}{{ end }}
+{{- if not $rootDomain }}{{ fail "ROOT_DOMAIN is unset -- mise exports it from .config/fnox.toml, which needs the age key" }}{{ end }}
 apiVersion: v1alpha1
 kind: KubeAPIServerConfig
 certExtraSANs:

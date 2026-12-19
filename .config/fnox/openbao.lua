@@ -51,9 +51,9 @@ local function address(ctx)
     error("OpenBao address is not set. BAO_ADDR comes from .config/mise.toml; run fnox under mise (`mise x -- fnox ...`)")
   end
   -- BAO_ADDR renders as `https://bao.equestria.` when ROOT_DOMAIN is empty,
-  -- i.e. when mise could not decrypt .config/domains.sops.yaml.
+  -- i.e. when scripts/private-name could not decrypt it from .config/fnox.toml.
   if addr:match("%.$") then
-    error("BAO_ADDR is `" .. addr .. "`: ROOT_DOMAIN is empty, so the age key is missing (SOPS_AGE_KEY_FILE)")
+    error("BAO_ADDR is `" .. addr .. "`: ROOT_DOMAIN is empty, so fnox has no age identity for [providers.age] (.config/fnox.toml)")
   end
   return (addr:gsub("/+$", ""))
 end
@@ -126,7 +126,7 @@ end
 local function approle_login(ctx, addr)
   local role_id, secret_id = ctx.options.role_id, ctx.options.secret_id
   if not role_id or role_id == "" or not secret_id or secret_id == "" then
-    fnox.auth_error("no OpenBao credentials: set BAO_TOKEN, or make BAO_ROLE_ID/BAO_SECRET_ID resolve (.config/bao-approle.sops.yaml)")
+    fnox.auth_error("no OpenBao credentials: set BAO_TOKEN, or make BAO_ROLE_ID/BAO_SECRET_ID resolve (age-encrypted in .config/fnox.toml; needs an age identity)")
   end
   local resp = http.post(addr .. "/v1/auth/approle/login", json.encode({ role_id = role_id, secret_id = secret_id }), {
     headers = { ["Content-Type"] = "application/json" },

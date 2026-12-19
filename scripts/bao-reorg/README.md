@@ -36,7 +36,7 @@ expand openbao://secrets/third-party-tokens/onepassword/eris-connect#/credential
 That is a deadlock, not a bug: `vals-run` is how you get credentials to run the
 migration, and the migration is what creates the paths `vals-run` now wants.
 
-`run.sh` resolves the OpenBao AppRole out of `.config/bao-approle.sops.yaml` and
+`run.sh` resolves the OpenBao AppRole out of `.config/fnox.toml` (`fnox get`) and
 nothing else, so it is immune to the state of the thing it is migrating. It
 re-execs itself under plain `mise exec` first — which sets the `[env]` values as
 literals and resolves nothing — for `SOPS_AGE_KEY_FILE` and node on PATH.

@@ -214,15 +214,17 @@ live first.
 ### Phase 5: tooling and hosts outside Flux
 
 - **5a: mise and the MCP clients.**
-  - `.config/domains.sops.yaml` holds `ROOT_DOMAIN` and `TAILSCALE_DOMAIN`
-    flat, and `.config/mise.toml` loads it with `[env] _.file`.
-    - It is the one exception to resolving values per command: mise decrypts
-      it on every load.
-    - The file is local, so no network is involved.
-    - `sops.strict = false` leaves the names empty instead of breaking mise
-      wherever there is no age key (CI, Renovate).
-  - The file is a copy of the two `shared-secrets` values. Only
-    `mise run private-names-sync` writes it, and the guard fails a commit
+  - `.config/fnox.toml` holds `ROOT_DOMAIN` and `TAILSCALE_DOMAIN`,
+    age-encrypted inline, and `.config/mise.toml` reads them through
+    `scripts/private-name`. (Until 2026-12 they were in
+    `.config/domains.sops.yaml`, loaded with `[env] _.file`.)
+    - It is the one exception to resolving values per command: mise asks for
+      them on every load.
+    - The values are local, so no network is involved.
+    - Without an age key (CI, Renovate) the names are empty and mise neither
+      fails nor prints anything.
+  - They are a copy of the two `shared-secrets` values. Only
+    `mise run private-names-sync` writes them, and the guard fails a commit
     where the two disagree.
   - Templated from it:
     - `BAO_ADDR` and `CONNECT_HOST`;

@@ -17,7 +17,7 @@
 #                                          the index with --cached); fail on any
 #                                          file not listed in the baseline, and
 #                                          when mise's copy of the names
-#                                          (.config/domains.sops.yaml) disagrees
+#                                          (.config/fnox.toml) disagrees
 #   private-domain-guard stdin [path]      exit 1 if stdin contains a name (the
 #                                          Claude Code Write/Edit hook); `path`,
 #                                          repo-relative, applies the allow-list
@@ -124,18 +124,17 @@ case "$cmd" in
     ;;
   check)
     load_names || skip
-    # .config/domains.sops.yaml is mise's flat copy of the two names (mise
-    # cannot read the Secret manifest above). A copy that drifts would hand
-    # every local tool a stale name, so it must agree with the source.
-    copy="$top/.config/domains.sops.yaml"
-    if [[ -r "$copy" ]]; then
-      json="$(sops -d --output-type json "$copy" 2>/dev/null)" || json=""
-      if [[ -n "$json" ]] && { [[ "$(jq -r '.ROOT_DOMAIN // empty' <<<"$json")" != "$root" ]] ||
-        [[ "$(jq -r '.TAILSCALE_DOMAIN // empty' <<<"$json")" != "$tailnet" ]]; }; then
-        echo "private-domain-guard: .config/domains.sops.yaml disagrees with ${secrets#"$top"/} -- run \`mise run private-names-sync\`" >&2
+    # .config/fnox.toml holds mise's copy of the two names, age-encrypted
+    # (scripts/private-name reads it). A copy that drifts would hand every
+    # local tool a stale name, so it must agree with the source. A name that
+    # cannot be decrypted here (no identity for fnox) is not compared.
+    for pair in "ROOT_DOMAIN=$root" "TAILSCALE_DOMAIN=$tailnet"; do
+      copy="$("$top/scripts/private-name" --decrypt "${pair%%=*}")" || copy=""
+      if [[ -n "$copy" && "$copy" != "${pair#*=}" ]]; then
+        echo "private-domain-guard: ${pair%%=*} in .config/fnox.toml disagrees with ${secrets#"$top"/} -- run \`mise run private-names-sync\`" >&2
         exit 1
       fi
-    fi
+    done
     # Bash 3.2 rules from here on: hk runs whichever `bash` is first on PATH,
     # and on macOS that is /bin/bash 3.2 -- no `mapfile`, and an empty
     # "${a[@]}" is an unbound variable under `set -u` (hence ${a[@]+...}).

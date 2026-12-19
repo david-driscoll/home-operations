@@ -205,16 +205,6 @@ idiomatic_version_file_enable_tools = ["dotnet"]
 # failure is quiet — a Talos config generated for 1.13.8 validated by a 1.13.5
 # client.
 activate_aggressive = true
-# mise decrypts ONE file itself: .config/domains.sops.yaml, at the top of
-# [env]. Strict mode would fail every mise command in the repo wherever the
-# age key is absent (CI, Renovate, a fresh laptop); off, the two names are
-# just empty there, and nothing that needs them works anyway.
-sops.strict = false
-# Decrypt with the pinned `sops` CLI, not mise's built-in reader. The built-in
-# one refuses any file that lists a post-quantum age recipient (`age1pq1…`),
-# even next to a classic one, and it never runs SOPS_AGE_KEY_CMD, which is how
-# a laptop gets the age key out of fnox. Costs one `sops` process per load.
-sops.rops = false
 
 # fnox as mise's secrets source (experimental, mise >= 2026.10.4). It adds a
 # NARROWER way in than `fnox exec`: mise asks fnox for the named keys only and
@@ -254,26 +244,26 @@ sops.rops = false
 
 # The estate's root domain and tailnet: the two names this public repo never
 # writes (docs/plans/private-domain-scrub.md). They are the one exception to
-# resolving per command: mise decrypts .config/domains.sops.yaml itself, on
-# every load, so plain commands (docker, bao, an MCP client) see real values.
-# The file is local, so no network is involved, and without the age key the
-# names are just empty (`sops.strict = false` above).
+# resolving per command: mise asks for them on every load, so plain commands
+# (docker, bao, an MCP client) see real values. They are age-encrypted in
+# .config/fnox.toml and read by scripts/private-name, which prints nothing
+# when it cannot decrypt: without the age key the names are just empty, and
+# no mise command fails or prints anything because of it. No network is
+# involved. (Until 2026-12 mise decrypted .config/domains.sops.yaml itself;
+# its built-in reader could not open post-quantum recipients, and the sops CLI
+# could not get a laptop's key on a shell's first load.)
 #
-# It is a flat copy of ROOT_DOMAIN / TAILSCALE_DOMAIN in
-# kubernetes/flux/meta/shared-secrets.sops.yaml, the file Flux reads. Write it
-# only with `mise run private-names-sync`; scripts/private-domain-guard fails
-# a commit where the two disagree.
+# They are a copy of ROOT_DOMAIN / TAILSCALE_DOMAIN in
+# kubernetes/flux/meta/shared-secrets.sops.yaml, the file Flux reads. Write
+# them only with `mise run private-names-sync`; scripts/private-domain-guard
+# fails a commit where the two disagree.
 #
-# SOPS_AGE_KEY_FILE comes first because mise's own decryption reads it from
-# here.
-#
-# The file does not have to exist. sops takes the key from whichever source
-# has it, and a laptop that keeps the key in a password manager has no
-# age.key: there the personal ~/.config/fnox/config.toml defines SOPS_AGE_KEY
-# and the shell carries SOPS_AGE_KEY_CMD="fnox get SOPS_AGE_KEY" (or
-# `fnox activate` exports SOPS_AGE_KEY itself). Either must already be in the
-# environment mise starts in: mise hands its own `sops` only what it inherits,
-# so setting SOPS_AGE_KEY_CMD in this block would not reach it.
+# SOPS_AGE_KEY_FILE is for the `sops` CLI (fnox's sops provider, the talos and
+# bootstrap scripts). The file does not have to exist: sops takes the key from
+# whichever source has it, and a laptop that keeps the key in a password
+# manager has no age.key. There the personal ~/.config/fnox/config.toml
+# defines SOPS_AGE_KEY and the shell carries
+# SOPS_AGE_KEY_CMD="fnox get SOPS_AGE_KEY" (sops runs it).
 #
 # It is only a DEFAULT. An agentboard pod already exports SOPS_AGE_KEY_FILE pointing
 # at the mounted estate identity (/var/run/secrets/sops-age/age.agekey, see
@@ -283,10 +273,13 @@ sops.rops = false
 # required, got 0". Verified 2026-09-12: get_env keeps an inherited value and
 # falls back to {{config_root}}/age.key when nothing is set.
 SOPS_AGE_KEY_FILE = "{{ get_env(name='SOPS_AGE_KEY_FILE', default=config_root ~ '/age.key') }}"
-_.file = "{{config_root}}/.config/domains.sops.yaml"
-# Always defined, so the templates below render empty instead of failing.
-ROOT_DOMAIN = "{{ env.ROOT_DOMAIN | default(value='') }}"
-TAILSCALE_DOMAIN = "{{ env.TAILSCALE_DOMAIN | default(value='') }}"
+# The same key file for fnox's age provider, which does not read the SOPS_*
+# variables. An `identity` in a personal fnox config is used ahead of it, so a
+# path that does not exist is harmless.
+FNOX_AGE_KEY_FILE = "{{ get_env(name='FNOX_AGE_KEY_FILE', default=get_env(name='SOPS_AGE_KEY_FILE', default=config_root ~ '/age.key')) }}"
+# Empty, never an error, when the name cannot be read.
+ROOT_DOMAIN = "{{ exec(command=config_root ~ '/scripts/private-name ROOT_DOMAIN') }}"
+TAILSCALE_DOMAIN = "{{ exec(command=config_root ~ '/scripts/private-name TAILSCALE_DOMAIN') }}"
 # The Pulumi state backend's region: the key itself (AWS_ACCESS_KEY_ID /
 # AWS_SECRET_ACCESS_KEY) is in .config/fnox.toml. Region `garage` is part of
 # every SigV4 signature.
@@ -325,7 +318,7 @@ _.python.venv = { path = "{{config_root}}/.venv", create = true }
 # per token lifetime) and anything unattended with the AppRole;
 # FNOX_BAO_AUTH=oidc|approle overrides its choice. Pulumi and vals always use
 # the AppRole. BAO_ROLE_ID / BAO_SECRET_ID are in
-# .config/fnox.toml (from .config/bao-approle.sops.yaml). It used to be a pair
+# .config/fnox.toml, age-encrypted inline. It used to be a pair
 # of `ref+sops://` values here, which is why vals-run had to resolve in two
 # passes; fnox resolves a provider's credential before the provider itself.
 #

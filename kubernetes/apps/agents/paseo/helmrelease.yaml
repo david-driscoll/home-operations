@@ -167,8 +167,8 @@ spec:
               # The estate's age identity, mounted below -- the same `sops-age`
               # Secret agentboard mounts, with the same weight (see the
               # SOPS_AGE_KEY_FILE comment in ../agentboard/helmrelease.yaml).
-              # The repo's .config/mise.toml decrypts .config/domains.sops.yaml
-              # with it, which is the only thing that gives ROOT_DOMAIN and
+              # The repo's .config/mise.toml hands it to fnox to decrypt the names
+              # in .config/fnox.toml, which is the only thing that gives ROOT_DOMAIN and
               # TAILSCALE_DOMAIN a value here; without it both are empty.
               SOPS_AGE_KEY_FILE: /var/run/secrets/sops-age/age.agekey
               # Each toolport profile's in-cluster door: an anonymous vMCP over

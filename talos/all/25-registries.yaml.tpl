@@ -1,7 +1,7 @@
 # Registry mirrors, one RegistryMirrorConfig document per upstream registry
 # (Talos 1.14; was `.machine.registries.mirrors`). The zot endpoints are under
 # the root domain, which the repo never writes: it comes from the environment
-# (mise exports ROOT_DOMAIN from .config/domains.sops.yaml) and this template
+# (mise exports ROOT_DOMAIN from .config/fnox.toml) and this template
 # refuses to render without it.
 #
 # `overridePath: true` is set on EVERY endpoint here and is why each upstream
@@ -49,7 +49,7 @@
 # first and three of the second. All are now consistent: cache first,
 # then the same cache via its ingress, then upstream — each with `/v2`.
 {{- $rootDomain := env "ROOT_DOMAIN" }}
-{{- if not $rootDomain }}{{ fail "ROOT_DOMAIN is unset -- mise exports it from .config/domains.sops.yaml, which needs the age key" }}{{ end }}
+{{- if not $rootDomain }}{{ fail "ROOT_DOMAIN is unset -- mise exports it from .config/fnox.toml, which needs the age key" }}{{ end }}
 ---
 apiVersion: v1alpha1
 kind: RegistryMirrorConfig

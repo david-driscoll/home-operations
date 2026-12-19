@@ -10,7 +10,7 @@
 # (docs/plans/private-domain-scrub.md).
 #
 # - A value already in the environment wins: mise exports both from
-#   .config/domains.sops.yaml.
+#   the age-encrypted copy in .config/fnox.toml.
 # - Otherwise it is decrypted from the source Flux reads,
 #   kubernetes/flux/meta/shared-secrets.sops.yaml. So a break-glass run needs
 #   the age key, not mise.

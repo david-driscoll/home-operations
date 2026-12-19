@@ -9,7 +9,7 @@
 # "'url' is not a valid URL". The `env` block of ~/.claude/settings.json is
 # applied to every local session before .mcp.json is expanded, which fixes it
 # without the domain ever being written into the repo: mise resolves the URLs
-# from .config/domains.sops.yaml when this task runs, and they land only in the
+# from .config/fnox.toml when this task runs, and they land only in the
 # user's own settings file. Run it once per machine, and again if the domain or
 # a profile changes:
 #

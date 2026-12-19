@@ -15,10 +15,11 @@
 # That is a deadlock, not a bug: vals-run is how you get credentials to run the
 # migration, and the migration is what creates the paths vals-run now wants.
 #
-# So this resolves the AppRole and nothing else. It reads
-# `.config/bao-approle.sops.yaml` directly — SOPS, never OpenBao, which is the
-# same bootstrap-tier rule vals-run enforces for BAO_ROLE_ID/BAO_SECRET_ID — and
-# is therefore immune to the state of the thing it is migrating.
+# So this resolves the AppRole and nothing else. It reads the age-encrypted
+# pair in `.config/fnox.toml` one key at a time (`fnox get`) — age, never
+# OpenBao, which is the same bootstrap-tier rule vals-run enforced for
+# BAO_ROLE_ID/BAO_SECRET_ID — and is therefore immune to the state of the
+# thing it is migrating. (Until 2026-12 the pair was .config/bao-approle.sops.yaml.)
 #
 #   scripts/bao-reorg/run.sh --phase 3 --apply --policies-widened
 #
@@ -26,17 +27,15 @@ set -Eeuo pipefail
 
 REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 readonly REPO_ROOT
-readonly APPROLE="${REPO_ROOT}/.config/bao-approle.sops.yaml"
-
-[[ -f "${APPROLE}" ]] || { printf 'run.sh: %s is missing\n' "${APPROLE}" >&2; exit 2; }
 
 # Re-exec under mise if we are not already inside its environment.
 #
 # `mise exec` is safe here where `mise run vals-run` is not: it sets the
 # `.config/mise.toml [env]` values as LITERALS and resolves nothing, so the
 # `ref+openbao://` strings that currently point at not-yet-created paths are
-# just strings. What is needed from it is SOPS_AGE_KEY_FILE (sops cannot decrypt
-# the AppRole without it) and node on PATH.
+# just strings. What is needed from it is FNOX_AGE_KEY_FILE (set next to
+# SOPS_AGE_KEY_FILE; fnox cannot decrypt the AppRole without an identity) and
+# node and fnox on PATH.
 if [[ -z "${SOPS_AGE_KEY_FILE:-}" ]]; then
   exec mise exec -- "${BASH_SOURCE[0]}" "$@"
 fi
@@ -65,8 +64,8 @@ export BAO_ADDR="${BAO_ADDR:?set BAO_ADDR, e.g. https://bao.equestria.<root doma
 # fewer layer is worth more here — the AppRole is bootstrap-tier by definition,
 # sops is the bootstrap-tier backend, and this script exists precisely for the
 # window where the vals path does not work.
-BAO_ROLE_ID="$(sops --decrypt --extract '["role_id"]' "${APPROLE}")"
-BAO_SECRET_ID="$(sops --decrypt --extract '["secret_id"]' "${APPROLE}")"
+BAO_ROLE_ID="$(cd "${REPO_ROOT}/.config" && fnox get BAO_ROLE_ID)"
+BAO_SECRET_ID="$(cd "${REPO_ROOT}/.config" && fnox get BAO_SECRET_ID)"
 export BAO_ROLE_ID BAO_SECRET_ID
 
 exec node "${REPO_ROOT}/scripts/bao-reorg/index.ts" "$@"

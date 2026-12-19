@@ -220,10 +220,10 @@ export class GlobalResources extends ComponentResource {
     //
     // The AppRole path is the normal one, and it is what removes the manual
     // step this used to require: nobody has to mint a token by hand before a
-    // deploy. `.config/fnox.toml` supplies both from
-    // `.config/bao-approle.sops.yaml` under `fnox exec`;
+    // deploy. `.config/fnox.toml` supplies both, age-encrypted
+    // inline, under `fnox exec`;
     // `eval "$(bootstrap/openbao/pulumi-env.sh)"` still works and is the
-    // break-glass path. Either way they live in SOPS rather than
+    // break-glass path. Either way they are age-encrypted in the repo rather than in
     // 1Password on purpose (INVENTORY §2: this is the credential Pulumi
     // authenticates WITH, so it cannot live in the store it unlocks).
     const token = baoEnv("BAO_TOKEN") ?? "";

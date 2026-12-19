@@ -54,7 +54,7 @@ data:
   # control-plane/11-apiserver-certsans.yaml.tpl (KubeAPIServerConfig
   # certExtraSANs). One list for both, so they cannot drift apart. The literal
   # `${ROOT_DOMAIN}` is replaced at render time from the environment (mise
-  # exports it from .config/domains.sops.yaml); the templates refuse to render
+  # exports it from .config/fnox.toml); the templates refuse to render
   # without it.
   #
   # Talos adds the machine addresses, hostnames, `kubernetes.*` names and the
