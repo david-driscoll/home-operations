@@ -88,7 +88,7 @@ services:
         max-file: "2"
 
   dashboard:
-    image: netbirdio/dashboard:v2.102.1@sha256:23d194ab330009269f4448fe910e9984fbb7c1f3d4d868abd882a55f4bb9761a
+    image: netbirdio/dashboard:v2.103.0@sha256:3a2dce1f6a6af53256d3607239b8024bdd8f9d80e030b51766ab0cfb5527ae94
     container_name: netbird-dashboard
     restart: unless-stopped
     networks: [netbird]
@@ -108,7 +108,7 @@ services:
 
   # Management + Signal (+ Relay + STUN when server.relays is empty).
   netbird-server:
-    image: netbirdio/netbird-server:0.85.1@sha256:8d678300c3fce70c627a86e44b3878bfc1ed491be21cc2cfb397aaae231fb6d8
+    image: netbirdio/netbird-server:0.85.2@sha256:b23f76820c34ca604f2c940096dacae626b0a5237d02ede671eac1789a6ab736
     container_name: netbird-server
     restart: ${NETBIRD_SERVER_RESTART:-unless-stopped}
     networks: [netbird]
@@ -159,7 +159,7 @@ services:
   # behind Traefik, which terminates TLS for NETBIRD_RELAY_DOMAIN with its own
   # resolver; relay.env is rendered by components/netbird/server.ts.
   relay:
-    image: netbirdio/relay:0.85.1@sha256:207ede275446a131c8fc3ee82028ca3c868a35658f4f9d70d45a576a9e5a99a8
+    image: netbirdio/relay:0.85.2@sha256:c10728680e58e79ca57bfb3d9f30dd1995221c5d18c23e787813b7f9959eba29
     container_name: netbird-relay
     profiles: [relay]
     restart: unless-stopped
