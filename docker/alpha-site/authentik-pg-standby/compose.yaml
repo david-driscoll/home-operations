@@ -27,7 +27,7 @@ services:
     # arm64 vs the primary's amd64: unsupported by PostgreSQL, works in practice
     # (same endianness, alignment and float format). PLAN.md decision 2 — the
     # promotion rehearsal with amcheck is the gate.
-    image: postgres:18.7-bookworm@sha256:d61945156bb80d74caf2b77220d826eca2c1bc4e28fc8d9a4b3b7addd490ad3d
+    image: postgres:18.7-bookworm@sha256:7a4bf9c1a7b850dfb1fc0851ef60bd4c0bd9ddce8e1d3627ba96cfef4753f3f3
     container_name: authentik-pg-standby
     hostname: authentik-pg-standby
     env_file:
@@ -85,7 +85,7 @@ services:
   # reverse. role.sh's header explains the three possible answers.
   # ---------------------------------------------------------------------------
   authentik-pg-standby-role:
-    image: postgres:18.7-bookworm@sha256:d61945156bb80d74caf2b77220d826eca2c1bc4e28fc8d9a4b3b7addd490ad3d
+    image: postgres:18.7-bookworm@sha256:7a4bf9c1a7b850dfb1fc0851ef60bd4c0bd9ddce8e1d3627ba96cfef4753f3f3
     container_name: authentik-pg-standby-role
     user: "999:999"
     entrypoint: ["/bin/bash", "/role.sh"]
