@@ -511,7 +511,7 @@ spec:
           picker: &picker
             image:
               repository: git.${ROOT_DOMAIN}/estate-images/wonderbolts-agent
-              tag: 0.1.6@sha256:2b9c5cbeab35d5de1a512aec8222e80c8ab4ed2ff32f5257fcf2ab228fa7d394
+              tag: 0.1.7@sha256:85f05239bc5a3f62cfb8b30f4c12723e55b06f25ac90b040817aa35c0dbb1089
             # The image's own cmd, spelled out: Node strips the types itself.
             command: ["node", "/app/picker.ts"]
             env: &picker-env
