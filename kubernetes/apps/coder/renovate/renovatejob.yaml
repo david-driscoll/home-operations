@@ -346,8 +346,15 @@ spec:
 
         // Every repository gets a dashboard issue rather than silent PRs.
         // This is what the webhook above makes interactive.
-        dependencyDashboard: true,
-        dependencyDashboardTitle: 'Renovate Dashboard 🤖',
+        //
+        // One object, not the old `dependencyDashboard: true` plus a separate
+        // `dependencyDashboardTitle`: Renovate 45 migrates that pair to this
+        // shape and logs "Config needs migrating" against /etc/renovate/
+        // config.js on every job of every run until the file says it itself.
+        dependencyDashboard: {
+          enabled: true,
+          title: 'Renovate Dashboard 🤖',
+        },
 
         // INERT, and kept only so the intent is on the record: BOTH job types
         // the operator creates pass the flag on the command line, and CLI beats
@@ -386,6 +393,21 @@ spec:
         // instead of Renovate polling and merging through the API. Needs
         // Forgejo >= 10 for branch autodelete; this instance is on 16.
         platformAutomerge: true,
+
+        // MERGE STYLE: whatever the repository's own default is. The shared
+        // preset in `globalExtends` sets `automergeStrategy: 'rebase'`, which
+        // on Forgejo becomes the `rebase-merge` style -- and the app
+        // repositories (stacks/system/forgejo-app-repos.ts) allow squash
+        // only. Every automerge there came back
+        //
+        //   405 rebase-merge is not an allowed merge style for this repository
+        //
+        // on every hourly run, so their pull requests never merged. Set here,
+        // it beats the preset (a config's own keys win over its
+        // `globalExtends`) while a repository's own config still wins over
+        // it, which is how the Forgejo copy of this repository already gets
+        // the same value (.github/renovate.json5).
+        automergeStrategy: 'auto',
 
         // Match the commit style the estate already uses everywhere else.
         semanticCommits: 'enabled',
