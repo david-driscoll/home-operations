@@ -15,7 +15,7 @@ jq = "1.8.2"
 yq = "4.55.1"
 sops = "3.13.3"
 age = "1.4.0"
-bun = "1.4.5"
+bun = "1.5.0"
 # uv is what mise's pipx backend installs `pipx:` tools with.
 uv = "0.14.0"
 # APM, from PyPI rather than the repo's `github:microsoft/apm`: that release
