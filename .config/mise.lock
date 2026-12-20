@@ -783,10 +783,10 @@ checksum = "sha256:d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37d
 url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip"
 
 [[tools."npm:typescript"]]
-version = "5.9.3"
-aube = { path = "mise/locks/npm-typescript/5.9.3", digest = "sha256:83466b7cc7acaadb8d809eccb210549417ef845c57d6d20481f6f935bdf99f30" }
+version = "6.0.3"
+aube = { path = "mise/locks/npm-typescript/6.0.3", digest = "sha256:bfd4f60761264c1fe455bfca4cc3841cabe82be4d3aa7c85d578f29f6a674804" }
 backend = "npm:typescript"
-specifiers = ["5.9.3"]
+specifiers = ["6.0.3"]
 
 [[tools.openbao]]
 version = "v2.7.4"
