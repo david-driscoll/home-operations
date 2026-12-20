@@ -10,8 +10,8 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 1.8.0
-    digest: sha256:fab046d55fc32a85caa9b4007209f544a75548e47574dab71a595ae02b920ce9
+    tag: 1.9.0
+    digest: sha256:c2650e65ec4ce8fcb46b7fae4b0499a6b75e5288ddca0275146ae9dfb088a761
   # A THIRD OCI path, and note it is the repository root rather than a
   # subpath -- `stacklok/toolhive-registry-server` itself is the chart, unlike
   # the operator (stacklok/toolhive/<chart>) and the UI
