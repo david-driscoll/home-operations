@@ -19,11 +19,13 @@ spec:
   upgrade:
     crds: CreateReplace
     cleanupOnFail: true
-    # TEMPORARY -- revert to the default (`auto`, i.e. server-side) once
-    # chart 0.10.0 is deployed.
+    # CLIENT-SIDE, and on purpose. Removing this line would not bring
+    # server-side apply back: the default, `auto`, reuses whatever the previous
+    # release did, and that was this. Written out so the choice is visible.
     #
-    # 0.10.0 drops the two `*v1beta1.kb.io` admission webhooks. Server-side
-    # apply cannot remove them: cert-manager's cainjector co-owns each entry's
+    # Why client-side fits this chart: chart 0.10.0 dropped the two
+    # `*v1beta1.kb.io` admission webhooks, and server-side apply could not
+    # remove them, because cert-manager's cainjector co-owns each entry's
     # `clientConfig.caBundle`, so when Helm stops listing an entry the merge
     # keeps a stub holding only that field, and the apiserver rejects it
     # ("webhooks[2].sideEffects: Required value ... clientConfig: exactly one
@@ -33,7 +35,8 @@ spec:
     #
     # Client-side, Helm sends a strategic-merge patch; `webhooks` merges by
     # `name`, so the dropped entries get an explicit delete regardless of who
-    # owns their fields.
+    # owns their fields. The next chart that removes a webhook would hit the
+    # same wall under server-side apply.
     serverSideApply: disabled
     remediation:
       retries: 7
