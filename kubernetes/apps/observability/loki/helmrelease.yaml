@@ -99,6 +99,20 @@ spec:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
+      # Never milky-way: an 8 GiB control plane (its host, celestia, has no RAM
+      # to spare) that sits at ~0.5 GB available with the apiserver alone. Loki
+      # and Grafana there pushed it NotReady 5x on 2026-12-19, and every flap
+      # restarted loki-0 (ruler alerts re-fire). othalla/pegasus (16 GiB) still
+      # take it during Battery. Helm merges this into the chart's default
+      # podAntiAffinity rather than replacing it.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: ["milky-way"]
       persistence:
         enabled: true
         storageClass: longhorn
