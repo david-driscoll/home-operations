@@ -10,8 +10,26 @@
 # STREAMABLE HTTP from its own process (the image's default), as every Python
 # server here must -- the Python SDK enforces the initialize handshake, so
 # stdio would break on the first backend restart
-# (docs/kubernetes/agentboard-mcp.md). Its sessions are stateful, so a restart
-# of this pod leaves the vMCP doors holding a dead session until they restart.
+# (docs/kubernetes/agentboard-mcp.md).
+#
+# THE COMMAND WRAPS main(), like ./unifi-network.yaml's, for two patches that
+# upstream has no switch for:
+#
+#   - DNS-rebinding protection OFF. Upstream hard-codes it on and accepts only
+#     loopback plus MCP_ALLOWED_HOSTS. ToolHive's proxy forwards to the
+#     Service by its ClusterIP (10.196.x.x:3001 in its log), so the Host it
+#     sends is not a name this file can list. Allowing the Service names (the
+#     first attempt, PR #3606) still got every vMCP initialize refused with
+#     421 Misdirected Request. The guard protects browsers from
+#     localhost-bound servers; this one is reachable only in-cluster, behind
+#     the NetworkPolicy below.
+#   - STATELESS sessions (StreamableHTTPSessionManager(stateless=True)), so a
+#     restart of this pod does not strand the vMCP doors on a dead session.
+#
+# Both patches replace module globals that create_streamable_http_app() looks
+# up at call time (plex_mcp_server.py 1.5.0). Re-check them when the image
+# moves. With `python -c`, argv is empty, so main() runs on its defaults
+# (0.0.0.0:3001) and takes the transport from MCP_TRANSPORT.
 #
 # DESTRUCTIVE TOOLS HIDDEN BY ALLOW-LIST. Upstream has no read-only switch,
 # and the server token can do anything, so the MCPToolConfig below lists every
@@ -19,11 +37,6 @@
 # playlist_delete, server_empty_trash, server_optimize_database,
 # server_clean_bundles and server_run_butler_task. A tool upstream adds later
 # stays hidden until it is listed here.
-#
-# MCP_ALLOWED_HOSTS: the SDK's DNS-rebinding guard accepts only loopback by
-# default, and ToolHive's proxy reaches the backend through the operator's
-# Services, so every call would be refused -- the same trap ./neo4j.yaml and
-# ./postgres.yaml list their Service names for.
 #
 # PLEX_TOKEN is the server token arr-mcp-plex and kometa already read. Plex is
 # NOT excluded from the nightly 01:00-07:00 Eastern shed.
@@ -45,8 +58,6 @@ spec:
     name: toolport-media
   toolConfigRef:
     name: toolhive-plex
-  # The image's own CMD (`--host 0.0.0.0 --port 3001`) is used: setting
-  # `args` would replace it.
   env:
     - name: PLEX_URL
       value: http://plex.equestria.svc.cluster.local:32400
@@ -54,8 +65,6 @@ spec:
       value: streamable-http
     - name: MCP_OAUTH_ENABLED
       value: "false"
-    - name: MCP_ALLOWED_HOSTS
-      value: mcp-toolhive-plex,mcp-toolhive-plex:*,mcp-toolhive-plex.agents.svc.cluster.local,mcp-toolhive-plex.agents.svc.cluster.local:*,mcp-toolhive-plex-headless,mcp-toolhive-plex-headless:*,mcp-toolhive-plex-headless.agents.svc.cluster.local,mcp-toolhive-plex-headless.agents.svc.cluster.local:*
     # The operator forces uid 1000, not the image's 10001, so the image
     # user's home is not ours to write; anything that wants a cache goes to
     # the emptyDir below.
@@ -72,6 +81,16 @@ spec:
           emptyDir: {}
       containers:
         - name: mcp
+          command:
+            - python
+            - -c
+            - >-
+              import functools;
+              import plex_mcp_server as p;
+              from mcp.server.transport_security import TransportSecuritySettings;
+              p._transport_security_settings = lambda: TransportSecuritySettings(enable_dns_rebinding_protection=False);
+              p.StreamableHTTPSessionManager = functools.partial(p.StreamableHTTPSessionManager, stateless=True);
+              p.main()
           env:
             - name: PLEX_TOKEN
               valueFrom:
