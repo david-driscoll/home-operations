@@ -32,19 +32,26 @@
 #
 #   spec          every field of the v1beta2 schema EXCEPT `maintenance`,
 #                 compared one by one. CEL cannot iterate a typed CRD object
-#                 (`all()` is for maps), so each field is named -- 29 of them,
-#                 checked against the live CRD. A spec field added by a future
-#                 operator version is NOT covered until listed here; re-check
+#                 (`all()` is for maps), so each field is named -- 31 of them,
+#                 re-checked against the garage-operator 0.10.0 CRD. A spec
+#                 field added by a future operator version is NOT covered until
+#                 listed here; re-check
 #                 `spec.versions[v1beta2].schema...spec.properties` when bumping
 #                 the garage-operator chart.
-#   versions      matchConstraints names v1beta2 only. With the default
-#                 `matchPolicy: Equivalent` the apiserver converts a request
-#                 made against another served version (v1beta1, which has 16
-#                 extra pod-level fields) to v1beta2 through the operator's
-#                 conversion webhook before evaluating, so v1beta2's field list
-#                 is the complete one. That also catches a lossy v1beta1
-#                 round-trip from a full-PUT client: whatever it dropped shows
-#                 up here as a changed v1beta2 field.
+#
+#                 0.10.0 added `hostUsers` (compared like the rest) and `role`,
+#                 which the operator's MUTATING webhook defaults from the tiers
+#                 on the first update after the upgrade. Mutation runs before
+#                 this policy, so an agent's suspend can be the update that
+#                 first sets it: `role` may therefore go unset -> set, but never
+#                 change or clear once set. The CRD's own rules pin it to the
+#                 tiers, which the first validation below already freezes.
+#   versions      matchConstraints names v1beta2 only. Since garage-operator
+#                 0.10.0 it is the only served GarageCluster version (v1beta1
+#                 stays in the CRD as an unserved stub), so there is no other
+#                 endpoint to route around this through. `matchPolicy:
+#                 Equivalent` is kept so a future served version is converted
+#                 to v1beta2 before evaluation, as v1beta1 was until 0.10.0.
 #   status        not compared, and does not need to be: `status` is a
 #                 subresource on this CRD, so a write to the main resource has
 #                 it reset to the stored value before admission. Neither
@@ -104,9 +111,11 @@ spec:
         && (!has(object.spec.blocks) || object.spec.blocks == oldObject.spec.blocks)
         && has(object.spec.deletionPolicy) == has(oldObject.spec.deletionPolicy)
         && (!has(object.spec.deletionPolicy) || object.spec.deletionPolicy == oldObject.spec.deletionPolicy)
+        && (!has(oldObject.spec.role)
+            || (has(object.spec.role) && object.spec.role == oldObject.spec.role))
       message: >-
         agent-debug may only change spec.maintenance on a GarageCluster:
-        spec storage and data placement (storage, replication, layoutManagement, layoutPolicy, database, blocks, deletionPolicy) must not change
+        spec storage, data placement and role (storage, replication, layoutManagement, layoutPolicy, database, blocks, deletionPolicy, role) must not change
     - expression: >
         has(object.spec.image) == has(oldObject.spec.image)
         && (!has(object.spec.image) || object.spec.image == oldObject.spec.image)
@@ -120,6 +129,8 @@ spec:
         && (!has(object.spec.serviceAccountName) || object.spec.serviceAccountName == oldObject.spec.serviceAccountName)
         && has(object.spec.security) == has(oldObject.spec.security)
         && (!has(object.spec.security) || object.spec.security == oldObject.spec.security)
+        && has(object.spec.hostUsers) == has(oldObject.spec.hostUsers)
+        && (!has(object.spec.hostUsers) || object.spec.hostUsers == oldObject.spec.hostUsers)
         && has(object.spec.workers) == has(oldObject.spec.workers)
         && (!has(object.spec.workers) || object.spec.workers == oldObject.spec.workers)
         && has(object.spec.logging) == has(oldObject.spec.logging)
@@ -128,7 +139,7 @@ spec:
         && (!has(object.spec.monitoring) || object.spec.monitoring == oldObject.spec.monitoring)
       message: >-
         agent-debug may only change spec.maintenance on a GarageCluster:
-        spec image, identity and workers (image, imageRepository, imagePullPolicy, imagePullSecrets, serviceAccountName, security, workers, logging, monitoring) must not change
+        spec image, identity and workers (image, imageRepository, imagePullPolicy, imagePullSecrets, serviceAccountName, security, hostUsers, workers, logging, monitoring) must not change
     - expression: >
         has(object.spec.network) == has(oldObject.spec.network)
         && (!has(object.spec.network) || object.spec.network == oldObject.spec.network)
