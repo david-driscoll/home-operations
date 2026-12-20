@@ -1034,3 +1034,44 @@ vulnerabilities:
   - {id: CVE-2026-140250, purls: ["pkg:npm/tar@7.5.22"], statement: *ab-playwright-npm-tar, expired_at: 2027-02-14}
   - {id: CVE-2026-140251, purls: ["pkg:npm/tar@7.5.22"], statement: *ab-playwright-npm-tar, expired_at: 2027-02-14}
   - {id: CVE-2026-140252, purls: ["pkg:npm/tar@7.5.22"], statement: *ab-playwright-npm-tar, expired_at: 2027-02-14}
+  # ---- Silo, Jellyfin and Plex MCP servers (kubernetes/apps/agents/agent-tools-servers), PR #3606,
+  # all expiring 2027-01-18 (30 days). Generated from a Trivy scan of each image; one line per id.
+  - {id: CVE-2026-124747, purls: ["pkg:apk/alpine/busybox-binsh@1.38.0-r9", "pkg:apk/alpine/busybox@1.38.0-r9", "pkg:apk/alpine/ssl_client@1.38.0-r9"], statement: &media-mcp-alp "Silo's OpenAPI MCP (node:26-alpine) and jellyfin-mcp (Alpine base), added in PR #3606. BusyBox in the base image; neither server runs busybox applets at runtime, and both are reachable only from the toolport-media vMCP doors (NetworkPolicy). Accepted for 30 days by the owner; drop it when Renovate moves either image past busybox 1.38.0-r9.", expired_at: 2027-01-18}
+  - {id: CVE-2025-6020, purls: ["pkg:deb/debian/libpam-modules-bin@1.5.2-6%2Bdeb12u2", "pkg:deb/debian/libpam-modules@1.5.2-6%2Bdeb12u2", "pkg:deb/debian/libpam-runtime@1.5.2-6%2Bdeb12u2", "pkg:deb/debian/libpam0g@1.5.2-6%2Bdeb12u2"], statement: &media-mcp-plex "plex-mcp-server 1.5.0 (newest published image), added in PR #3606. Python deps (mcp, starlette, aiohttp, PyJWT, cryptography, the CA bundle) and the Debian 12 base are stale upstream. OAuth is off, so PyJWT is unused; the server talks plain HTTP to Plex in-cluster and is reachable only from the toolport-media vMCP doors (NetworkPolicy). Accepted for 30 days by the owner; re-scan when upstream publishes a newer image, or rebuild it.", expired_at: 2027-01-18}
+  - {id: CVE-2025-69223, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-102267, purls: ["pkg:pypi/pyjwt@2.11.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-102268, purls: ["pkg:pypi/pyjwt@2.11.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-102271, purls: ["pkg:pypi/pyjwt@2.11.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-109518, purls: ["pkg:deb/debian/apt@2.6.1", "pkg:deb/debian/libapt-pkg6.0@2.6.1"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-111064, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-111066, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-115563, purls: ["pkg:pypi/mcp@1.26.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-123817, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-124851, purls: ["pkg:deb/debian/libzstd1@1.5.4%2Bdfsg2-5"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-128124, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-128126, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-128127, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-128128, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-128129, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-128130, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-128131, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-128132, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-136270, purls: ["pkg:deb/debian/libc-bin@2.36-9%2Bdeb12u14", "pkg:deb/debian/libc6@2.36-9%2Bdeb12u14"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-144304, purls: ["pkg:pypi/certifi@2026.7.22"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-150246, purls: ["pkg:deb/debian/login@4.13%2Bdfsg1-1%2Bdeb12u2", "pkg:deb/debian/passwd@4.13%2Bdfsg1-1%2Bdeb12u2"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-26007, purls: ["pkg:pypi/cryptography@44.0.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-32597, purls: ["pkg:pypi/pyjwt@2.11.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-48526, purls: ["pkg:pypi/pyjwt@2.11.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-48818, purls: ["pkg:pypi/starlette@0.52.1"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-52869, purls: ["pkg:pypi/mcp@1.26.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-52870, purls: ["pkg:pypi/mcp@1.26.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-53613, purls: ["pkg:deb/debian/bsdutils@2.38.1-5%2Bdeb12u3", "pkg:deb/debian/libblkid1@2.38.1-5%2Bdeb12u3", "pkg:deb/debian/libmount1@2.38.1-5%2Bdeb12u3", "pkg:deb/debian/libsmartcols1@2.38.1-5%2Bdeb12u3", "pkg:deb/debian/libuuid1@2.38.1-5%2Bdeb12u3", "pkg:deb/debian/mount@2.38.1-5%2Bdeb12u3", "pkg:deb/debian/util-linux-extra@2.38.1-5%2Bdeb12u3", "pkg:deb/debian/util-linux@2.38.1-5%2Bdeb12u3"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-54283, purls: ["pkg:pypi/starlette@0.52.1"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-59950, purls: ["pkg:pypi/mcp@1.26.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-69244, purls: ["pkg:pypi/aiohttp@3.11.12"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-69247, purls: ["pkg:pypi/cryptography@44.0.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-69249, purls: ["pkg:pypi/cryptography@44.0.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-84782, purls: ["pkg:deb/debian/libssl3@3.0.22-1~deb12u1", "pkg:deb/debian/openssl@3.0.22-1~deb12u1"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: CVE-2026-85091, purls: ["pkg:deb/debian/zlib1g@1.2.13.dfsg-1"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: GHSA-537c-gmf6-5ccf, purls: ["pkg:pypi/cryptography@44.0.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  - {id: GHSA-pxh4-856f-4h89, purls: ["pkg:pypi/pyjwt@2.11.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}

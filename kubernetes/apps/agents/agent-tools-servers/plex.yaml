@@ -1,0 +1,209 @@
+---
+# No `yaml-language-server: $schema=` line -- see ./docs.yaml.
+#
+# plex-mcp-server (github.com/vladimir-tutin/plex-mcp-server, Python, MIT):
+# libraries, media, collections, playlists, clients, sessions, users and
+# server status as tools. Not the arr-mcp `arr-plex` entry
+# (../toolport-mcp/server-entries.yaml), which answers the *arr side; this is
+# Plex's own surface.
+#
+# STREAMABLE HTTP from its own process (the image's default), as every Python
+# server here must -- the Python SDK enforces the initialize handshake, so
+# stdio would break on the first backend restart
+# (docs/kubernetes/agentboard-mcp.md). Its sessions are stateful, so a restart
+# of this pod leaves the vMCP doors holding a dead session until they restart.
+#
+# DESTRUCTIVE TOOLS HIDDEN BY ALLOW-LIST. Upstream has no read-only switch,
+# and the server token can do anything, so the MCPToolConfig below lists every
+# tool EXCEPT media_delete (removes the files), collection_delete,
+# playlist_delete, server_empty_trash, server_optimize_database,
+# server_clean_bundles and server_run_butler_task. A tool upstream adds later
+# stays hidden until it is listed here.
+#
+# MCP_ALLOWED_HOSTS: the SDK's DNS-rebinding guard accepts only loopback by
+# default, and ToolHive's proxy reaches the backend through the operator's
+# Services, so every call would be refused -- the same trap ./neo4j.yaml and
+# ./postgres.yaml list their Service names for.
+#
+# PLEX_TOKEN is the server token arr-mcp-plex and kometa already read. Plex is
+# NOT excluded from the nightly 01:00-07:00 Eastern shed.
+#
+# NO AUTH ON ITS PORT (OAuth off): the NetworkPolicy at the end admits only
+# the two toolport-media vMCP doors and this server's own proxy.
+#
+# IN THE toolport-media GROUP -- see ./silo.yaml's header.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServer
+metadata:
+  name: toolhive-plex
+spec:
+  image: ghcr.io/vladimir-tutin/plex-mcp-server:1.5.0@sha256:9d66f45ce5ff08eb144afac8de0b0727476fad6e048f94493a66a0fe9d82295a
+  transport: streamable-http
+  proxyPort: 3001
+  mcpPort: 3001
+  groupRef:
+    name: toolport-media
+  toolConfigRef:
+    name: toolhive-plex
+  # The image's own CMD (`--host 0.0.0.0 --port 3001`) is used: setting
+  # `args` would replace it.
+  env:
+    - name: PLEX_URL
+      value: http://plex.equestria.svc.cluster.local:32400
+    - name: MCP_TRANSPORT
+      value: streamable-http
+    - name: MCP_OAUTH_ENABLED
+      value: "false"
+    - name: MCP_ALLOWED_HOSTS
+      value: mcp-toolhive-plex,mcp-toolhive-plex:*,mcp-toolhive-plex.agents.svc.cluster.local,mcp-toolhive-plex.agents.svc.cluster.local:*,mcp-toolhive-plex-headless,mcp-toolhive-plex-headless:*,mcp-toolhive-plex-headless.agents.svc.cluster.local,mcp-toolhive-plex-headless.agents.svc.cluster.local:*
+    # The operator forces uid 1000, not the image's 10001, so the image
+    # user's home is not ours to write; anything that wants a cache goes to
+    # the emptyDir below.
+    - name: HOME
+      value: /tmp
+  podTemplateSpec:
+    # Reloader on the pod template, not the Secret -- see ./context7.yaml.
+    metadata:
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      containers:
+        - name: mcp
+          env:
+            - name: PLEX_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: toolhive-plex
+                  key: PLEX_TOKEN
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+  resources:
+    requests:
+      cpu: 10m
+      memory: 96Mi
+    limits:
+      memory: 384Mi
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPToolConfig
+metadata:
+  name: toolhive-plex
+spec:
+  # Every upstream tool (1.5.0) except the seven named in the header.
+  toolsFilter:
+    - client_list
+    - client_get_details
+    - client_get_timelines
+    - client_start_playback
+    - client_control_playback
+    - client_navigate
+    - client_set_streams
+    - collection_list
+    - collection_create
+    - collection_add_to
+    - collection_remove_from
+    - collection_edit
+    - library_list
+    - library_get_stats
+    - library_refresh
+    - library_scan
+    - library_get_details
+    - library_get_recently_added
+    - library_get_contents
+    - media_search
+    - media_get_details
+    - media_set_watched_status
+    - media_edit_metadata
+    - media_get_artwork
+    - media_set_artwork
+    - media_list_available_artwork
+    - playlist_list
+    - playlist_create
+    - playlist_edit
+    - playlist_upload_poster
+    - playlist_copy_to_user
+    - playlist_add_to
+    - playlist_remove_from
+    - playlist_get_contents
+    - playlist_get_smart_filter_options
+    - playlist_create_smart
+    - playlist_edit_smart_filters
+    - server_get_plex_logs
+    - server_get_info
+    - server_get_bandwidth
+    - server_get_current_resources
+    - server_get_butler_tasks
+    - server_get_alerts
+    - sessions_get_active
+    - sessions_get_media_playback_history
+    - user_search_users
+    - user_list_all_users
+    - user_get_info
+    - user_get_on_deck
+    - user_get_continue_watching
+    - user_get_watch_history
+    - user_get_statistics
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/external-secrets.io/externalsecret_v1.json
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: toolhive-plex
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  refreshPolicy: Periodic
+  refreshInterval: 1h
+  target:
+    name: toolhive-plex
+    creationPolicy: Owner
+    template:
+      data:
+        PLEX_TOKEN: "{{ .token }}"
+  data:
+    - secretKey: token
+      remoteRef:
+        key: clusters/equestria/apps/plex/token
+        property: token
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/master/networkpolicy-networking-k8s-io-v1.json
+#
+# The two toolport-media vMCP doors and this server's own proxy -- see
+# ./silo.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toolhive-plex-allow-media-vmcp
+spec:
+  podSelector:
+    matchLabels:
+      toolhive-name: toolhive-plex
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [virtualmcpserver]
+              - key: toolhive-name
+                operator: In
+                values: [toolport-media-mcp, toolport-media-internal]
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchLabels:
+              toolhive-name: toolhive-plex
+      ports:
+        - protocol: TCP
+          port: 3001

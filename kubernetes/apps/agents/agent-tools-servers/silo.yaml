@@ -1,0 +1,211 @@
+---
+# No `yaml-language-server: $schema=` line -- see ./docs.yaml.
+#
+# Silo's own /api/v2 OpenAPI spec as MCP tools, through a GENERIC converter:
+# @ivotoby/openapi-mcp-server (github.com/ivo-toby/mcp-openapi-server, MIT).
+# Silo ships no MCP server of its own (checked 2026-12-18: not in the
+# Silo-Server or Silo-Community orgs, and no MCP code in silo-server).
+#
+# DYNAMIC MODE, NOT ONE TOOL PER OPERATION. The spec is 9.4 MB with 1,147
+# operations (2026-12-18), far past what any client can list. `--tools
+# dynamic` exposes three meta-tools instead -- list-api-endpoints,
+# get-api-endpoint-schema, invoke-api-endpoint -- and the agent looks
+# operations up as it needs them.
+#
+# THE SPEC IS READ ONCE, AT STARTUP, from Silo itself, so after a Silo upgrade
+# restart this pod or it keeps the old version's endpoints. Silo is NOT
+# excluded from the nightly 01:00-07:00 Eastern shed, so a start inside that
+# window fails until Silo is back.
+#
+# TWO GATES, AND ONLY ONE OF THEM IS SECURITY:
+#
+#   - The API key's SCOPES are the real boundary. It is a key minted in Silo
+#     (Settings -> API keys) BOUND TO A PROFILE, so Silo supplies X-Profile-Id
+#     itself and every profile-scoped operation works without the agent
+#     naming one. Give it the read scopes plus whatever writes you want an
+#     agent to have; anything outside them is a 403 from Silo.
+#   - `--exclude-tag` only HIDES operations from the three meta-tools
+#     (upstream: "tool-surface controls, not authorization"). Hidden here:
+#     credentials and identity (api-keys, app-keys, auth, device-login,
+#     node-pairing, invitations, onboarding, network-access,
+#     direct-connections) and the admin areas whose writes are hard to undo
+#     (admin-users, admin-backups, admin-settings, admin-policy,
+#     admin-plugins, admin-nodes). Diagnostics, scans, tasks and
+#     observability stay visible -- that is what an agent here is for.
+#
+# THE KEY IS HUMAN-MINTED, then stored with
+#   bao kv put secrets/clusters/equestria/apps/silo/mcp-api-key apikey=sa_...
+# It must exist BEFORE this merges: this Kustomization is `wait: true`, and a
+# proxy whose Secret cannot render blocks every server in the directory (the
+# reason ./outline.yaml is commented out).
+#
+# STDIO, which is safe for this one: the server is built on the TypeScript MCP
+# SDK, which does not enforce the initialize handshake, so ToolHive's cached
+# `initialize` survives a backend restart (docs/kubernetes/agentboard-mcp.md,
+# "stdio"). Same node-image-plus-npx shape as ./context7.yaml.
+#
+# IN THE toolport-media GROUP, NOT agent-tools: the media vMCP doors
+# (../toolport-mcp/media.yaml) serve it directly, as they serve the arr-mcp
+# entries. toolport's own registry does not list it. Its port has no auth, so
+# the NetworkPolicy at the end of this file admits only those two doors and
+# this server's own proxy.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServer
+metadata:
+  name: toolhive-silo
+spec:
+  image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+  transport: stdio
+  proxyPort: 8080
+  proxyMode: streamable-http
+  groupRef:
+    name: toolport-media
+  podTemplateSpec:
+    # Reloader on the pod template, not the Secret -- see ./context7.yaml.
+    metadata:
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      volumes:
+        - name: npm-cache
+          emptyDir: {}
+      containers:
+        # `mcp` is the operator's fixed container name -- see ./docs.yaml.
+        - name: mcp
+          command: ["npx"]
+          args:
+            - -y
+            - "@ivotoby/openapi-mcp-server@1.18.0"
+            # Operation paths already start with /api/v2, so the base is the
+            # bare origin. The in-cluster Service, not the public route, which
+            # sits behind the local-user middleware.
+            - --api-base-url
+            - http://silo.equestria.svc.cluster.local:8080
+            # Same origin as the base URL, so the key is sent with the spec
+            # request too (spec-auth `same-origin`, the default).
+            - --openapi-spec
+            - http://silo.equestria.svc.cluster.local:8080/api/v2/openapi.json
+            - --tools
+            - dynamic
+            - --name
+            - silo
+            - --exclude-tag
+            - api-keys
+            - --exclude-tag
+            - app-keys
+            - --exclude-tag
+            - auth
+            - --exclude-tag
+            - device-login
+            - --exclude-tag
+            - node-pairing
+            - --exclude-tag
+            - invitations
+            - --exclude-tag
+            - onboarding
+            - --exclude-tag
+            - network-access
+            - --exclude-tag
+            - direct-connections
+            - --exclude-tag
+            - admin-users
+            - --exclude-tag
+            - admin-backups
+            - --exclude-tag
+            - admin-settings
+            - --exclude-tag
+            - admin-policy
+            - --exclude-tag
+            - admin-plugins
+            - --exclude-tag
+            - admin-nodes
+          env:
+            - name: HOME
+              value: /tmp
+            # `Authorization:Bearer sa_...` -- key:value pairs, the format the
+            # server reads from API_HEADERS.
+            - name: API_HEADERS
+              valueFrom:
+                secretKeyRef:
+                  name: toolhive-silo
+                  key: API_HEADERS
+            - name: TRANSPORT_TYPE
+              value: stdio
+          volumeMounts:
+            - name: npm-cache
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+  # The spec alone is 9.4 MB of JSON with ~14,000 $refs, held in memory once
+  # parsed. A first guess -- adjust from the pod's real working set.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/external-secrets.io/externalsecret_v1.json
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: toolhive-silo
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  refreshPolicy: Periodic
+  refreshInterval: 1h
+  target:
+    name: toolhive-silo
+    creationPolicy: Owner
+    template:
+      data:
+        API_HEADERS: "Authorization:Bearer {{ .apikey }}"
+  data:
+    - secretKey: apikey
+      remoteRef:
+        key: clusters/equestria/apps/silo/mcp-api-key
+        property: apikey
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/master/networkpolicy-networking-k8s-io-v1.json
+#
+# Who may reach the Silo MCP server: the two toolport-media vMCP doors, and
+# its own proxy. `toolhive-name` is on both pods the operator runs for an
+# MCPServer, so one policy covers both -- see ./maintainerr.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toolhive-silo-allow-media-vmcp
+spec:
+  podSelector:
+    matchLabels:
+      toolhive-name: toolhive-silo
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [virtualmcpserver]
+              - key: toolhive-name
+                operator: In
+                values: [toolport-media-mcp, toolport-media-internal]
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchLabels:
+              toolhive-name: toolhive-silo
+      ports:
+        - protocol: TCP
+          port: 8080
