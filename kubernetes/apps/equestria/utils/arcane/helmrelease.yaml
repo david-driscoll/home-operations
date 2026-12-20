@@ -48,7 +48,7 @@ spec:
             image:
               # The same digest celestia ran under `latest`.
               repository: ghcr.io/getarcaneapp/manager
-              tag: v3.3.1@sha256:b5cb7e1428f6a17a135c89374844c307daebba3029c366625e18723c15738f84
+              tag: v3.4.0@sha256:a58806c8cf8aa69d3bef858e51ad7e80a1186b605ee5beb0f60c9b3ab486a765
               pullPolicy: IfNotPresent
             envFrom:
               - secretRef:
