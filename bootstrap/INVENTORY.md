@@ -44,7 +44,11 @@ laptop hands them to `sops` through fnox (`.config/mise.toml` `[env]`). Until `f
 has run, the old `age.key` is the key that matters. `finalize` ran on 2026-12-19: the two
 classic keys are retired and decrypt nothing current, only OpenBao dumps taken before
 that date (`bootstrap/RUNBOOK.md` Scenario B) and old git history. Where this file or the
-runbook still says `age.key`, read "one of the two keys above".
+runbook still says `age.key`, read "one of the two keys above". The only copy of a classic
+key the repo records is the 1Password item `age.key` (vault `Development`), which the rekey
+script read it from (`OLD_KEY_ITEM`); the cluster no longer holds one. Keep that item: the
+last pre-migration dump on alpha-site ages out on 2027-01-17, and old git history needs it
+for as long as that history exists.
 
 ---
 
