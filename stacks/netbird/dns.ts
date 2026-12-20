@@ -25,10 +25,14 @@ export const DNS_SERVER_ORDER = ["equestria", "celestia", "alpha-site", "luna", 
 
 /**
  * NetBird management rejects a nameserver group with more than three
- * nameservers (`validateNSList` in management/server/nameserver.go, v0.82.0:
- * "the list of nameservers should be 1 or 3").
+ * nameservers (`validateNSList` in management/server/nameserver.go, still in
+ * v0.85.2: "the list of nameservers should be 1 or 3"). Every node is used
+ * anyway, split over several groups: the client merges every primary group
+ * (and every group with the same match domains) into one handler and races
+ * the groups in parallel (`buildMergedDomainHandler` in
+ * client/internal/dns/server.go).
  */
-export const MAX_NAMESERVERS = 3;
+export const MAX_NAMESERVERS_PER_GROUP = 3;
 
 /** The fields of a GET /api/peers entry this reads. */
 export interface LivePeer {
@@ -76,18 +80,24 @@ export function enrolledDnsPeers(peers: LivePeer[], clusters: string[] = DNS_SER
 }
 
 /**
- * The nameservers, at most `max`: enrolled sidecars' overlay addresses in
+ * Every node's nameserver, one each: enrolled sidecars' overlay addresses in
  * preference order first, then the remaining nodes' LAN addresses in the same
  * order. With nothing enrolled that is the LAN addresses alone, as before the
- * sidecars existed; with three enrolled it is overlay only.
+ * sidecars existed; with all enrolled it is overlay only.
  */
-export function selectNameservers(args: { overlay: Record<string, string>; lan: Record<string, string>; order?: string[]; max?: number }): Nameserver[] {
+export function selectNameservers(args: { overlay: Record<string, string>; lan: Record<string, string>; order?: string[] }): Nameserver[] {
   const order = args.order ?? DNS_SERVER_ORDER;
-  const max = args.max ?? MAX_NAMESERVERS;
   const overlay: Nameserver[] = order.filter(cluster => args.overlay[cluster]).map(cluster => ({ cluster, ip: args.overlay[cluster], via: "overlay" }));
   const lan: Nameserver[] = order.filter(cluster => !args.overlay[cluster] && args.lan[cluster]).map(cluster => ({ cluster, ip: args.lan[cluster], via: "lan" }));
   const seen = new Set<string>();
-  return [...overlay, ...lan].filter(ns => !seen.has(ns.ip) && seen.add(ns.ip)).slice(0, max);
+  return [...overlay, ...lan].filter(ns => !seen.has(ns.ip) && seen.add(ns.ip));
+}
+
+/** The nameservers split, in order, into groups management accepts: five nodes are a group of three and a group of two. */
+export function nameserverGroups<T>(nameservers: T[], size: number = MAX_NAMESERVERS_PER_GROUP): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < nameservers.length; i += size) chunks.push(nameservers.slice(i, i + size));
+  return chunks;
 }
 
 /**
