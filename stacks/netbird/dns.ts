@@ -37,6 +37,9 @@ export const MAX_NAMESERVERS_PER_GROUP = 3;
 /** The fields of a GET /api/peers entry this reads. */
 export interface LivePeer {
   ip: string;
+  /** The peer's name in management: set from NB_HOSTNAME at enrolment, and kept. */
+  name?: string;
+  /** What the client reports now: its own hostname, which for the Equestria pod is the pod name once the profile is reused. */
   hostname: string;
   connected: boolean;
   last_seen?: string;
@@ -57,7 +60,11 @@ export function dnsPeerCluster(hostname: string, clusters: string[] = DNS_SERVER
 
 /**
  * Each enrolled sidecar's overlay address, by cluster. Only peers in
- * `dns-servers` count, so a stray `dns-*` hostname elsewhere is ignored. When
+ * `dns-servers` count, so a stray `dns-*` hostname elsewhere is ignored. The
+ * peer's management name is read first: NB_HOSTNAME applies only at
+ * enrolment, so a pod that restarts on its saved profile reports the pod name
+ * as its hostname (`technitium-<rs>-<id>`) while its name stays
+ * `dns-equestria`. The hostname is the fallback. When
  * a node has enrolled more than once (a lost state volume), the connected peer
  * wins, then the one seen most recently.
  */
@@ -66,7 +73,7 @@ export function enrolledDnsPeers(peers: LivePeer[], clusters: string[] = DNS_SER
   const rank = (peer: LivePeer) => [peer.connected ? 1 : 0, Date.parse(peer.last_seen ?? "") || 0];
   for (const peer of peers) {
     if (!peer.ip || !peer.groups?.some(g => g.name === group)) continue;
-    const cluster = dnsPeerCluster(peer.hostname, clusters);
+    const cluster = dnsPeerCluster(peer.name ?? "", clusters) ?? dnsPeerCluster(peer.hostname, clusters);
     if (!cluster) continue;
     const current = best[cluster];
     if (!current) {

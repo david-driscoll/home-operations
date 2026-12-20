@@ -30,6 +30,15 @@ describe("enrolledDnsPeers", () => {
     assert.deepEqual(enrolledDnsPeers([peer("dns-equestria", "10.100.0.5"), peer("dns-luna", "10.100.0.9")]), { equestria: "10.100.0.5", luna: "10.100.0.9" });
   });
 
+  it("reads the cluster from the management name when the hostname is the pod's", () => {
+    const pod = peer("technitium-6f85747b47-2lmkh", "10.100.25.150", { name: "dns-equestria" });
+    assert.deepEqual(enrolledDnsPeers([pod]), { equestria: "10.100.25.150" });
+  });
+
+  it("falls back to the hostname when the name is not a dns-<cluster> one", () => {
+    assert.deepEqual(enrolledDnsPeers([peer("dns-luna", "10.100.0.9", { name: "luna-old" })]), { luna: "10.100.0.9" });
+  });
+
   it("counts only peers in dns-servers", () => {
     assert.deepEqual(enrolledDnsPeers([peer("dns-celestia", "10.100.0.7", { groups: [{ name: "All" }] })]), {});
   });
