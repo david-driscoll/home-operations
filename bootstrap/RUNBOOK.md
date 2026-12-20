@@ -110,6 +110,13 @@ runs.
    Dumps from 2026-12-19 on are encrypted to the post-quantum keys (`age1pq1…`), so this
    needs **age 1.3 or newer** and a post-quantum identity (1Password items `age.pq.key`
    or `age.estate.pq.key`). An older dump needs one of the two retired classic keys.
+   The in-cluster `sops-age` Secret lost the classic key at `finalize`, so the restore-test
+   (Scenario D) cannot open those dumps; only a human holding a classic key can. The last
+   one is `openbao-20261218-080004.sql.age`, and the 30-day prune removes it with the
+   2027-01-17 nightly run (2027-01-18 at the latest, and later only if dumps stop
+   succeeding, because pruning runs after a successful upload). The classic key is in the
+   1Password item `age.key` (vault `Development`), where `scripts/age-pq-rekey.sh` read it
+   from. Keep it at least until then.
 3. **Restore and start the standby.** `restore.sh` in the stack directory drives the
    whole sequence: starts `standby-postgres`, restores (refusing a non-empty database
    or a still-encrypted file), then starts `bao-standby` with the transit token you

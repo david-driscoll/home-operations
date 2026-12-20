@@ -5,6 +5,10 @@
 # https://github.com/Silo-Server/silo-server/blob/c7bd80b27d71c3f69b85f32db94fd9e9cee9d284/deploy/observability/silo.rules.yml
 # (AGPL-3.0-or-later). They select `job="silo"`, which both ServiceMonitors in
 # ./helmrelease.yaml write. Re-vendor by hand when upstream changes them.
+# Local deviation: SiloCgroupMemoryHigh uses working_set_bytes, not
+# current_bytes. memory.current counts reclaimable page cache, so a pod that
+# reads a lot of media sits at its limit without any memory pressure. Keep this
+# when re-vendoring.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -46,12 +50,12 @@ spec:
             summary: Silo has old queued work
             description: Includes delayed retries, except for images, which reports only due work; there a job deferred again and again (a full artwork store or a missing local mount) shows as growing queued depth, not age. Inspect queue retry gates, worker attempts and admin job progress before treating this as a stall.
         - alert: SiloCgroupMemoryHigh
-          expr: silo_cgroup_memory_current_bytes / silo_cgroup_memory_limit_bytes > 0.9
+          expr: silo_cgroup_memory_working_set_bytes / silo_cgroup_memory_limit_bytes > 0.9
           for: 5m
           labels: {severity: warning}
           annotations:
-            summary: Silo cgroup memory is near its reported limit
-            description: Compare Go heap, process RSS, children and cache; these populations overlap. Check cgroup events and container history.
+            summary: Silo cgroup working set is near its reported limit
+            description: Working set excludes reclaimable page cache, so this is real memory pressure. Compare Go heap, process RSS and children; these populations overlap. Check cgroup events and container history.
         - alert: SiloCgroupOOM
           expr: increase(silo_cgroup_memory_oom_kills_total[5m]) > 0
           labels: {severity: warning}
