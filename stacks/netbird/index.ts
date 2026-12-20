@@ -49,7 +49,7 @@ import { NetbirdPrivateService } from "dynamic/netbird/NetbirdPrivateService.ts"
 import { NetbirdProxyToken } from "dynamic/netbird/NetbirdProxyToken.ts";
 import { NetbirdUserAutoGroup } from "dynamic/netbird/NetbirdUserAutoGroup.ts";
 import { declareAppServices } from "./app-services.ts";
-import { DNS_SERVER_GROUP, enrolledDnsPeers, type LivePeer, selectNameservers, technitiumLanIps } from "./dns.ts";
+import { DNS_SERVER_GROUP, enrolledDnsPeers, type LivePeer, nameserverGroups, selectNameservers, technitiumLanIps } from "./dns.ts";
 import { type LiveCluster, type LiveDomain, type LiveService, liveCustomDomain, privateServiceAccessGroups, privateServiceRequest, serviceOnCluster } from "./nbidp.ts";
 import { ACCESS_RULES, DEVICE_GROUPS, homeResourceGroups, USER_GROUPS, unresolvedSources } from "./policy.ts";
 import { clusterCnames, declareCustomDomain, validationCname } from "./proxyDomains.ts";
@@ -311,51 +311,57 @@ if (homeNetwork) {
 // that enrols with the `dns` key above. Enrolled nodes are used on their
 // overlay address, which works with every gateway down; the rest, and all of
 // them before any has enrolled, on their LAN address through the gateways'
-// routes (#2887). At most three, in dns.ts's preference order: management
-// refuses more. Read live on every run, so a newly enrolled sidecar is picked
-// up by the next one.
+// routes (#2887). Every node, in dns.ts's preference order. Management refuses
+// more than three per group, so they go in groups of three (five nodes: three
+// and two); the client merges groups for the same domain and races them. The
+// first group of each kind keeps its original name, so it updates in place.
+// Read live on every run, so a newly enrolled sidecar is picked up by the
+// next one.
 pulumi.all([pulumi.output(api), technitiumLan]).apply(async ([{ managementUrl: url, token }, lan]) => {
   const peers = await netbirdGet<LivePeer[]>(url, token, "/api/peers");
   const nameservers = selectNameservers({ overlay: enrolledDnsPeers(peers), lan });
   if (nameservers.length === 0) throw new Error("Technitium: no nameserver address at all, neither an enrolled sidecar nor a LAN address.");
   pulumi.log.info(`Technitium nameservers: ${nameservers.map(ns => `${ns.cluster} ${ns.ip} (${ns.via})`).join(", ")}`);
-  const technitiumServers = nameservers.map(ns => ({ ip: ns.ip, nsType: "udp", port: 53 }));
-  new netbird.NameserverGroup(
-    "technitium",
-    {
-      name: "Technitium",
-      description: "Estate DNS: the Technitium sidecars over the overlay, LAN routes as fallback (stacks/netbird)",
-      nameservers: technitiumServers,
-      groups: [all.id],
-      primary: true,
-      enabled: true,
-    },
-    { ...opts, dependsOn: [settings] },
-  );
-  // Short names (GLOSSARY.md, ADR 0003): `jellyfin` completes to the app
-  // route, `jellyfin.<root domain>`, which Traefik redirects to
-  // (kubernetes/apps/network/traefik/short-names.yaml). NetBird hands out a
-  // search domain only from a group with match domains, so the primary group
-  // above cannot carry one. This group uses the same servers, so the two can
-  // never disagree, and goes to client devices only (the user groups and
-  // apple-tv). Gateways, in-cluster routers and DNS sidecars are servers and
-  // keep resolving as before. The client's own zones, `nbd.<root domain>`
-  // (device names) and `nb.<root domain>` (app services), are more specific
-  // and should still win. docs/plans/short-names.md C3 says how to check.
-  new netbird.NameserverGroup(
-    "technitium-search",
-    {
-      name: "Technitium (search domain)",
-      description: "Short names: the root domain as a search domain for client devices, same servers as Technitium (stacks/netbird)",
-      nameservers: technitiumServers,
-      domains: [rootDomain()],
-      searchDomainsEnabled: true,
-      groups: [...userGroupIds, groups.appleTv.id],
-      primary: false,
-      enabled: true,
-    },
-    { ...opts, dependsOn: [settings] },
-  );
+  nameserverGroups(nameservers.map(ns => ({ ip: ns.ip, nsType: "udp", port: 53 }))).forEach((technitiumServers, index) => {
+    const suffix = index === 0 ? "" : `-${index + 1}`;
+    const label = index === 0 ? "" : ` ${index + 1}`;
+    new netbird.NameserverGroup(
+      `technitium${suffix}`,
+      {
+        name: `Technitium${label}`,
+        description: "Estate DNS: the Technitium sidecars over the overlay, LAN routes as fallback (stacks/netbird)",
+        nameservers: technitiumServers,
+        groups: [all.id],
+        primary: true,
+        enabled: true,
+      },
+      { ...opts, dependsOn: [settings] },
+    );
+    // Short names (GLOSSARY.md, ADR 0003): `jellyfin` completes to the app
+    // route, `jellyfin.<root domain>`, which Traefik redirects to
+    // (kubernetes/apps/network/traefik/short-names.yaml). NetBird hands out a
+    // search domain only from a group with match domains, so the primary group
+    // above cannot carry one. This group uses the same servers, so the two can
+    // never disagree, and goes to client devices only (the user groups and
+    // apple-tv). Gateways, in-cluster routers and DNS sidecars are servers and
+    // keep resolving as before. The client's own zones, `nbd.<root domain>`
+    // (device names) and `nb.<root domain>` (app services), are more specific
+    // and should still win. docs/plans/short-names.md C3 says how to check.
+    new netbird.NameserverGroup(
+      `technitium-search${suffix}`,
+      {
+        name: `Technitium (search domain)${label}`,
+        description: "Short names: the root domain as a search domain for client devices, same servers as Technitium (stacks/netbird)",
+        nameservers: technitiumServers,
+        domains: [rootDomain()],
+        searchDomainsEnabled: true,
+        groups: [...userGroupIds, groups.appleTv.id],
+        primary: false,
+        enabled: true,
+      },
+      { ...opts, dependsOn: [settings] },
+    );
+  });
 });
 
 // ── 7. Service user, and the PATs Pulumi holds ───────────────────────────

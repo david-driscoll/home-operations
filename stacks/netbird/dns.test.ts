@@ -3,12 +3,12 @@
  *
  * Which Technitium addresses NetBird clients get as nameservers: the
  * sidecars' overlay addresses once they have enrolled, the LAN addresses until
- * then, never more than management accepts.
+ * then, every node, split into groups no larger than management accepts.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DNS_SERVER_ORDER, dnsPeerCluster, enrolledDnsPeers, type LivePeer, MAX_NAMESERVERS, selectNameservers, technitiumLanIps } from "./dns.ts";
+import { DNS_SERVER_ORDER, dnsPeerCluster, enrolledDnsPeers, type LivePeer, MAX_NAMESERVERS_PER_GROUP, nameserverGroups, selectNameservers, technitiumLanIps } from "./dns.ts";
 
 const LAN = { equestria: "10.10.255.53", celestia: "10.10.1.3", "alpha-site": "10.10.10.9", luna: "10.10.1.4", skystar: "10.10.1.5" };
 const peer = (hostname: string, ip: string, extra: Partial<LivePeer> = {}): LivePeer => ({ hostname, ip, connected: true, groups: [{ name: "All" }, { name: "dns-servers" }], ...extra });
@@ -44,11 +44,13 @@ describe("enrolledDnsPeers", () => {
 });
 
 describe("selectNameservers", () => {
-  it("falls back to the LAN addresses, in preference order, before any sidecar has enrolled", () => {
+  it("falls back to every LAN address, in preference order, before any sidecar has enrolled", () => {
     assert.deepEqual(selectNameservers({ overlay: {}, lan: LAN }), [
       { cluster: "equestria", ip: "10.10.255.53", via: "lan" },
       { cluster: "celestia", ip: "10.10.1.3", via: "lan" },
       { cluster: "alpha-site", ip: "10.10.10.9", via: "lan" },
+      { cluster: "luna", ip: "10.10.1.4", via: "lan" },
+      { cluster: "skystar", ip: "10.10.1.5", via: "lan" },
     ]);
   });
 
@@ -57,25 +59,39 @@ describe("selectNameservers", () => {
       { cluster: "luna", ip: "10.100.0.9", via: "overlay" },
       { cluster: "equestria", ip: "10.10.255.53", via: "lan" },
       { cluster: "celestia", ip: "10.10.1.3", via: "lan" },
+      { cluster: "alpha-site", ip: "10.10.10.9", via: "lan" },
+      { cluster: "skystar", ip: "10.10.1.5", via: "lan" },
     ]);
   });
 
-  it("is overlay only once three sidecars have enrolled, in preference order", () => {
-    const overlay = { skystar: "10.100.0.11", equestria: "10.100.0.5", luna: "10.100.0.9", "alpha-site": "10.100.0.6" };
+  it("keeps all five nodes once they have enrolled, overlay only, in preference order", () => {
+    const overlay = Object.fromEntries([...DNS_SERVER_ORDER].reverse().map((cluster, i) => [cluster, `10.100.0.${i + 1}`]));
+    const nameservers = selectNameservers({ overlay, lan: LAN });
     assert.deepEqual(
-      selectNameservers({ overlay, lan: LAN }).map(ns => ns.cluster),
-      ["equestria", "alpha-site", "luna"],
+      nameservers.map(ns => ns.cluster),
+      DNS_SERVER_ORDER,
     );
-  });
-
-  it("never exceeds what management accepts", () => {
-    assert.equal(MAX_NAMESERVERS, 3);
-    const overlay = Object.fromEntries(DNS_SERVER_ORDER.map((cluster, i) => [cluster, `10.100.0.${i + 1}`]));
-    assert.equal(selectNameservers({ overlay, lan: LAN }).length, MAX_NAMESERVERS);
+    assert.ok(nameservers.every(ns => ns.via === "overlay"));
   });
 
   it("skips a node with no address at all and never repeats one", () => {
     assert.deepEqual(selectNameservers({ overlay: {}, lan: { celestia: "10.10.1.3", luna: "10.10.1.3" } }), [{ cluster: "celestia", ip: "10.10.1.3", via: "lan" }]);
+  });
+});
+
+describe("nameserverGroups", () => {
+  it("splits five nodes into a group of three and a group of two, order kept", () => {
+    assert.equal(MAX_NAMESERVERS_PER_GROUP, 3);
+    assert.deepEqual(nameserverGroups(DNS_SERVER_ORDER), [
+      ["equestria", "celestia", "alpha-site"],
+      ["luna", "skystar"],
+    ]);
+  });
+
+  it("is one group for three or fewer, and none for none", () => {
+    assert.deepEqual(nameserverGroups(["a", "b", "c"]), [["a", "b", "c"]]);
+    assert.deepEqual(nameserverGroups(["a"]), [["a"]]);
+    assert.deepEqual(nameserverGroups([]), []);
   });
 });
 
