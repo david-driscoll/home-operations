@@ -37,6 +37,16 @@ spec:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
+      # Never milky-way: an 8 GiB control plane already short of memory; see the
+      # matching block in ../loki/helmrelease.yaml.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: ["milky-way"]
       deploymentStrategy:
         type: Recreate
       headlessService: true
