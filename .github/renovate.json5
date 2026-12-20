@@ -21,8 +21,12 @@
     ":disableRateLimiting",
     ":semanticCommits",
   ],
-  dependencyDashboard: true,
-  dependencyDashboardTitle: "Renovate Dashboard 🤖",
+  // One object rather than `dependencyDashboard: true` plus
+  // `dependencyDashboardTitle`, the shape Renovate 45 migrates that pair to.
+  dependencyDashboard: {
+    enabled: true,
+    title: "Renovate Dashboard 🤖",
+  },
   // Vulnerability-fix pull requests from the OSV database, on any platform.
   // `vulnerabilityAlerts` (the shared preset's) reads GitHub's Dependabot
   // alerts and so does nothing on the forge, where the automerging bot runs.
@@ -1570,6 +1574,38 @@
         "1password-cli"
       ],
       overrideDatasource: "custom.1password-cli",
+    },
+    {
+      // Forgejo's own actions are written `uses: actions/<name>@vX` exactly
+      // like GitHub's, so the github-actions manager looks them up as
+      // `github-tags` on github.com. Most `actions/*` are mirrors of GitHub
+      // repositories and resolve; this one exists only on code.forgejo.org,
+      // so every Forgejo repository using it (crew/crew's release workflow)
+      // logged `Failed to look up github-tags package actions/forgejo-release:
+      // no-result` on every hourly run and the pin never moved.
+      description: "Forgejo-only actions: look them up on code.forgejo.org",
+      matchManagers: [
+        "github-actions"
+      ],
+      matchDepNames: [
+        "actions/forgejo-release"
+      ],
+      overrideDatasource: "forgejo-tags",
+      registryUrls: [
+        "https://code.forgejo.org"
+      ],
+    },
+    {
+      // `example.test` is reserved (RFC 2606) and can never resolve, so an
+      // image under it is a placeholder in sample manifests -- crew/crew's
+      // deploy/k8s ships `registry.example.test/crew/crew`. Looked up, each
+      // one costs a docker-token ENOTFOUND plus a `no-result` warning on
+      // every run and can never produce an update.
+      description: "Skip placeholder images on the reserved example.test domain",
+      matchPackageNames: [
+        "/^([^/]+\\.)?example\\.test\\//"
+      ],
+      enabled: false,
     },
     {
       // Without this, no dependency declared only in a workspace package.json
