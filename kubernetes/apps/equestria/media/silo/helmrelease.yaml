@@ -41,11 +41,18 @@ spec:
       # which is the whole design here. The bundled PostgreSQL, Redis and
       # Meilisearch are never started.
       #
-      # Not excluded from the nightly downscaler window: this is a trial
-      # install, and it sleeps 01:00-07:00 like everything else.
+      # Excluded from the nightly downscaler window (01:00-07:00), like
+      # Jellyfin and Plex: a media server that sleeps overnight is not one you
+      # can trial. The transcode and proxy StatefulSets below carry the same
+      # annotation -- the downscaler sheds StatefulSets too, and a server whose
+      # playback nodes are at zero cannot stream. Its dependencies already stay
+      # up: postgres and valkey live in `database` (an excluded namespace) and
+      # home/meilisearch carries its own exclude. With no shed window, Silo's
+      # Gatus check in ./definition.yaml has no maintenance-windows block.
       *app :
         annotations:
           reloader.stakater.com/auto: "true"
+          downscaler/exclude: "true"
         replicas: 1
         # One writer on an RWO volume, and the provisioning document must only
         # ever be mounted on ONE API instance (docs: provision-plugins).
@@ -210,6 +217,7 @@ spec:
         replicas: 2
         annotations:
           reloader.stakater.com/auto: "true"
+          downscaler/exclude: "true"
         statefulset:
           podManagementPolicy: Parallel
           serviceName:
@@ -320,6 +328,7 @@ spec:
         replicas: 2
         annotations:
           reloader.stakater.com/auto: "true"
+          downscaler/exclude: "true"
         statefulset:
           podManagementPolicy: Parallel
           serviceName:
