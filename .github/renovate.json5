@@ -1860,6 +1860,11 @@
         "@pulumi/kubernetes",
         // paseo's mise.toml (a 0.x npm tool, by its npm name)
         "@openai/codex",
+        // paseo's mise.toml: Copilot by its npm name; Antigravity as written
+        // there, `aqua:google-antigravity/antigravity-cli`, which Renovate
+        // looks up as github-tags by the repo name
+        "@github/copilot",
+        "google-antigravity/antigravity-cli",
         // .config/mise.toml `powershell-core`: the mise registry resolves it
         // to aqua:PowerShell/PowerShell, which Renovate looks up by that name
         "PowerShell/PowerShell"
