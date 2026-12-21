@@ -71,8 +71,9 @@ spec:
           # The base image ships no agent CLIs; upstream's answer is a child
           # image (docker/Dockerfile.agents.example). Instead this installs
           # mise and agentboard's tool set (./resources/mise.toml -- gh,
-          # kubectl, pulumi, sops, Claude Code, Codex, ...) onto the home
-          # volume, with no image build and no registry. Re-run every start
+          # kubectl, pulumi, sops, Claude Code, Codex, Copilot, Antigravity,
+          # ...) onto the home volume, with no image build and no registry.
+          # Re-run every start
           # (./resources/install-tools.sh), so a Renovate bump to the pins
           # lands on the next rollout. The first start downloads everything
           # and takes a few minutes; later ones are no-ops.
