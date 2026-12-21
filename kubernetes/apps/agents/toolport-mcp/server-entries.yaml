@@ -14,6 +14,10 @@
 #   ecm              toolport-media       ecm-mcp.equestria:6101
 #   microsoft-docs   toolport-research    https://learn.microsoft.com/api/mcp
 #
+# Plus one that never went through toolport, added the same way:
+#
+#   homelab-diagram  toolport-networking  homelab-diagram.equestria:8080
+#
 # BOTH DOORS. An MCPServerEntry makes no pod and no Service -- only a
 # VirtualMCPServer can call it. So each profile has two vMCPs over its group:
 # the OAuth door (toolport-<p>-mcp) and the anonymous in-cluster door
@@ -49,6 +53,9 @@
 #     Its scopes are the ONLY thing keeping it read-only: the hosted server's
 #     `execute` tool can send any HTTP method. Never point this at
 #     third-party-tokens/cloudflare/dns-zone.
+#   homelab-diagram -- NOT in OpenBao and NOT in this ExternalSecret: minted
+#     in-cluster by a Password generator and copied from `equestria` by its own
+#     ExternalSecret below.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -253,6 +260,72 @@ spec:
     name: toolport-networking
   externalAuthConfigRef:
     name: cloudflare
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/external-secrets.io/externalsecret_v1.json
+#
+# homelab-diagram's MCP token, copied from the Secret its Password generator
+# made in `equestria` (kubernetes/apps/equestria/home/homelab-diagram/
+# externalsecret.yaml) through the in-cluster `cluster` store, which reads
+# that namespace.
+#
+# Its OWN ExternalSecret, not a line in toolport-server-entries above: every
+# reference in one ExternalSecret must resolve or the whole object fails, and
+# this source Secret does not exist until the app's Kustomization has run --
+# bundled, the first apply would cut every other entry's credential.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: toolport-homelab-diagram
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: cluster
+  refreshPolicy: Periodic
+  refreshInterval: 1h
+  target:
+    name: toolport-homelab-diagram
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        authorization: "Bearer {{ .token }}"
+  data:
+    - secretKey: token
+      remoteRef:
+        key: homelab-diagram-mcp
+        property: HOMELAB_MCP_TOKEN
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: homelab-diagram
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: Authorization
+    valueSecretRef:
+      name: toolport-homelab-diagram
+      key: authorization
+---
+# Every call is RELAYED to an open editor tab that has entered the token and
+# clicked Allow; with none, each tool answers "No editor tab is connected".
+# Tool names are generic (find, render, get_node, add_device, ...), hence the
+# `prefix` resolution on the networking doors (./networking.yaml):
+# `homelab-diagram_find` and so on.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: homelab-diagram
+spec:
+  # Hosted mode does not check Host, only the bearer (and Origin, which a
+  # vMCP does not send).
+  remoteUrl: http://homelab-diagram.equestria.svc.cluster.local:8080/mcp
+  allowPrivateEndpoint: true
+  transport: streamable-http
+  groupRef:
+    name: toolport-networking
+  externalAuthConfigRef:
+    name: homelab-diagram
 ---
 # Public and anonymous: no credential.
 apiVersion: toolhive.stacklok.dev/v1beta1

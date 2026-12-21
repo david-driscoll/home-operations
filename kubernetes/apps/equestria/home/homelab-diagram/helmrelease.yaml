@@ -1,0 +1,137 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app homelab-diagram
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 15m
+  driftDetection:
+    mode: enabled
+  timeout: 10m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: 7
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: 7
+      strategy: rollback
+  rollback:
+    force: true
+    cleanupOnFail: true
+  uninstall:
+    keepHistory: false
+  values:
+    fullnameOverride: *app
+    controllers:
+      app:
+        annotations:
+          # Restart when the generated MCP token Secret changes (rotation).
+          reloader.stakater.com/auto: "true"
+          # Always up: excluded from the nightly 01:00-07:00 shed.
+          downscaler/exclude: "true"
+        # Stateless, but MCP relays to whichever pod holds the editor tab's
+        # WebSocket. One replica keeps the tab and the vMCP on the same pod.
+        replicas: 1
+        strategy: RollingUpdate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/goblinmine/homelab-diagram
+              tag: 0.6.0@sha256:68193fdee7e9432f6d87d8edc0ee2ae0d32c8ca9ef48cd4e0290f5020c184c1f
+            # The image's ENTRYPOINT already passes --hosted (no browser, no
+            # shutdown after the last tab; listens on ASPNETCORE_HTTP_PORTS=8080).
+            env:
+              TZ: ${TIMEZONE}
+              DOTNET_gcServer: "0"
+            envFrom:
+              # HOMELAB_MCP_TOKEN. Without it hosted mode leaves /mcp off.
+              - secretRef:
+                  name: ${APP}-mcp
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/ping
+                    port: &port 8080
+                  initialDelaySeconds: 0
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/ping
+                    port: *port
+                  periodSeconds: 2
+                  failureThreshold: 30
+            securityContext:
+              allowPrivilegeEscalation: false
+              # Upstream supports `docker run --read-only`; files are root's.
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+
+    defaultPodOptions:
+      securityContext:
+        # The chiseled image's `app` user.
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+
+    service:
+      app:
+        controller: app
+        ports:
+          http:
+            port: *port
+
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+
+    route:
+      internal:
+        parentRefs:
+          - name: internal
+            namespace: network
+            kind: Gateway
+        hostnames:
+          - "${APP}.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  # authentik forward auth + internal-network gate. /mcp and
+                  # /api/ping skip the outpost via skipPathRegex in
+                  # ./definition.yaml, not via a second rule here.
+                  name: authenticated-user

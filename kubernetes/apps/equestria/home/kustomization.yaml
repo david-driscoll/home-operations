@@ -37,6 +37,7 @@ resources:
   - ./meilisearch/ks.yaml
   - ./tududi/ks.yaml
   - ./homelable/ks.yaml
+  - ./homelab-diagram/ks.yaml
   - ./postiz/ks.yaml
   - ./outline/ks.yaml
   - ./mealie/ks.yaml

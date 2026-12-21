@@ -112,7 +112,8 @@ spec:
   serviceType: ClusterIP
   config:
     aggregation:
-      # THE ONE DOOR THAT DIFFERS FROM THE TEMPLATE: `prefix`, not `priority`.
+      # ONE OF TWO DOORS THAT DIFFER FROM THE TEMPLATE (networking is the other):
+      # `prefix`, not `priority`.
       # This group also holds four MCPServerEntry backends (./server-entries.yaml),
       # and arr-plex and arr-jellyfin run the same arr-mcp image, so every tool
       # name collides. Under `priority` a collision involving a backend outside

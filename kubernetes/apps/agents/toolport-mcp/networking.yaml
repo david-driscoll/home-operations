@@ -112,10 +112,16 @@ spec:
   serviceType: ClusterIP
   config:
     aggregation:
-      conflictResolution: priority
-      conflictResolutionConfig:
-        priorityOrder:
-          - toolport-networking
+      # `prefix`, not the template's `priority` -- the second door to differ,
+      # after media. This group holds two MCPServerEntry backends
+      # (./server-entries.yaml): cloudflare and homelab-diagram, whose tool
+      # names are generic (`find`, `render`, `get_node`, ...). Under `priority`
+      # a future collision with any backend outside priorityOrder would drop
+      # EVERY candidate silently (pkg/vmcp/aggregator/priority_resolver.go).
+      # The cost: every tool on this door is prefixed --
+      # `toolport-networking_toolport_search_tools`, `cloudflare_dns_records`,
+      # `homelab-diagram_find`.
+      conflictResolution: prefix
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/gateway.networking.k8s.io/httproute_v1.json
 apiVersion: gateway.networking.k8s.io/v1
@@ -161,7 +167,5 @@ spec:
   serviceType: ClusterIP
   config:
     aggregation:
-      conflictResolution: priority
-      conflictResolutionConfig:
-        priorityOrder:
-          - toolport-networking
+      # `prefix`, as on the OAuth door above.
+      conflictResolution: prefix

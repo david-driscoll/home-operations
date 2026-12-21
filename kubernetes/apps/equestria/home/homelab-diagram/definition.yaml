@@ -1,0 +1,52 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/david-driscoll/home-operations/refs/heads/main/schemas/definition.schema.json
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: Homelab Diagram
+  category: Infrastructure
+  description: Browser editor for homelab network diagrams (switch ports, VLANs, VMs)
+  url: &url https://${APP}.${ROOT_DOMAIN}
+  # The same app under its tailnet name, so authentik has a provider for that
+  # hostname too. Paired with TAILSCALE_MIDDLEWARE: tailscale-user in ks.yaml.
+  tailnetUrl: https://${TAILSCALE_HOST:=${APP}}.${TAILSCALE_DOMAIN}
+  # Upstream's own favicon: dashboard-icons carries none for it.
+  icon: https://cdn.jsdelivr.net/gh/Goblinmine/homelab-diagram@main/src/HomelabDiagram.App/wwwroot/favicon.svg
+  access_policy:
+    groups:
+      - family
+  authentik:
+    proxy:
+      mode: forward_single
+      externalHost: *url
+      # Two carve-outs from the outpost; the route's internal-network gate
+      # still applies to both.
+      #   /mcp       MCP clients cannot follow an authentik redirect. The app
+      #              itself demands `Authorization: Bearer <HOMELAB_MCP_TOKEN>`
+      #              there (hosted mode refuses /mcp outright without a token).
+      #              Lets a LAN/tailnet `claude mcp add --header ...` work
+      #              without toolport; toolport's vMCP calls the Service
+      #              directly and never reaches this route.
+      #   /api/ping  {"app","version"} only -- lets the Gatus check below
+      #              reach the server instead of the authentik login page.
+      # The editor tab's WebSocket (/ws/...) is NOT carved out: it rides the
+      # tab's authentik session.
+      skipPathRegex: "^/(mcp|api/ping)([/?].*)?$"
+  gatus:
+    # The SPA shell, through the outpost (a 200 here is the authentik login
+    # page for an unauthenticated probe): proves DNS, TLS, route, outpost.
+    - group: Applications
+      url: *url
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
+    # The server itself, via the /api/ping carve-out above.
+    - name: Ping
+      group: Applications
+      url: https://${APP}.${ROOT_DOMAIN}/api/ping
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
+        - "[BODY].app == homelab-diagram"

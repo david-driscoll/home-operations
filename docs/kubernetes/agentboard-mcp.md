@@ -125,7 +125,7 @@ profile lists its servers and their tool counts.
 | Profile | Servers |
 |---|---|
 | `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` |
-| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map); **beside toolport:** `cloudflare` (read-only token, hosted) |
+| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map); **beside toolport:** `cloudflare` (read-only token, hosted), `homelab-diagram` (relays to an open editor tab) |
 | `home` | `ha-mcp`; **beside toolport:** `home-assistant` |
 | `media` | `teamarr`, `tdarr`, `maintainerr`; **beside toolport:** `arr-plex`, `arr-jellyfin`, `ecm`, `crosswatch` |
 | `postgres` | `postgres` — every database, tools per database |
@@ -138,7 +138,9 @@ called by each door's vMCP itself, beside toolport. Its tools appear on the door
 directly, not through toolport's meta-tools. The media door uses
 `conflictResolution: prefix` because the two arr-mcp entries share tool names,
 so everything on it is prefixed (`arr-plex_get_indexers`,
-`toolport-media_toolport_search_tools`). This is the first step of
+`toolport-media_toolport_search_tools`). The networking door does the same,
+because homelab-diagram's tool names are generic (`homelab-diagram_find`,
+`cloudflare_dns_records`, `toolport-networking_toolport_search_tools`). This is the first step of
 [the plan to retire toolport](../plans/mcp-gateway-alternatives.md).
 
 `teamarr`'s tool set is built from Teamarr's live `/openapi.json` when its pod
