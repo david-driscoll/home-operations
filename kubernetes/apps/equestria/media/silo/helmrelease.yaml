@@ -103,8 +103,12 @@ spec:
               SILO_S3_PUBLIC_BUCKET: ${APP}-artwork
               SILO_S3_PUBLIC_PATH_STYLE: "true"
               SILO_S3_PUBLIC_URL_AUTH: presigned
-              # What browsers are sent to. Garage is path-style only behind
-              # this hostname (garage-system/cluster/httproute.yaml).
+              # Only used by the unsigned link modes; with `presigned` Silo
+              # signs against SILO_S3_PUBLIC_ENDPOINT, which is therefore the
+              # same client-facing hostname (./externalsecret.yaml). Kept equal
+              # to it so a later switch of URL_AUTH cannot reintroduce the
+              # in-cluster address. Garage is path-style only behind this
+              # hostname (garage-system/cluster/httproute.yaml).
               SILO_S3_PUBLIC_READ_ENDPOINT: https://s3.${ROOT_DOMAIN}
               SILO_S3_PRIVATE_BUCKET: ${APP}-private
               SILO_S3_PRIVATE_PATH_STYLE: "true"
