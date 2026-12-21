@@ -407,8 +407,11 @@ falls back to an exact-name search; a `Title (Year)` with no episode number in
 (`PREF_QUALITY`, `PREF_SOURCE`). Series that TMDb resolves to the same show are
 merged into one (the provider-tagged one keeps its id; the others' ids stay as
 aliases), and names still shared get ` (year)`, or ` (year, country)`. Dated
-talk-show episodes take TMDb's season/episode by air date, ±1 day; a dated file
-for an episode that also has a numbered file is dropped. IMDb movie ids that
+talk-show episodes take TMDb's season/episode by air date, ±1 day (a neighbour
+whose TMDb name contains the file's guest wins); a dated file for an episode
+that also has a numbered file is dropped. TMDb misses are cached for a day but
+stamped with the matching-logic version (`MatchLogic` in App.cs): bump it when
+search changes, and the next warm-up retries every older miss. IMDb movie ids that
 TMDb files as a TV show or episode (award shows, specials) are served from that
 record, with no TMDb id. The missing ids are almost all
 the LAMA and WORLD release groups and the `TV VOD` group.

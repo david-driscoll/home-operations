@@ -1046,7 +1046,8 @@ public sealed record EpisodeMeta(int Season, int Episode, string Name, string? O
 public sealed record SeasonMeta(int Number, IReadOnlyList<EpisodeMeta> Episodes);
 
 /// <summary>Wraps cache values so a "TMDb has nothing" answer can be cached too.</summary>
-public sealed record Cached<T>(T? Value) where T : class;
+/// <param name="Logic">The matching logic that produced a miss (see TmdbMetadata.MatchLogic); 0 = before versioning.</param>
+public sealed record Cached<T>(T? Value, int Logic = 0) where T : class;
 
 public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyConfiguration cfg, ILogger<TmdbMetadata> logger)
 {
@@ -1084,12 +1085,27 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
   public Task<SeasonMeta?> GetSeasonAsync(int tvId, int season, bool fetch, CancellationToken ct) =>
     GetAsync($"{V}:tv:tmdb:{tvId}:s{season}", fetch, TimeSpan.FromDays(1), c => FetchSeasonAsync(tvId, season, c), ct);
 
+  /// <summary>
+  /// Bump when a change to the lookup or search could now find something TMDb was asked
+  /// for before: misses cached by older logic are retried on the next warm-up pass instead
+  /// of waiting out their TTL. (2: country markers, year in the name, dead-id fallback, TV-filed movies.)
+  /// </summary>
+  const int MatchLogic = 2;
+
+  /// <summary>
+  /// A cached entry the warmer should refetch: a miss from older matching logic, or a TV
+  /// record from before OriginCountry was stored (needed to tell same-name, same-year shows apart).
+  /// Readers that do not fetch still use it.
+  /// </summary>
+  static bool IsStale<T>(Cached<T> c) where T : class =>
+    c.Value is null ? c.Logic < MatchLogic : c.Value is SeriesMeta { OriginCountry: null };
+
   async Task<T?> GetAsync<T>(string key, bool fetch, TimeSpan ttl, Func<CancellationToken, Task<T?>> factory, CancellationToken ct) where T : class
   {
     if (!Enabled) return null;
     try
     {
-      if (await cache.TryGetAsync<Cached<T>>(key, token: ct) is { HasValue: true } hit)
+      if (await cache.TryGetAsync<Cached<T>>(key, token: ct) is { HasValue: true } hit && !( fetch && IsStale(hit.Value) ))
       {
         Interlocked.Increment(ref hits);
         Track(key, hit.Value.Value);
@@ -1108,7 +1124,7 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
       var value = await factory(ct);
       Interlocked.Increment(ref fetched);
       Track(key, value);
-      await cache.SetAsync(key, new Cached<T>(value), value is null ? MissTtl : ttl, token: ct);
+      await cache.SetAsync(key, new Cached<T>(value, MatchLogic), value is null ? MissTtl : ttl, token: ct);
       return value;
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1719,9 +1735,15 @@ public sealed class XtreamMapper(VodLibrary library, TmdbMetadata metadata, XcPr
     }
     foreach (var e in unplaced)
     {
-      var near = new[] { -1, 1 }.Select(off => byAirDate.GetValueOrDefault(AirDate(e.AirDate!.Value.AddDays(off))))
-        .FirstOrDefault(m => m is not null && !taken.Contains((m.Season, m.Episode)));
-      if (near is not null && taken.Add((near.Season, near.Episode)))
+      var neighbours = new[] { -1, 1 }.Select(off => byAirDate.GetValueOrDefault(AirDate(e.AirDate!.Value.AddDays(off))))
+        .OfType<EpisodeMeta>().ToList();
+      // The file's title is usually the first guest ("Beanie Feldstein"); TMDb's name lists them all.
+      var named = neighbours.Where(m => NamesGuest(m, e.Title)).ToList();
+      if (named.FirstOrDefault(m => !taken.Contains((m.Season, m.Episode))) is { } free && taken.Add((free.Season, free.Episode)))
+        resolved.Add((e, free.Season, free.Episode, free));
+      else if (named.Count > 0)
+        continue; // that episode already has a numbered file: this is a duplicate copy, not served
+      else if (neighbours.FirstOrDefault(m => !taken.Contains((m.Season, m.Episode))) is { } near && taken.Add((near.Season, near.Episode)))
         resolved.Add((e, near.Season, near.Episode, near));
       else
         resolved.Add((e, e.Season, e.Episode, null));
@@ -1760,6 +1782,12 @@ public sealed class XtreamMapper(VodLibrary library, TmdbMetadata metadata, XcPr
           Season: r.Season.ToString(CultureInfo.InvariantCulture)))).ToList();
     }
     return new XtreamSeriesDetail(episodes, info, seasons);
+  }
+
+  static bool NamesGuest(EpisodeMeta m, string title)
+  {
+    var guest = Titles.Key(title);
+    return guest.Length >= 4 && Titles.Key(m.Name).Contains(guest, StringComparison.Ordinal);
   }
 
   static string AirDate(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
