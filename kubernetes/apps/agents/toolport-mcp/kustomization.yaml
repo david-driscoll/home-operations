@@ -39,12 +39,13 @@
 #
 # `conflictResolution: priority` with the group's one backend keeps toolport's
 # meta-tools under their own names (`toolport_search_tools`, ...) instead of
-# the `toolport-<p>_` prefix `prefix` would add. The exception is media, whose
-# group also holds colliding MCPServerEntry backends (see ./media.yaml).
+# the `toolport-<p>_` prefix `prefix` would add. The exceptions are media,
+# whose group also holds colliding MCPServerEntry backends (see ./media.yaml),
+# and networking, whose entries have generic tool names (./networking.yaml).
 #
-# ./server-entries.yaml adds seven MCPServerEntry backends (no pods) to the
-# networking, home, media and research groups -- the remote servers toolport
-# used to call itself. Both doors reach them; toolport no longer lists them.
+# ./server-entries.yaml adds eight MCPServerEntry backends (no pods) to the
+# networking, home, media and research groups -- seven remote servers toolport
+# used to call itself, plus homelab-diagram. Both doors reach them; toolport no longer lists them.
 #
 # TOKENS ARE READ AT POD START. Each proxy holds its bearer in an env var, so
 # re-minting the `toolport` Secret needs every proxy restarted or it answers

@@ -118,14 +118,17 @@ the only MCP front door: the old `agent-tools` aggregated server is retired. So:
 
   Tool names are `<server id>__<tool>`, e.g. `kubernetes__list_resources`.
 
-- **Seven servers sit beside toolport, not inside it:** `cloudflare`
+- **Eight servers sit beside toolport, not inside it:** `cloudflare`
   (networking; read-only token, the whole Cloudflare API through
-  `search`/`execute`), `home-assistant` (home; Assist), `arr-plex`,
-  `arr-jellyfin`, `ecm`, `crosswatch` (media; crosswatch is read-only) and
-  `microsoft-docs` (research). Each profile's server lists their tools
-  directly beside toolport's meta-tools, so call them by name, not through
-  `toolport_call_tool`. On toolport-media everything is prefixed
-  (`arr-plex_get_indexers`, `toolport-media_toolport_search_tools`).
+  `search`/`execute`), `homelab-diagram` (networking; edits the diagram open in
+  a human's editor tab -- with no tab open every tool says so; ask them to open
+  it), `home-assistant` (home; Assist), `arr-plex`, `arr-jellyfin`, `ecm`,
+  `crosswatch` (media; crosswatch is read-only) and `microsoft-docs`
+  (research). Each profile's server lists their tools directly beside
+  toolport's meta-tools, so call them by name, not through
+  `toolport_call_tool`. On toolport-media and toolport-networking everything
+  is prefixed (`arr-plex_get_indexers`, `cloudflare_dns_records`,
+  `homelab-diagram_get_overview`, `toolport-networking_toolport_search_tools`).
   (kubernetes/apps/agents/toolport-mcp/server-entries.yaml)
 
 - **There is no human approval step.** The safety level is Off

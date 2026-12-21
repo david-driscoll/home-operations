@@ -1,0 +1,55 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/refs/heads/main/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+#
+# homelab-diagram (https://github.com/Goblinmine/homelab-diagram): a browser
+# editor for network diagrams. STATELESS -- the server only hands out the
+# Blazor WebAssembly app; every diagram lives in the visitor's own browser
+# (autosave) and in the .homelab.json files they save. No volume, no database,
+# nothing to back up here.
+#
+# Its MCP endpoint (/mcp) is registered with toolport-networking as an
+# MCPServerEntry (kubernetes/apps/agents/toolport-mcp/server-entries.yaml).
+# MCP calls are RELAYED to an open editor tab: with no tab open -- or one that
+# has not entered the token under "Connect an assistant" and clicked Allow --
+# every tool answers "No editor tab is connected".
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app homelab-diagram
+  namespace: &namespace equestria
+  labels:
+    app.kubernetes.io/name: *app
+    driscoll.dev/name: *app
+spec:
+  targetNamespace: *namespace
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+      driscoll.dev/name: *app
+  path: ./kubernetes/apps/equestria/home/homelab-diagram
+  prune: true
+  force: false
+  wait: true
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  dependsOn:
+    - name: external-secrets
+      namespace: kube-system
+    - name: tailscale-operator
+      namespace: tailscale-system
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  components:
+    - ../../../../components/failover/fast-node-eviction
+    - ../../../../components/tailscale
+  postBuild:
+    substitute:
+      APP: *app
+      NAMESPACE: *namespace
+      # Mirrors the internal HTTPRoute (authenticated-user). Paired with
+      # `tailnetUrl` in ./definition.yaml so authentik has a provider for the
+      # tailnet hostname.
+      TAILSCALE_MIDDLEWARE: tailscale-user
