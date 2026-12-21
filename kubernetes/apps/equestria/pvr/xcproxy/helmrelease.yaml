@@ -46,30 +46,39 @@ spec:
               repository: mcr.microsoft.com/dotnet/sdk
               tag: '10.0-noble@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e'
               pullPolicy: IfNotPresent
+            # Everything App.cs reads is documented in XcProxyConfiguration there.
             env:
-              POSTER_PREFERENCE: "tmdb" # tmdb | m3u (Only an option if your m3u has images)
-              TMDB_ON_LIST: "false" # reduces timeouts & load
-              XC_ENRICH_DETAILS: "1" # 1 is details on, 0 is details off
+              POSTER_PREFERENCE: "tmdb" # tmdb | m3u: whose poster wins when both exist
+              TMDB_ON_LIST: "false" # lists answer from the TMDb cache only; the warmer fills it
+              XC_ENRICH_DETAILS: "1" # get_vod_info / get_series_info may call TMDb
+              TMDB_CONCURRENCY: "4"
 
               # --- Behavior ---
-              CACHE_TTL: "14400" # refresh every 14400s (4 hours)
-              STREAM_MODE: "redirect" # redirect (default) | proxy
-              SERIES_GROUPING: "smart" # smart | flat
+              CACHE_TTL: "14400" # reload the M3U lists (and re-warm) every 4 hours
 
-              # --- Metadata cache file inside container ---
+              # --- TMDb cache (SQLite) ---
               META_CACHE_FILE: "/cache/tmdb_cache.json"
 
               # --- Categories in TiviMate (TMDb-driven) ---
-              CATEGORY_MODE: "genre" # default(no categories) | genre (adds categories based on genre like Action, Comedy, etc.)
-              CATEGORY_PICK_FIRST: "true" # if a title has multiple TMDb genres, pick the alphabetical first
+              CATEGORY_MODE: "genre" # default (one category) | genre
+              CATEGORY_PICK_FIRST: "true" # several genres: the alphabetically first is the primary
 
               # --- De-duplication (one variant per title/episode) ---
-              DEDUPE: "true" # true=keep one; false=keep all
+              DEDUPE: "true"
               PREF_QUALITY: "2160p,1080p,720p,480p"
-              PREF_SOURCE: "remux,bluray,web,webrip,other" # You can also optionally append: ,dvd,ts,tc,cam
+              PREF_SOURCE: "remux,bluray,web,webrip,hdtv,other"
+
+              # --- Series groups that hold unrelated shows (no tvg-id) ---
+              SERIES_CATCHALL_GROUPS: "TV VOD"
             envFrom:
               - secretRef:
                   name: ${APP}-env
+              # POSTGRES_* for the vod_unmatched review table (postgres.yaml)
+              # optional: xcproxy serves without it, and the pod must not wait
+              # on the first credential sync of a new database.
+              - secretRef:
+                  name: ${APP}-postgres-env
+                  optional: true
             command:
               - /bin/sh
               - -c
