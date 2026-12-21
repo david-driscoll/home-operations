@@ -58,6 +58,10 @@ using TMDbLib.Objects.TvShows;
 using ZiggyCreatures.Caching.Fusion;
 
 var builder = WebApplication.CreateBuilder(args);
+// The M3U request log lines carry the provider URL, and the URL carries the credentials:
+// keep HttpClient at Warning. FusionCache logs every get/set at Information.
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+builder.Logging.AddFilter("ZiggyCreatures.Caching.Fusion", LogLevel.Warning);
 
 var config = XcProxyConfiguration.LoadFromEnvironment(builder.Configuration);
 builder.Services.AddSingleton(config);
