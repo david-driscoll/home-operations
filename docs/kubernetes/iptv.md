@@ -399,10 +399,18 @@ input. What they carry (checked 2026-12-21, ~81k entries):
 
 How App.cs uses them: classification by `tvg-type`; movies looked up on TMDb by
 IMDb id, series by TMDb id; untagged `TV VOD` episodes borrow the id of a
-tagged group with the same name, else TMDb search by name (and year); a
-`Title (Year)` with no episode number in `TV VOD` is a movie and is moved there;
-one variant per movie/episode (`PREF_QUALITY`, `PREF_SOURCE`); dated talk-show
-episodes take TMDb's season/episode by air date. The missing ids are almost all
+tagged group with the same name, else TMDb search by name (and year), retried
+without a country marker (`Riverdale US`), with the year put back into the name
+(`Sealab 2021`) and with the year ±1; a provider TMDb id that TMDb does not know
+falls back to an exact-name search; a `Title (Year)` with no episode number in
+`TV VOD` is a movie and is moved there; one variant per movie/episode
+(`PREF_QUALITY`, `PREF_SOURCE`). Series that TMDb resolves to the same show are
+merged into one (the provider-tagged one keeps its id; the others' ids stay as
+aliases), and names still shared get ` (year)`, or ` (year, country)`. Dated
+talk-show episodes take TMDb's season/episode by air date, ±1 day; a dated file
+for an episode that also has a numbered file is dropped. IMDb movie ids that
+TMDb files as a TV show or episode (award shows, specials) are served from that
+record, with no TMDb id. The missing ids are almost all
 the LAMA and WORLD release groups and the `TV VOD` group.
 
 **Not served:** low-quality releases (CAM/TS/TC/screener named in the release

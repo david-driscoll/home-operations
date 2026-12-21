@@ -13,6 +13,7 @@
 //
 // Flow:
 //   M3U list(s) --M3uReader--> M3uEntry --LibraryBuilder--> LibrarySnapshot (movies, series, episodes)
+//   LibrarySnapshot + cached TMDb ids --MergeSeries--> one series per TMDb show (aliases kept)
 //   LibrarySnapshot + TmdbMetadata (cached TMDb lookups) --XtreamMapper--> player_api.php JSON
 //
 // What the provider gives us (checked 2026-12-21) and how it is used:
@@ -20,7 +21,11 @@
 //   tvg-id       movie: IMDb "tt…"         -> TMDb lookup by id, no title search
 //                series: TMDb TV id        -> series grouping key + TMDb lookup by id
 //                "" or "0"                 -> no id: borrow one from a tagged group of the same name,
-//                                             else TMDb search by cleaned title (+ year)
+//                                             else TMDb search by cleaned title (+ year), retried
+//                                             without a country marker ("Riverdale US") and with
+//                                             the year put back ("Sealab 2021"). A provider id TMDb
+//                                             does not know falls back to an exact-name search; an
+//                                             IMDb movie id TMDb files as TV is served from the TV record.
 //   group-title  series: the show name;    "TV VOD" is a catch-all with no ids, where the show
 //                                             name has to come from the title
 //   title        release name: "Show S01E02 Episode Name 1080p HEVC x265-GRP [1080p] [x265]"
@@ -489,6 +494,21 @@ public static partial class Titles
     return (name, null);
   }
 
+  // A country marker on a show name: "Riverdale US", "Grand Designs Nz", "Survivor (AU)"
+  [GeneratedRegex(@"^(?<name>.+?)\s+\(?(?<cc>US|UK|AU|NZ|CA|IE)\)?$", RegexOptions.IgnoreCase)]
+  private static partial Regex CountrySuffixRegex();
+
+  /// <summary>
+  /// Splits a trailing country marker off a show name, as an ISO 3166-1 code (UK -> GB).
+  /// "This Is Us" also splits, so callers must try the full name first.
+  /// </summary>
+  public static (string Name, string? Country) SplitCountry(string name)
+  {
+    if (CountrySuffixRegex().Match(name.Trim()) is not { Success: true } m) return (name, null);
+    var cc = m.Groups["cc"].Value.ToUpperInvariant();
+    return (m.Groups["name"].Value, cc == "UK" ? "GB" : cc);
+  }
+
   public static string Quality(string raw)
   {
     var t = raw.ToLowerInvariant();
@@ -575,7 +595,7 @@ public sealed record LibraryStats(
   int Entries, int LowQualityDropped, int IgnoredByReview, int Movies, int MovieVariantsDropped, int MoviesWithImdb,
   int MoviesNeedingSearch, int MovieOverrides, int ReclassifiedAsMovie, int Series, int SeriesProviderId, int SeriesBorrowedId,
   int SeriesNeedingSearch, int SeriesOverrides, int Episodes, int EpisodeVariantsDropped, int EpisodesWithoutNumber,
-  IReadOnlyDictionary<string, int> EpisodeNumbering, int UnknownKind);
+  IReadOnlyDictionary<string, int> EpisodeNumbering, int UnknownKind, int SeriesMergedByTmdb = 0);
 
 public sealed record LibrarySnapshot(
   DateTimeOffset LoadedAt,
@@ -584,7 +604,8 @@ public sealed record LibrarySnapshot(
   IReadOnlyList<SeriesItem> Series,
   FrozenDictionary<int, SeriesItem> SeriesById,
   FrozenDictionary<int, EpisodeItem> EpisodesById,
-  FrozenSet<string> DuplicateSeriesNames,
+  /// <summary>" (1993)" or " (2000, GB)" for series whose display name another series also uses.</summary>
+  FrozenDictionary<int, string> SeriesNameSuffix,
   /// <summary>Found unusable while building (episodes with no number); TMDb misses are added by the warmer.</summary>
   IReadOnlyList<UnmatchedRecord> Unmatched,
   LibraryStats Stats);
@@ -816,7 +837,7 @@ public static class LibraryBuilder
 
     return new LibrarySnapshot(now, movies, moviesById.ToFrozenDictionary(), series, seriesById.ToFrozenDictionary(),
       episodesById.ToFrozenDictionary(),
-      series.GroupBy(s => Titles.Key(s.Name)).Where(g => g.Count() > 1).Select(g => g.Key).ToFrozenSet(),
+      NameSuffixes(series, new Dictionary<int, SeriesMeta>()),
       unmatched,
       stats);
 
@@ -824,15 +845,117 @@ public static class LibraryBuilder
       Titles.StableId("ep:" + d.Entry.ProviderId), seriesId, d.Parsed.Numbering, season, episode, d.Parsed.AirDate,
       d.Parsed.EpisodeTitle, Titles.Quality(d.Entry.RawTitle), Titles.Source(d.Entry.RawTitle), d.Entry.Logo, d.Entry.Url, Ext(d.Entry.Url));
   }
+
+  /// <summary>
+  /// Folds series that TMDb resolved to the same show into one: "Riverdale US" from the
+  /// catch-all into the tagged "Riverdale", or two provider groups for one TMDb id. The series
+  /// with the provider's own id (else the most episodes) survives and keeps its key, so its
+  /// cache entry and review row are unchanged; the others' ids stay as aliases of it.
+  /// </summary>
+  /// <param name="resolved">TMDb metadata per series id, for the series that have any.</param>
+  public static LibrarySnapshot MergeSeries(LibrarySnapshot raw, IReadOnlyDictionary<int, SeriesMeta> resolved, XcProxyConfiguration cfg)
+  {
+    int Score(EpisodeItem e) => Titles.Rank(e.Quality, cfg.PreferredQualities) * 100 + Titles.Rank(e.Source, cfg.PreferredSources);
+    var series = new List<SeriesItem>();
+    var aliases = new Dictionary<int, SeriesItem>();
+    var merged = 0;
+    foreach (var g in raw.Series.GroupBy(s => resolved.TryGetValue(s.SeriesId, out var md) ? $"tmdb:{md.TmdbId}" : $"self:{s.SeriesId}"))
+    {
+      var members = g.OrderByDescending(s => s.IdSource == IdSource.Provider && s.TmdbId == resolved.GetValueOrDefault(s.SeriesId)?.TmdbId)
+        .ThenByDescending(s => s.Episodes.Count).ThenBy(s => s.SeriesId).ToList();
+      var primary = members[0];
+      if (members.Count > 1)
+      {
+        merged += members.Count - 1;
+        // One file per episode: numbered by (season, episode), dated by air date; best quality wins.
+        var episodes = members.SelectMany((s, rank) => s.Episodes.Select(e => (e, rank)))
+          .GroupBy(x => x.e.Numbering == Numbering.Daily ? $"d:{x.e.AirDate:yyyyMMdd}" : $"e:{x.e.Season}:{x.e.Episode}")
+          .Select(eg => eg.OrderBy(x => Score(x.e)).ThenBy(x => x.rank).First().e with { SeriesId = primary.SeriesId })
+          .OrderBy(e => e.Season).ThenBy(e => e.Episode).ToList();
+        primary = primary with { Episodes = episodes, Logo = primary.Logo ?? members.Select(s => s.Logo).FirstOrDefault(l => l is not null) };
+      }
+      series.Add(primary);
+      foreach (var s in members)
+        aliases[s.SeriesId] = primary;
+    }
+    series.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+
+    var episodesById = new Dictionary<int, EpisodeItem>();
+    foreach (var e in series.SelectMany(s => s.Episodes))
+      episodesById.TryAdd(e.Id, e);
+    return raw with
+    {
+      Series = series,
+      SeriesById = aliases.ToFrozenDictionary(),
+      EpisodesById = episodesById.ToFrozenDictionary(),
+      SeriesNameSuffix = NameSuffixes(series, resolved),
+      Stats = raw.Stats with { Series = series.Count, Episodes = episodesById.Count, SeriesMergedByTmdb = merged },
+    };
+  }
+
+  /// <summary>Disambiguators for series that would show the same name: the year, then year and country.</summary>
+  public static FrozenDictionary<int, string> NameSuffixes(IReadOnlyList<SeriesItem> series, IReadOnlyDictionary<int, SeriesMeta> resolved)
+  {
+    var rows = series.Select(s =>
+    {
+      var md = resolved.GetValueOrDefault(s.SeriesId);
+      var name = md?.Name is { Length: > 0 } n ? n : s.Name;
+      int? year = md?.FirstAirDate is { Length: >= 4 } d && int.TryParse(d[..4], out var y) ? y : s.Year;
+      return (s.SeriesId, Key: Titles.Key(name), Year: year, Country: md?.OriginCountry?.FirstOrDefault());
+    }).ToList();
+    var result = new Dictionary<int, string>();
+    foreach (var byName in rows.GroupBy(r => r.Key).Where(g => g.Count() > 1))
+      foreach (var byYear in byName.GroupBy(r => r.Year))
+        foreach (var r in byYear)
+        {
+          if (r.Year is null) continue;
+          result[r.SeriesId] = byYear.Count() > 1 && r.Country is { Length: > 0 } c ? $" ({r.Year}, {c})" : $" ({r.Year})";
+        }
+    return result.ToFrozenDictionary();
+  }
 }
 
 /// <summary>Holds the current library; reloads in the background once it is older than CACHE_TTL.</summary>
-public sealed class VodLibrary(XcProxyConfiguration cfg, IHttpClientFactory http, UnmatchedStore store, ILogger<VodLibrary> logger)
+public sealed class VodLibrary(XcProxyConfiguration cfg, IHttpClientFactory http, UnmatchedStore store, TmdbMetadata metadata, ILogger<VodLibrary> logger)
 {
   public const string HttpClientName = "m3u";
   readonly SemaphoreSlim gate = new(1, 1);
   LibrarySnapshot? current;
+  // The snapshot as built from the lists, before series were merged on TMDb ids.
+  LibrarySnapshot? built;
   Task? refreshing;
+
+  /// <summary>Every series as built, merged or not: the warmer keeps all their cache entries fresh.</summary>
+  public IReadOnlyList<SeriesItem> UnmergedSeries => Volatile.Read(ref built)?.Series ?? [];
+
+  /// <summary>
+  /// Re-merges series from cached TMDb metadata. The warmer calls this once a pass has
+  /// resolved new ids, so merges show up without waiting for the next list reload.
+  /// </summary>
+  public async Task<LibrarySnapshot> RemergeAsync(CancellationToken ct)
+  {
+    if (Volatile.Read(ref built) is not { } raw) return await GetAsync(ct);
+    var merged = await MergeAsync(raw, ct);
+    // A reload that finished meanwhile has newer lists and its own merge: keep it.
+    if (ReferenceEquals(Volatile.Read(ref built), raw))
+      Volatile.Write(ref current, merged);
+    return Volatile.Read(ref current)!;
+  }
+
+  async Task<LibrarySnapshot> MergeAsync(LibrarySnapshot raw, CancellationToken ct)
+  {
+    var resolved = new ConcurrentDictionary<int, SeriesMeta>();
+    if (metadata.Enabled)
+      await Parallel.ForEachAsync(raw.Series, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct }, async (s, c) =>
+      {
+        if (await metadata.GetSeriesAsync(s, fetch: false, c) is { } md)
+          resolved[s.SeriesId] = md;
+      });
+    var merged = LibraryBuilder.MergeSeries(raw, resolved, cfg);
+    if (merged.Stats.SeriesMergedByTmdb > 0)
+      logger.LogInformation("Merged {Merged} series that share a TMDb id; {Series} remain", merged.Stats.SeriesMergedByTmdb, merged.Series.Count);
+    return merged;
+  }
 
   public async Task<LibrarySnapshot> GetAsync(CancellationToken ct = default)
   {
@@ -892,6 +1015,8 @@ public sealed class VodLibrary(XcProxyConfiguration cfg, IHttpClientFactory http
     }
     var overrides = await store.LoadOverridesAsync(ct);
     var snap = LibraryBuilder.Build(entries, cfg, DateTimeOffset.UtcNow, overrides);
+    Volatile.Write(ref built, snap);
+    snap = await MergeAsync(snap, ct);
     logger.LogInformation("Library built in {Elapsed}: {@Stats}", sw.Elapsed, snap.Stats);
     return snap;
   }
@@ -913,7 +1038,8 @@ public sealed record SeasonRef(int Number, int Id, string Name, string? AirDate,
 public sealed record SeriesMeta(
   int TmdbId, string Name, string? OriginalName, string? FirstAirDate, string? Overview,
   string? PosterPath, string? BackdropPath, IReadOnlyList<GenreRef> Genres, double Rating, int? EpisodeRuntime,
-  string Cast, string Creators, string Certification, string Trailer, IReadOnlyList<SeasonRef> Seasons);
+  string Cast, string Creators, string Certification, string Trailer, IReadOnlyList<SeasonRef> Seasons,
+  IReadOnlyList<string>? OriginCountry = null);
 
 public sealed record EpisodeMeta(int Season, int Episode, string Name, string? Overview, string? AirDate, string? StillPath, int? Runtime, double Rating);
 
@@ -1015,7 +1141,27 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
       movie = await Call(() => client.GetMovieAsync(tmdb, methods, ct), ct);
     if (movie is null && await SearchMovieIdAsync(m.Title, m.Year, ct) is { } found)
       movie = await Call(() => client.GetMovieAsync(found, methods, ct), ct);
-    return movie is null ? null : ToMeta(movie);
+    if (movie is not null) return ToMeta(movie);
+    // Award shows and specials: TMDb files many IMDb "movies" as a TV show or a single episode.
+    return m.ImdbId is { } id && m.IdSource != IdSource.Override ? await FindTvAsMovieAsync(id, m, ct) : null;
+  }
+
+  async Task<MovieMeta?> FindTvAsMovieAsync(string imdb, MovieItem m, CancellationToken ct)
+  {
+    var found = await Call(() => client.FindAsync(FindExternalSource.Imdb, imdb, ct), ct);
+    if (found?.TvEpisode?.FirstOrDefault() is { } ep)
+    {
+      var show = await Call(() => client.GetTvShowAsync(ep.ShowId, cancellationToken: ct), ct);
+      // TmdbId 0: the id is a TV show's, and a client would look it up as a movie.
+      return new MovieMeta(0, imdb, string.IsNullOrEmpty(ep.Name) ? m.Title : ep.Name, show?.Name, Date(ep.AirDate),
+        string.IsNullOrEmpty(ep.Overview) ? show?.Overview : ep.Overview, show?.PosterPath, ep.StillPath ?? show?.BackdropPath,
+        [], ep.VoteAverage, ep.Runtime,
+        "", "", show?.OriginCountry?.FirstOrDefault() ?? "", "", "");
+    }
+    if (found?.TvResults?.FirstOrDefault() is { } tv)
+      return new MovieMeta(0, imdb, tv.Name ?? m.Title, tv.OriginalName, Date(tv.FirstAirDate), tv.Overview, tv.PosterPath, tv.BackdropPath,
+        [], tv.VoteAverage, null, "", "", tv.OriginCountry?.FirstOrDefault() ?? "", "", "");
+    return null;
   }
 
   async Task<int?> SearchMovieIdAsync(string title, int? year, CancellationToken ct)
@@ -1045,23 +1191,54 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
 
   async Task<SeriesMeta?> FetchSeriesAsync(SeriesItem s, CancellationToken ct)
   {
+    const TvShowMethods methods = TvShowMethods.Credits | TvShowMethods.Videos | TvShowMethods.ContentRatings;
     var id = s.TmdbId;
     if (id is null && s.ImdbId is { } imdb)
       id = ( await Call(() => client.FindAsync(FindExternalSource.Imdb, imdb, ct), ct) )?.TvResults?.FirstOrDefault()?.Id;
-    id ??= await SearchSeriesIdAsync(s.Name, s.Year, ct);
-    if (id is not { } tvId) return null;
-    var tv = await Call(() => client.GetTvShowAsync(tvId, TvShowMethods.Credits | TvShowMethods.Videos | TvShowMethods.ContentRatings, cancellationToken: ct), ct);
+    TvShow? tv = null;
+    if (id is { } known)
+      tv = await Call(() => client.GetTvShowAsync(known, methods, cancellationToken: ct), ct);
+    // No id, or the provider's id is not on TMDb: search by name. After a dead id only an
+    // exact name match is taken, since the provider's name is often a one-off ("… 2007 Highlights").
+    if (tv is null && s.IdSource != IdSource.Override && await SearchSeriesIdAsync(s.Name, s.Year, strict: id is not null, ct) is { } found)
+      tv = await Call(() => client.GetTvShowAsync(found, methods, cancellationToken: ct), ct);
     return tv is null ? null : ToMeta(tv);
   }
 
-  async Task<int?> SearchSeriesIdAsync(string name, int? year, CancellationToken ct)
+  /// <summary>
+  /// Finds a TV show by name. Tries, in order: the name as given; without a country marker
+  /// ("Riverdale US"); with the parsed year put back ("Sealab 2021"); and without the year
+  /// filter (a year off by one). An exact name match wins, the marked country breaking ties;
+  /// otherwise, unless strict, the first result of the first query that returned any.
+  /// </summary>
+  async Task<int?> SearchSeriesIdAsync(string name, int? year, bool strict, CancellationToken ct)
   {
     if (string.IsNullOrWhiteSpace(name)) return null;
-    var key = Titles.Key(name);
-    var results = ( await Call(() => client.SearchTvShowAsync(name, firstAirDateYear: year ?? 0, cancellationToken: ct), ct) )?.Results ?? [];
-    var pick = results.FirstOrDefault(r => Titles.Key(r.Name ?? "") == key || Titles.Key(r.OriginalName ?? "") == key)
-      ?? results.FirstOrDefault();
-    return pick?.Id;
+    var (baseName, country) = Titles.SplitCountry(name);
+    var keys = new HashSet<string> { Titles.Key(name), Titles.Key(baseName) };
+    var queries = new List<(string Query, int? Year, bool NearYear)> { (name, year, false) };
+    if (country is not null) queries.Add((baseName, year, false));
+    if (year is { } y)
+    {
+      queries.Add(($"{name} {y}", null, false));
+      queries.Add((name, null, true));
+      if (country is not null) queries.Add((baseName, null, true));
+    }
+
+    TMDbLib.Objects.Search.SearchTv? fallback = null;
+    foreach (var (query, qYear, nearYear) in queries)
+    {
+      var results = ( await Call(() => client.SearchTvShowAsync(query, firstAirDateYear: qYear ?? 0, cancellationToken: ct), ct) )?.Results ?? [];
+      if (nearYear)
+        results = results.Where(r => r.FirstAirDate is null || Math.Abs(r.FirstAirDate.Value.Year - year!.Value) <= 1).ToList();
+      if (results.Count == 0) continue;
+      bool InCountry(TMDbLib.Objects.Search.SearchTv r) => country is not null && r.OriginCountry?.Contains(country) == true;
+      var exact = results.Where(r => keys.Contains(Titles.Key(r.Name ?? "")) || keys.Contains(Titles.Key(r.OriginalName ?? ""))).ToList();
+      if (exact.Count > 0)
+        return ( exact.FirstOrDefault(InCountry) ?? exact[0] ).Id;
+      fallback ??= results.FirstOrDefault(InCountry) ?? results[0];
+    }
+    return strict ? null : fallback?.Id;
   }
 
   static SeriesMeta ToMeta(TvShow t) => new(
@@ -1071,7 +1248,8 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
     string.Join(", ", t.CreatedBy?.Select(c => c.Name) ?? []),
     t.ContentRatings?.Results?.FirstOrDefault(r => r.Iso_3166_1 == "US")?.Rating ?? "",
     Trailer(t.Videos?.Results),
-    t.Seasons?.Select(s => new SeasonRef(s.SeasonNumber, s.Id, s.Name ?? $"Season {s.SeasonNumber}", Date(s.AirDate), s.EpisodeCount, s.Overview, s.PosterPath)).ToList() ?? []);
+    t.Seasons?.Select(s => new SeasonRef(s.SeasonNumber, s.Id, s.Name ?? $"Season {s.SeasonNumber}", Date(s.AirDate), s.EpisodeCount, s.Overview, s.PosterPath)).ToList() ?? [],
+    t.OriginCountry?.ToList() ?? []);
 
   async Task<SeasonMeta?> FetchSeasonAsync(int tvId, int season, CancellationToken ct)
   {
@@ -1112,11 +1290,14 @@ sealed class MetadataWarmer(VodLibrary library, TmdbMetadata metadata, Unmatched
           var sw = System.Diagnostics.Stopwatch.StartNew();
           var options = new ParallelOptions { MaxDegreeOfParallelism = cfg.TmdbConcurrency, CancellationToken = stoppingToken };
           int seriesFound = 0, moviesFound = 0;
-          await Parallel.ForEachAsync(lib.Series, options, async (s, ct) =>
+          var allSeries = library.UnmergedSeries;
+          await Parallel.ForEachAsync(allSeries, options, async (s, ct) =>
           {
             if (await metadata.GetSeriesAsync(s, fetch: true, ct) is not null) Interlocked.Increment(ref seriesFound);
           });
-          logger.LogInformation("Warmed {Found}/{Total} series in {Elapsed}", seriesFound, lib.Series.Count, sw.Elapsed);
+          logger.LogInformation("Warmed {Found}/{Total} series in {Elapsed}", seriesFound, allSeries.Count, sw.Elapsed);
+          lib = await library.RemergeAsync(stoppingToken);
+          unmatched = new List<UnmatchedRecord>(lib.Unmatched);
           await Parallel.ForEachAsync(lib.Movies, options, async (m, ct) =>
           {
             if (await metadata.GetMovieAsync(m, fetch: true, ct) is not null) Interlocked.Increment(ref moviesFound);
@@ -1401,7 +1582,7 @@ public sealed class XtreamMapper(VodLibrary library, TmdbMetadata metadata, XcPr
       ContainerExtension: m.Ext,
       DirectSource: "",
       CustomSid: "",
-      TmdbId: ( md?.TmdbId ?? m.TmdbId )?.ToString(CultureInfo.InvariantCulture) ?? "");
+      TmdbId: ( md is { TmdbId: > 0 } ? md.TmdbId : m.TmdbId )?.ToString(CultureInfo.InvariantCulture) ?? "");
   }
 
   public async Task<XtreamVodDetail?> VodInfoAsync(int vodId, CancellationToken ct)
@@ -1444,10 +1625,8 @@ public sealed class XtreamMapper(VodLibrary library, TmdbMetadata metadata, XcPr
   string SeriesName(LibrarySnapshot lib, SeriesItem s, SeriesMeta? md)
   {
     var name = md?.Name is { Length: > 0 } n ? n : s.Name;
-    // Two shows sharing a name (Frasier 1993 and 2023) get their first-air year appended.
-    if (lib.DuplicateSeriesNames.Contains(Titles.Key(s.Name)) && ( YearOf(md?.FirstAirDate) ?? s.Year ) is { } y)
-      name = $"{name} ({y})";
-    return name;
+    // Two shows sharing a name (Frasier 1993 and 2023) get their first-air year, and the country if that ties too.
+    return name + lib.SeriesNameSuffix.GetValueOrDefault(s.SeriesId, "");
   }
 
   public async Task<IReadOnlyList<XtreamSeriesStream>> SeriesListAsync(string? categoryId, int? limit, CancellationToken ct)
@@ -1501,7 +1680,7 @@ public sealed class XtreamMapper(VodLibrary library, TmdbMetadata metadata, XcPr
     {
       var wanted = s.Episodes.Where(e => e.Numbering == Numbering.SeasonEpisode).Select(e => e.Season).ToHashSet();
       foreach (var d in s.Episodes.Where(e => e.Numbering == Numbering.Daily && e.AirDate is not null).Select(e => e.AirDate!.Value).Distinct())
-        foreach (var sn in CandidateSeasons(md, d))
+        foreach (var sn in CandidateSeasons(md, d.AddDays(1)))
           wanted.Add(sn);
       wanted.IntersectWith(md.Seasons.Select(x => x.Number));
       await Parallel.ForEachAsync(wanted, new ParallelOptions { MaxDegreeOfParallelism = cfg.TmdbConcurrency, CancellationToken = ct }, async (sn, c) =>
@@ -1524,14 +1703,31 @@ public sealed class XtreamMapper(VodLibrary library, TmdbMetadata metadata, XcPr
       resolved.Add((e, e.Season, e.Episode, em));
       taken.Add((e.Season, e.Episode));
     }
-    foreach (var e in s.Episodes.Where(e => e.Numbering == Numbering.Daily))
+    // Dated episodes: the TMDb episode that aired that day, else the day before or after (a
+    // late-night show is often listed under the next day's date). Exact dates are placed first,
+    // so a neighbour never takes an episode that has its own file.
+    var daily = s.Episodes.Where(e => e.Numbering == Numbering.Daily && e.AirDate is not null).ToList();
+    var unplaced = new List<EpisodeItem>();
+    foreach (var e in daily)
     {
-      var date = e.AirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-      if (date is not null && byAirDate.TryGetValue(date, out var em) && taken.Add((em.Season, em.Episode)))
-        resolved.Add((e, em.Season, em.Episode, em));
+      if (byAirDate.TryGetValue(AirDate(e.AirDate!.Value), out var em))
+      {
+        // A numbered file for the same TMDb episode already covers it: this one is a duplicate.
+        if (taken.Add((em.Season, em.Episode))) resolved.Add((e, em.Season, em.Episode, em));
+      }
+      else unplaced.Add(e);
+    }
+    foreach (var e in unplaced)
+    {
+      var near = new[] { -1, 1 }.Select(off => byAirDate.GetValueOrDefault(AirDate(e.AirDate!.Value.AddDays(off))))
+        .FirstOrDefault(m => m is not null && !taken.Contains((m.Season, m.Episode)));
+      if (near is not null && taken.Add((near.Season, near.Episode)))
+        resolved.Add((e, near.Season, near.Episode, near));
       else
         resolved.Add((e, e.Season, e.Episode, null));
     }
+    foreach (var e in s.Episodes.Where(e => e.Numbering == Numbering.Daily && e.AirDate is null))
+      resolved.Add((e, e.Season, e.Episode, null));
 
     var episodes = new Dictionary<string, IReadOnlyList<XtreamSeriesEpisode>>();
     var seasons = new List<XtreamSeriesSeason>();
@@ -1565,6 +1761,8 @@ public sealed class XtreamMapper(VodLibrary library, TmdbMetadata metadata, XcPr
     }
     return new XtreamSeriesDetail(episodes, info, seasons);
   }
+
+  static string AirDate(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
   static IEnumerable<int> CandidateSeasons(SeriesMeta md, DateOnly date)
   {
