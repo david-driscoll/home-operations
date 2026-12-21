@@ -39,9 +39,10 @@ spec:
       size: 10Gi
       storageClassName: longhorn-local
     data:
-      # 60Gi per node -> 180Gi raw, 54Gi usable after the 10% reserve and
-      # factor-3 replication. Sized for "we do not know what will use this yet"
-      # rather than for a media library.
+      # 120Gi per node -> 360Gi raw, 108Gi usable after the 10% reserve and
+      # factor-3 replication. Started at 60Gi ("we do not know what will use
+      # this yet"); doubled on 2026-12-20 when Silo's trickplay sheets in the
+      # silo-artwork bucket filled the original 60Gi in four days.
       #
       # THIS NUMBER IS EASY TO RAISE AND EFFECTIVELY IMPOSSIBLE TO LOWER.
       # Growth is in-place: bump it, and the operator expands the PVCs. A
@@ -50,7 +51,7 @@ spec:
       # default StatefulSet/PVC group has live replicas", and even at zero
       # replicas Kubernetes cannot shrink a PVC, so the only route down is
       # deleting the claims and rebuilding the layout from empty. Start small.
-      size: 60Gi
+      size: 120Gi
       # longhorn-local (numberOfReplicas 1, dataLocality strict-local), NOT the
       # default `longhorn` class.
       #
