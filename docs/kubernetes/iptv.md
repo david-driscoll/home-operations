@@ -13,7 +13,7 @@ after the 2026-09-24 clean-up, when all three had happened at once. Updated
 | ECM (Enhanced Channel Manager) | [`kubernetes/apps/equestria/pvr/ecm/`](../../kubernetes/apps/equestria/pvr/ecm/) — `ecm.<root domain>` | Curation UI and automation on top of Dispatcharr. Its MCP sidecar is the `ecm` server in `toolport-media`. |
 | Teamarr | [`kubernetes/apps/equestria/pvr/teamarr/`](../../kubernetes/apps/equestria/pvr/teamarr/) — `teamarr.<root domain>` | Sports: builds per-game event channels (1000+) and per-team channels (409-422) in Dispatcharr, plus their XMLTV. Its MCP is `toolhive-teamarr_*`. |
 | game-thumbs | [`kubernetes/apps/equestria/pvr/game-thumbs/`](../../kubernetes/apps/equestria/pvr/game-thumbs/) — `dispatcharr-thumbs.<root domain>` | Renders matchup/team logos. Teamarr's `epg.art_base_url` points here. |
-| xcproxy | [`kubernetes/apps/equestria/pvr/xcproxy/`](../../kubernetes/apps/equestria/pvr/xcproxy/) | Besides the VOD proxy, serves static M3Us from [`playlists.sops.yaml`](../../kubernetes/apps/equestria/pvr/xcproxy/playlists.sops.yaml) at `/playlists/<key>`, one file per Secret key. Dispatcharr's USNewsON account reads `http://xcproxy.equestria.svc.cluster.local:8080/playlists/usnewson.m3u`. |
+| xcproxy | [`kubernetes/apps/equestria/pvr/xcproxy/`](../../kubernetes/apps/equestria/pvr/xcproxy/) | The VOD proxy: an Xtream Codes API over the provider's VOD M3U lists, enriched from TMDb (see *VOD (xcproxy)* below). Also serves static M3Us from [`playlists.sops.yaml`](../../kubernetes/apps/equestria/pvr/xcproxy/playlists.sops.yaml) at `/playlists/<key>`, one file per Secret key. Dispatcharr's USNewsON account reads `http://xcproxy.equestria.svc.cluster.local:8080/playlists/usnewson.m3u`. |
 | Teamarr MCP | [`kubernetes/apps/agents/agent-tools-servers/teamarr.yaml`](../../kubernetes/apps/agents/agent-tools-servers/teamarr.yaml) | `ghcr.io/lukeeexd/teamarr-mcp`; writes allowed, destructive tools off. |
 
 `equestria` is shed nightly 01:00-07:00 local
@@ -381,6 +381,59 @@ TV Land (West), via mybunny, at about 19.5 h.
    name and the secondary national EPG off "trial" `[UI]`. Move ECM's 03:00
    probe to after 09:00. Run `scripts/iptv-audit.py` after every change and
    whenever the guide looks off.
+
+## VOD (xcproxy)
+
+xcproxy reads the provider's VOD lists (`MOVIE_M3U_URL` and `SERIES_M3U_URL`,
+or one combined `M3U_URL`, from `clusters/equestria/apps/xcproxy/credentials`)
+and answers `player_api.php` like an Xtream panel. The provider has no Xtream
+API of its own and no `.nfo` files next to the MP4s, so the lists are the only
+input. What they carry (checked 2026-12-21, ~81k entries):
+
+| Attribute | Movies | Series |
+| --- | --- | --- |
+| `tvg-type` | `movie` (always present, trusted) | `series` |
+| `tvg-id` | IMDb `tt…` (~94%) | TMDb TV id (~94%) |
+| `group-title` | `Movie VOD` | the show name; `TV VOD` is a catch-all with no ids |
+| title | `Name (Year) 1080p … -GRP [tags]` | `Show S01E02 Name 1080p …`, or a date for talk shows |
+
+How App.cs uses them: classification by `tvg-type`; movies looked up on TMDb by
+IMDb id, series by TMDb id; untagged `TV VOD` episodes borrow the id of a
+tagged group with the same name, else TMDb search by name (and year); a
+`Title (Year)` with no episode number in `TV VOD` is a movie and is moved there;
+one variant per movie/episode (`PREF_QUALITY`, `PREF_SOURCE`); dated talk-show
+episodes take TMDb's season/episode by air date. The missing ids are almost all
+the LAMA and WORLD release groups and the `TV VOD` group.
+
+**Not served:** low-quality releases (CAM/TS/TC/screener named in the release
+name itself), episodes with no episode number (season packs, specials), and
+titles TMDb has no match for. ⚠️ The provider's `[CAM]`/`[TS]`/`[TC]` bracket tags
+are noise: they come from a substring match on the title (`Court Cam`, `Suits`,
+`Deadliest Catch`) and are ignored.
+
+**Review queue:** everything not served for the last two reasons is written to
+`vod_unmatched` in the `xcproxy` database after each warm-up pass (every
+`CACHE_TTL`, 4 h). `toolport-postgres` exposes it as `execute_sql_xcproxy`.
+
+```sql
+select kind, reason, title, year, series_name, files, first_seen
+  from vod_unmatched
+ where resolved_at is null and not ignored
+ order by kind, reason, title;
+```
+
+To act on a row, write only the reviewer columns. The next load applies them:
+
+```sql
+update vod_unmatched set override_tmdb_id = 1400, note = 'Seinfeld'
+ where kind = 'series' and match_key = 'name:seinfeld:';  -- TMDb TV id for series, movie id for movies
+update vod_unmatched set ignored = true, note = 'snooker, not wanted'
+ where kind = 'episode' and match_key = '<provider file id>';
+```
+
+A row gets `resolved_at` once its title matches (or leaves the lists), and is
+deleted 30 days later unless it carries a decision. `GET /stats` and
+`GET /unmatched` on the pod show the same numbers without the database.
 
 ## Runbooks
 

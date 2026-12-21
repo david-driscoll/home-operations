@@ -1,61 +1,73 @@
-#!/Users/david/.local/share/mise/installs/1password-cli/2.30.3/bin/op run --no-masking -- dotnet run
-// #:package YamlDotNet@16.3.0
+#!/usr/bin/env -S dotnet run
 #:sdk Microsoft.NET.Sdk.Web
-#:package Dumpify@0.8.0
-#:package Lunet.Extensions.Logging.SpectreConsole@1.2.0
 #:package System.Text.Json@11.0.1
-#:package Xtream.Client@1.0.7
 #:package ZiggyCreatures.FusionCache@2.10.0
 #:package NeoSmart.Caching.Sqlite.AspNetCore@9.0.3
 #:package ZiggyCreatures.FusionCache.Serialization.SystemTextJson@2.10.0
 #:package TMDbLib@4.0.0
-#:package System.Reactive@7.0.0
-#:package System.Linq.Async@7.0.1
+#:package Npgsql@10.0.4
 #:property JsonSerializerIsReflectionEnabledByDefault=true
+
+// xcproxy: turns the IPTV provider's VOD M3U lists into an Xtream Codes API for
+// TiviMate and friends, and serves static playlists for Dispatcharr.
+//
+// Flow:
+//   M3U list(s) --M3uReader--> M3uEntry --LibraryBuilder--> LibrarySnapshot (movies, series, episodes)
+//   LibrarySnapshot + TmdbMetadata (cached TMDb lookups) --XtreamMapper--> player_api.php JSON
+//
+// What the provider gives us (checked 2026-12-21) and how it is used:
+//   tvg-type     "movie" | "series"       -> classification (the URL path /movie/ | /series/ agrees)
+//   tvg-id       movie: IMDb "tt…"         -> TMDb lookup by id, no title search
+//                series: TMDb TV id        -> series grouping key + TMDb lookup by id
+//                "" or "0"                 -> no id: borrow one from a tagged group of the same name,
+//                                             else TMDb search by cleaned title (+ year)
+//   group-title  series: the show name;    "TV VOD" is a catch-all with no ids, where the show
+//                                             name has to come from the title
+//   title        release name: "Show S01E02 Episode Name 1080p HEVC x265-GRP [1080p] [x265]"
+//                or "Movie (2023) 1080p BluRay-GRP [1080p] [BluRay]"; the brackets carry quality/source.
+//   tvg-logo     provider poster            -> fallback when TMDb has none
+// There is no Xtream player_api upstream and no .nfo next to the files.
+//
+// What is NOT served:
+//   - low-quality releases (CAM/TS/TC/screener named in the release tail). The provider's
+//     own [CAM]/[TS]/[TC] bracket tags are ignored: they come from a substring match on the
+//     title ("Court Cam", "Suits", "Deadliest Catch").
+//   - episodes with no episode number (season packs, one-off specials)
+//   - movies and series TMDb has no match for, once a lookup has said so
+// Everything in the last two groups is written to the `vod_unmatched` table in the xcproxy
+// Postgres database for review. Setting `override_tmdb_id` on a row makes the next load use
+// that id (movie id or TV id); `ignored` marks it as reviewed and leaves it hidden.
+//
+// NOTE: this file ships as a ConfigMap that Flux runs postBuild substitution over, so a
+// dollar sign directly followed by an opening brace is a substitution: use one only for
+// real cluster variables (CLUSTER_DOMAIN below), never in code or comments.
 
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
-using System.Collections.Immutable;
-using System.Diagnostics;
-using System.Reactive.Linq;
-using System.Reactive.Threading.Tasks;
-using System.Runtime.CompilerServices;
+using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using System.Threading.Channels;
-using System.Windows.Markup;
-using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Internal;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
-using Microsoft.VisualBasic;
 using NeoSmart.Caching.Sqlite;
-using Spectre.Console;
 using TMDbLib.Client;
-using TMDbLib.Objects.General;
+using TMDbLib.Objects.Find;
 using TMDbLib.Objects.Movies;
-using TMDbLib.Objects.Search;
 using TMDbLib.Objects.TvShows;
-using Xtream.Client;
 using ZiggyCreatures.Caching.Fusion;
-using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
-var builder = WebApplication.CreateBuilder(args);
-var startTime = DateTimeOffset.UtcNow;
 
-// Configuration
+var builder = WebApplication.CreateBuilder(args);
+
 var config = XcProxyConfiguration.LoadFromEnvironment(builder.Configuration);
 builder.Services.AddSingleton(config);
-builder.Services.AddSingleton<TmdbEnricher>();
-builder.Services.AddSingleton<M3uParser>();
-builder.Services.AddSingleton<PlaylistData>();
-builder.Services.AddHostedService<CacheHostedService>();
-builder.Services.AddSingleton(sp => new TMDbClient(config.TmdbApiKey));
+// TMDbClient rejects an empty key; with no key TmdbMetadata.Enabled is false and it is never called.
+builder.Services.AddSingleton(_ => new TMDbClient(config.TmdbApiKey.Length > 0 ? config.TmdbApiKey : "disabled") { DefaultLanguage = config.TmdbLanguage, MaxRetryCount = 5 });
+builder.Services.AddSingleton<TmdbMetadata>();
+builder.Services.AddSingleton<VodLibrary>();
+builder.Services.AddSingleton<XtreamMapper>();
+builder.Services.AddSingleton<UnmatchedStore>();
+builder.Services.AddHostedService<MetadataWarmer>();
 builder.Services.AddMemoryCache();
 builder.Services.AddOutputCache();
 builder.Services.AddSqliteCache(o =>
@@ -64,560 +76,133 @@ builder.Services.AddSqliteCache(o =>
   o.CleanupInterval = TimeSpan.FromHours(1);
 });
 builder.Services.AddFusionCache()
-.WithoutBackplane()
-.WithRegisteredMemoryCache()
-.WithRegisteredDistributedCache()
-.WithLogger(NullLogger<FusionCache>.Instance)
-.WithSystemTextJsonSerializer();
-builder.Services.AddHttpClient("tmdb");
-builder.Services.AddHttpClient();
+  .WithoutBackplane()
+  .WithRegisteredMemoryCache()
+  .WithRegisteredDistributedCache()
+  .WithSystemTextJsonSerializer();
+builder.Services.AddHttpClient(VodLibrary.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
 
 var app = builder.Build();
-
-var logger = app.Services.GetRequiredService<ILogger<Program>>();
-var m3uParser = app.Services.GetRequiredService<M3uParser>();
-var tmdbClient = app.Services.GetRequiredService<TmdbEnricher>();
-
-
-// ============================================
-// HELPER FUNCTIONS
-// ============================================
-
-
-Func<XcProxyConfiguration, ServerInfo> CreateServerInfo = (config) =>
-{
-  return new ServerInfo(
-      Url: "xcproxy.${CLUSTER_DOMAIN}",
-      Port: "443",
-      HttpsPort: "443",
-      ServerProtocol: "https",
-      RtmpPort: "0",
-      Timezone: "UTC",
-      TimestampNow: startTime.ToUnixTimeSeconds(),
-      TimeNow: startTime.ToString("yyyy-MM-dd HH:mm:ss"),
-      Process: true,
-      ApiVersion: 2
-  );
-};
-
-static string? PosterPath(string? path)
-{
-  if (string.IsNullOrEmpty(path))
-    return null;
-  return $"https://image.tmdb.org/t/p/w500{path}";
-}
-
-static string? BackdropPath(string? path)
-{
-  if (string.IsNullOrEmpty(path))
-    return null;
-  return $"https://image.tmdb.org/t/p/w780{path}";
-}
-
-string? PickTvPoster(string? feedLogo, TvShow? md)
-{
-  if (!string.IsNullOrEmpty(md?.PosterPath))
-    return PosterPath(md.PosterPath)!;
-  if (!string.IsNullOrEmpty(feedLogo))
-    return feedLogo;
-  return null;
-}
-string? PickTvBackdrop(string? feedLogo, TvShow? md)
-{
-  if (!string.IsNullOrEmpty(md?.BackdropPath))
-    return BackdropPath(md.BackdropPath)!;
-  if (!string.IsNullOrEmpty(feedLogo))
-    return feedLogo;
-  return null;
-}
-string GetPlot(string? overview)
-{
-  var plot = overview ?? "";
-  plot = plot[..Math.Min(plot.Length, 1000)]; // Trim to 1000 chars
-  return plot;
-}
-string? PickMoviePoster(string? feedLogo, Movie? md)
-{
-  if (!string.IsNullOrEmpty(md?.PosterPath))
-    return PosterPath(md.PosterPath)!;
-  if (!string.IsNullOrEmpty(feedLogo))
-    return feedLogo;
-  return null;
-}
-string? PickMovieBackdrop(string? feedLogo, Movie? md)
-{
-  if (!string.IsNullOrEmpty(md?.BackdropPath))
-    return BackdropPath(md.BackdropPath)!;
-  if (!string.IsNullOrEmpty(feedLogo))
-    return feedLogo;
-  return null;
-}
-IEnumerable<string> GetCategoryIds(string defaultCatId, IReadOnlyList<Genre>? genres)
-{
-  return genres is { Count: > 0 } genreIds ? genreIds.Select(g => g.Id.ToString("D")) : [config.MovieCategoryId];
-}
-
+app.UseOutputCache();
 
 // ============================================
 // ENDPOINTS
 // ============================================
 
-app.MapGet("/health", async ([FromServices] PlaylistData playlistData) =>
+app.MapGet("/", () => Results.Ok("OK"));
+
+app.MapGet("/health", async (VodLibrary library, CancellationToken ct) =>
 {
-  var movies = await playlistData.LoadMoviesAsync();
-  var series = await playlistData.LoadSeriesAsync();
+  var lib = await library.GetAsync(ct);
   return Results.Ok(new
   {
     ok = true,
-    movies = movies.Count,
-    episodes = series.SelectMany(z => z.Seasons).SelectMany(z => z.Value).Count(),
-    series = series.Count,
-    time = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+    movies = lib.Movies.Count,
+    series = lib.Series.Count,
+    episodes = lib.EpisodesById.Count,
+    loaded = lib.LoadedAt.ToUnixTimeSeconds(),
+    time = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
   });
 });
 
-app.MapGet("/", () => Results.Ok("OK"));
-
-app.MapGet("/panel_api.php", async ([FromServices] XcProxyConfiguration cfg, [FromServices] PlaylistData playlistData, [FromServices] TmdbEnricher tmdbClient) =>
+// How the last load classified things; the quickest way to see whether parsing is right.
+app.MapGet("/stats", async (VodLibrary library, TmdbMetadata metadata, CancellationToken ct) =>
 {
-  return await GetDefaultResponse(cfg, playlistData, tmdbClient);
-});
-
-app.MapGet("/player_api.php", async (string? action, string? category_id, int? vod_id, int? series_id, int? limit, [FromServices] XcProxyConfiguration cfg, [FromServices] PlaylistData playlistData, [FromServices] TmdbEnricher tmdbClient) =>
-{
-  // Local action handlers
-
-  async Task<Ok<IEnumerable<XtreamCategory>>> HandleGetVodCategories()
-  {
-    return TypedResults.Ok(await playlistData.GetMovieCategories());
-  }
-
-  async Task<Ok<IEnumerable<XtreamCategory>>> HandleGetSeriesCategories()
-  {
-
-    return TypedResults.Ok(await playlistData.GetSeriesCategories());
-  }
-
-  async Task<Ok<IEnumerable<XtreamVodStream>>> HandleGetVodStreams()
-  {
-    var movies = await playlistData.LoadMoviesAsync();
-    IEnumerable<MovieItem> m = limit.HasValue && limit > 0 ? movies.Take(limit.Value).ToList() : movies;
-
-    var results = await m
-      .ToObservable()
-      .Select((it, index) => GetVodStream(tmdbClient, cfg, it, index).ToObservable())
-      .Merge(3)
-      .ToAsyncEnumerable()
-      .ToListAsync();
-
-    return TypedResults.Ok(results.AsEnumerable());
-  }
-
-  async Task<XtreamVodStream> GetVodStream(TmdbEnricher tmdbClient, XcProxyConfiguration cfg, MovieItem it, int index)
-  {
-    var md = await tmdbClient.SearchMovieAsync(it.Title, it.Year);
-
-    var posterFinal = PickMoviePoster(it.StreamIcon, md);
-    var backdropFinal = PickMovieBackdrop(it.StreamIcon, md);
-
-    var catIds = GetCategoryIds(cfg.MovieCategoryId, md?.Genres).ToList();
-    var catId = catIds.First();
-
-    return new XtreamVodStream(
-      it.StreamId,
-      catId,
-      catIds,
-      md?.Title ?? it.Title,
-      md?.Title ?? it.Title,
-      md?.ReleaseDate?.Year ?? 0,
-      "movie",
-      posterFinal ?? backdropFinal ?? "",
-      GetRating(md?.VoteAverage),
-      GetDate(md?.ReleaseDate),
-      GetPlot(md?.Overview),
-      GetMovieActors(md?.Credits?.Cast),
-      GetDirector(md?.Credits?.Crew),
-      catId,
-      "",
-      GetRuntime(md?.Runtime),
-      GetDate(md?.ReleaseDate),
-      it.ContainerExtension,
-      GetPlot(md?.Overview),
-      GetMovieActors(md?.Credits?.Cast)
-    );
-  }
-
-  async Task<XtreamVodInfo> GetVodInfo(TmdbEnricher tmdbClient, XcProxyConfiguration cfg, MovieItem it, int index)
-  {
-    var md = await tmdbClient.SearchMovieAsync(it.Title, it.Year);
-
-    var posterFinal = PickMoviePoster(it.StreamIcon, md);
-    var backdropFinal = PickMovieBackdrop(it.StreamIcon, md);
-
-    var catIds = GetCategoryIds(cfg.MovieCategoryId, md?.Genres).ToList();
-    var catId = catIds.First();
-
-    return new XtreamVodInfo(
-      GetMovieActors(md?.Credits?.Cast),
-      it.StreamId,
-      GetDate(md?.ReleaseDate),
-      GetBackdrop(md?.BackdropPath),
-      0,
-      GetMovieActors(md?.Credits?.Cast),
-      md?.ProductionCountries?.FirstOrDefault()?.Name ?? "",
-      posterFinal ?? backdropFinal ?? "",
-      GetPlot(md?.Overview),
-      GetDirector(md?.Credits?.Crew),
-      GetDuration(md?.Runtime),
-      GetRuntime(md?.Runtime),
-      GetRuntime(md?.Runtime),
-      GetGenres(md?.Genres),
-      posterFinal ?? backdropFinal ?? "",
-      "",
-      md?.Title ?? it.Title,
-      md?.OriginalTitle ?? it.Title,
-      it.ContainerExtension,
-      GetPlot(md?.Overview),
-      GetDate(md?.ReleaseDate),
-      md?.Id ?? 0,
-      ""
-    );
-
-  }
-
-  string GetRating(double? voteAverage)
-  {
-    return ( voteAverage ?? 0 ).ToString("F1");
-  }
-
-  IReadOnlyList<string> GetBackdrop(string? path)
-  {
-    return string.IsNullOrEmpty(path) ? [] : [$"{config.TmdbImageBackdrop}{path}"];
-  }
-
-  string GetDate(DateTime? dateTime)
-  {
-    return dateTime is { } ? DateOnly.FromDateTime(dateTime.Value.Date).ToString() : "";
-  }
-
-  string GetGenres(IReadOnlyList<Genre>? genres)
-  {
-    if (genres == null || genres.Count == 0)
-      return "";
-    return string.Join(", ", genres.Select(g => g.Name));
-  }
-
-  string GetDirector(IReadOnlyList<Crew>? crew)
-  {
-    if (crew == null || crew.Count == 0)
-      return "";
-    return string.Join(", ", crew.Where(z => z.Job == "Director").Select(z => z.Name));
-  }
-
-  string GetMovieActors(IReadOnlyList<TMDbLib.Objects.Movies.Cast>? cast)
-  {
-    if (cast == null || cast.Count == 0)
-      return "";
-    return string.Join(", ", cast.Select(z => z.Name));
-  }
-
-  string GetSeriesActors(IReadOnlyList<TMDbLib.Objects.TvShows.Cast>? cast)
-  {
-    if (cast == null || cast.Count == 0)
-      return "";
-    return string.Join(", ", cast.Select(z => z.Name));
-  }
-
-  static string GetDuration(int? runtime)
-  {
-    if (!runtime.HasValue) return "";
-    return TimeSpan.FromMinutes(runtime.Value).ToString(@"hh\:mm\:ss");
-  }
-
-  static int GetRuntime(int? runtime)
-  {
-    if (!runtime.HasValue) return 0;
-    return runtime.Value * 60;
-  }
-
-  async Task<IResult> HandleGetVodInfo(int vodId)
-  {
-    var movies = await playlistData.LoadMoviesAsync();
-    var it = movies.FirstOrDefault(x => x.StreamId == vodId);
-    if (it == null)
-      return Results.NotFound(new { error = "not found" });
-
-    var stream = await GetVodStream(tmdbClient, cfg, it, 0);
-    var item = await GetVodInfo(tmdbClient, cfg, it, 0);
-
-    var info = new XtreamVodDetail(item, stream);
-    return Results.Ok(info);
-  }
-
-  async Task<IResult> HandleGetSeries()
-  {
-    var series = await playlistData.LoadSeriesAsync();
-    IEnumerable<SeriesItem> src = series;
-    if (limit.HasValue && limit > 0)
-      src = src.Take(limit.Value).ToList();
-
-    var results = await src.ToObservable()
-    .Select((it) => GetSeriesStream(tmdbClient, cfg, it).ToObservable())
-    .Merge(3)
-    .ToAsyncEnumerable()
-    .ToListAsync();
-
-    return Results.Ok(results);
-  }
-
-  async Task<XtreamSeriesStream> GetSeriesStream(TmdbEnricher tmdbClient, XcProxyConfiguration cfg, SeriesItem s)
-  {
-    var seriesTitle = s.Info.SeriesName;
-    var md = await tmdbClient.SearchSeriesAsync(seriesTitle);
-
-    var catIds = GetCategoryIds(cfg.MovieCategoryId, md?.Genres).ToList();
-    var catId = catIds.First();
-
-    var seasonCount = s.Seasons.Count;
-    var episodeCount = s.Seasons.Values.Sum(v => v.Count);
-
-    return new XtreamSeriesStream(
-      s.Info.SeriesId,
-      md?.Name ?? seriesTitle,
-      GetBackdrop(md?.BackdropPath),
-      catId,
-      catIds,
-      PickTvPoster(s.Info.Poster, md) ?? PickTvBackdrop(s.Info.Poster, md) ?? "",
-      GetSeriesActors(md?.Credits?.Cast),
-      GetDirector(md?.Credits?.Crew),
-      GetGenres(md?.Genres),
-      GetPlot(md?.Overview),
-      GetDuration(md?.EpisodeRunTime?.FirstOrDefault()),
-      GetDate(md?.FirstAirDate),
-      GetPlot(md?.Overview),
-      GetRating(md?.VoteAverage),
-      ""
-    );
-  }
-
-  async Task<IResult> HandleGetSeriesInfo(int seriesId)
-  {
-    var playlistSeries = await playlistData.LoadSeriesAsync();
-    var series = playlistSeries.FirstOrDefault(x => x.Info.SeriesId == seriesId);
-    if (series == null)
-      return Results.NotFound(new { error = "not found" });
-
-    var streamInfo = await GetSeriesStream(tmdbClient, cfg, series);
-    var md = await tmdbClient.SearchSeriesAsync(streamInfo.Name);
-
-    var episodesOut = new Dictionary<string, IReadOnlyList<XtreamSeriesEpisode>>();
-    var seasons = new List<XtreamSeriesSeason>();
-
-    foreach (var (season, epList) in series.Seasons.OrderBy(x => x.Key))
-    {
-      var tmdbSeason = md?.Seasons?.Find(x => x.SeasonNumber == season);
-      seasons.Add(new XtreamSeriesSeason(
-        GetDate(tmdbSeason?.AirDate),
-        tmdbSeason?.EpisodeCount ?? epList.Count,
-        tmdbSeason?.Id ?? season,
-        tmdbSeason?.Name ?? $"Season {season}",
-        GetPlot(tmdbSeason?.Overview),
-        tmdbSeason?.SeasonNumber ?? season,
-        PosterPath(tmdbSeason?.PosterPath) ?? streamInfo.Cover ?? "",
-        PosterPath(tmdbSeason?.PosterPath) ?? streamInfo.Cover ?? ""
-      ));
-      var epInfos = new List<XtreamSeriesEpisode>();
-
-      var episodeData = ( md?.EpisodeGroups?.Results?
-        .SelectMany(z => z.Groups ?? [])
-        .SelectMany(z => z.Episodes ?? []) ?? []
-          ).ToFrozenSet();
-
-      foreach (var ep in epList.OrderBy(x => x.Episode))
-      {
-        var tmdbEpisode = episodeData.FirstOrDefault(z => z.SeasonNumber == ep.Season && z.EpisodeNumber == ep.Episode);
-        epInfos.Add(new XtreamSeriesEpisode(
-          ep.Id.ToString("D"),
-          series.Info.SeriesId,
-          ( tmdbEpisode?.EpisodeNumber ?? ep.Episode ).ToString("D"),
-          season,
-          tmdbEpisode?.Name ?? ep.Title,
-          GetDate(tmdbEpisode?.AirDate),
-          ep.ContainerExtension,
-          ep.DirectSource,
-          "",
-          [],
-          streamInfo
-          ));
-      }
-
-      episodesOut[$"{season}"] = epInfos;
-    }
-
-
-    var info = new XtreamSeriesDetail(episodesOut, streamInfo, seasons);
-
-    return Results.Ok(info);
-  }
-
-  return action switch
-  {
-    "get_live_categories" => Results.Ok(new List<XtreamCategory>() { new XtreamCategory("1", "Live", "", "Live") }),
-    "get_live_streams" => Results.Ok(new List<XtreamChannel>() { new XtreamChannel(1, "None", "1", "None", "url", "url") }),
-    "get_vod_categories" => await HandleGetVodCategories(),
-    "get_series_categories" => await HandleGetSeriesCategories(),
-    "get_vod_streams" => await HandleGetVodStreams(),
-    "get_vod_info" => await HandleGetVodInfo(vod_id ?? 0),
-    "get_series" => await HandleGetSeries(),
-    "get_series_info" => await HandleGetSeriesInfo(series_id ?? 0),
-    _ => await GetDefaultResponse(cfg, playlistData, tmdbClient)
-  };
-});
-
-async Task<IResult> GetDefaultResponse([FromServices] XcProxyConfiguration cfg, [FromServices] PlaylistData playlistData, [FromServices] TmdbEnricher tmdbClient)
-{
-  var userInfo = new UserInfo(
-    1,
-     "Active",
-      cfg.Username,
-       cfg.Password,
-        0,
-         1,
-          0,
-           startTime.ToUnixTimeSeconds().ToString(),
-           startTime.AddYears(10).ToUnixTimeSeconds().ToString(),
-            "hello from k8s",
-            ["m3u8", "ts", "mp4", "mkv"]
-            );
-  var serverInfo = CreateServerInfo(cfg);
-
-  var movieCategories = await playlistData.GetMovieCategories();
-  var seriesCategories = await playlistData.GetSeriesCategories();
+  var lib = await library.GetAsync(ct);
   return Results.Ok(new
   {
-    user_info = userInfo,
-    server_info = serverInfo,
-    categories = new
+    library = lib.Stats,
+    metadata = metadata.Stats(),
+    hidden = new
     {
-      live = Array.Empty<XtreamCategory>(),
-      movie = movieCategories,
-      series = seriesCategories,
+      movies = lib.Movies.Count(metadata.IsMissing),
+      series = lib.Series.Count(metadata.IsMissing),
+      episodesWithoutNumber = lib.Unmatched.Count,
     },
-    available_channels = Array.Empty<string>()
   });
-}
+});
 
-app.MapGet("/xmltv.php", async ([FromServices] PlaylistData playlistData) =>
+// What the last warm-up pass could not match, as written to vod_unmatched.
+app.MapGet("/unmatched", (UnmatchedStore store) => Results.Ok(store.Last));
+
+app.MapGet("/panel_api.php", async (XtreamMapper mapper, CancellationToken ct) => Results.Ok(await mapper.DefaultResponseAsync(ct)));
+
+app.MapGet("/player_api.php", async (string? action, string? category_id, int? vod_id, int? series_id, int? limit, XtreamMapper mapper, CancellationToken ct) =>
 {
-  var movies = await playlistData.LoadMoviesAsync();
-  var series = await playlistData.LoadSeriesAsync();
-  var cfg = app.Services.GetRequiredService<IOptions<XcProxyConfiguration>>().Value;
+  return action switch
+  {
+    "get_live_categories" => Results.Ok(new[] { new XtreamCategory("1", "Live", "0", "live") }),
+    "get_live_streams" => Results.Ok(new[] { new XtreamChannel(1, "live", "1", "None", "", "") }),
+    "get_vod_categories" => Results.Ok(mapper.MovieCategories()),
+    "get_series_categories" => Results.Ok(mapper.SeriesCategories()),
+    "get_vod_streams" => Results.Ok(await mapper.VodStreamsAsync(category_id, limit, ct)),
+    "get_vod_info" => await mapper.VodInfoAsync(vod_id ?? 0, ct) is { } vod ? Results.Ok(vod) : Results.NotFound(new { error = "not found" }),
+    "get_series" => Results.Ok(await mapper.SeriesListAsync(category_id, limit, ct)),
+    "get_series_info" => await mapper.SeriesInfoAsync(series_id ?? 0, ct) is { } series ? Results.Ok(series) : Results.NotFound(new { error = "not found" }),
+    _ => Results.Ok(await mapper.DefaultResponseAsync(ct)),
+  };
+}).CacheOutput(p => p.Expire(TimeSpan.FromMinutes(5)).SetVaryByQuery("action", "category_id", "vod_id", "series_id", "limit"));
 
+app.MapGet("/xmltv.php", async (VodLibrary library, TmdbMetadata metadata, CancellationToken ct) =>
+{
+  var lib = await library.GetAsync(ct);
   var sb = new StringBuilder();
   sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
   sb.AppendLine("<tv>");
-
-  foreach (var it in movies)
-  {
-    sb.AppendLine($"  <channel id=\"movie-{it.StreamId:D}\"><display-name>{System.Net.WebUtility.HtmlEncode(it.Title)}</display-name></channel>");
-  }
-
-  foreach (var s in series)
-  {
-    sb.AppendLine($"  <channel id=\"series-{s.Info.SeriesId:D}\"><display-name>{System.Net.WebUtility.HtmlEncode(s.Info.SeriesName)}</display-name></channel>");
-  }
-
+  foreach (var it in lib.Movies.Where(m => !metadata.IsMissing(m)))
+    sb.AppendLine($"  <channel id=\"movie-{it.StreamId:D}\"><display-name>{WebUtility.HtmlEncode(it.Title)}</display-name></channel>");
+  foreach (var s in lib.Series.Where(s => !metadata.IsMissing(s)))
+    sb.AppendLine($"  <channel id=\"series-{s.SeriesId:D}\"><display-name>{WebUtility.HtmlEncode(s.Name)}</display-name></channel>");
   sb.AppendLine("</tv>");
-
   return Results.Content(sb.ToString(), "application/xml");
 });
+app.MapMethods("/xmltv.php", ["HEAD"], () => Results.Ok());
 
-app.MapMethods("/xmltv.php", new[] { "HEAD" }, () =>
+// Streams: redirect to the provider URL (which itself redirects to a seekable MP4).
+async Task<IResult> RedirectMovie(int streamId, VodLibrary library, CancellationToken ct) =>
+  ( await library.GetAsync(ct) ).MoviesById.GetValueOrDefault(streamId) is { } m ? Results.Redirect(m.Url) : Results.NotFound();
+async Task<IResult> RedirectEpisode(int episodeId, VodLibrary library, CancellationToken ct) =>
+  ( await library.GetAsync(ct) ).EpisodesById.GetValueOrDefault(episodeId) is { } e ? Results.Redirect(e.Url) : Results.NotFound();
+
+app.MapMethods("/movie/{username}/{password}/{stream_id:int}.{ext}", ["HEAD"], () => Results.Ok());
+app.MapGet("/movie/{username}/{password}/{stream_id:int}.{ext}", (int stream_id, VodLibrary library, CancellationToken ct) => RedirectMovie(stream_id, library, ct));
+app.MapGet("/movie/{username}/{password}/{stream_id:int}", (int stream_id, VodLibrary library, CancellationToken ct) => RedirectMovie(stream_id, library, ct));
+app.MapMethods("/series/{username}/{password}/{episode_id:int}.{ext}", ["HEAD"], () => Results.Ok());
+app.MapGet("/series/{username}/{password}/{episode_id:int}.{ext}", (int episode_id, VodLibrary library, CancellationToken ct) => RedirectEpisode(episode_id, library, ct));
+app.MapGet("/series/{username}/{password}/{episode_id:int}", (int episode_id, VodLibrary library, CancellationToken ct) => RedirectEpisode(episode_id, library, ct));
+
+app.MapGet("/get.php", async (VodLibrary library, TmdbMetadata metadata, CancellationToken ct) =>
 {
-  return Results.Ok();
-});
-
-app.MapMethods("/movie/{username}/{password}/{stream_id}.{ext}", new[] { "HEAD" }, (string username, string password, int stream_id) =>
-{
-  return Results.Ok();
-});
-
-app.MapGet("/movie/{username}/{password}/{stream_id}.{ext}", async (string username, string password, int stream_id, [FromServices] PlaylistData playlistData) =>
-{
-  var movies = await playlistData.LoadMoviesAsync();
-  var it = movies.FirstOrDefault(x => x.StreamId == stream_id);
-  if (it == null)
-    return Results.NotFound();
-
-  // Redirect to direct source
-  return Results.Redirect(it.DirectSource);
-});
-
-app.MapMethods("/series/{username}/{password}/{episode_id}.{ext}", new[] { "HEAD" }, (string username, string password, int episode_id) =>
-{
-  return Results.Ok();
-});
-
-app.MapGet("/series/{username}/{password}/{episode_id}.{ext}", async (string username, string password, int episode_id, [FromServices] PlaylistData playlistData) =>
-{
-  var episodes = await playlistData.LoadEpisodesAsync();
-  var ep = episodes.GetValueOrDefault(episode_id);
-  if (ep == null)
-    return Results.NotFound();
-
-  // Redirect to direct source
-  return Results.Redirect(ep.DirectSource);
-});
-
-app.MapGet("/get.php", async ([FromServices] PlaylistData playlistData) =>
-{
-  var movies = await playlistData.LoadMoviesAsync();
-  var series = await playlistData.LoadSeriesAsync();
+  var lib = await library.GetAsync(ct);
   var host = "https://xcproxy.${CLUSTER_DOMAIN}";
-  var lines = new List<string> { "#EXTM3U" };
-
-  // Movie entries
-  foreach (var it in movies)
+  var sb = new StringBuilder("#EXTM3U\n");
+  foreach (var m in lib.Movies.Where(m => !metadata.IsMissing(m)))
   {
-    var name = it.Title;
-    var url = $"{host}/movie/user/pass/{it.StreamId:D}.{it.ContainerExtension}";
-    lines.Add($"#EXTINF:-1 tvg-id=\"\" tvg-name=\"{name}\" tvg-logo=\"{it.StreamIcon}\" group-title=\"Movie VOD\",{name}");
-    lines.Add(url);
+    var name = m.Year is { } y ? $"{m.Title} ({y})" : m.Title;
+    sb.Append($"#EXTINF:-1 tvg-type=\"movie\" tvg-id=\"{m.ImdbId}\" tvg-name=\"{M3u.Attr(name)}\" tvg-logo=\"{m.Logo}\" group-title=\"Movie VOD\",{name}\n");
+    sb.Append($"{host}/movie/user/pass/{m.StreamId:D}.{m.Ext}\n");
   }
-
-  // Series entries
-  foreach (var s in series)
+  foreach (var s in lib.Series.Where(s => !metadata.IsMissing(s)))
   {
-    foreach (var season in s.Seasons)
+    foreach (var e in s.Episodes)
     {
-      var seriesName = s.Info?.SeriesName ?? "Series";
-      foreach (var ep in season.Value)
-      {
-        var name = $"{seriesName} - {ep.Title}";
-        var url = $"{host}/series/user/pass/{ep.Id:D}.{ep.ContainerExtension}";
-        lines.Add($"#EXTINF:-1 tvg-id=\"\" tvg-name=\"{name}\" tvg-logo=\"{ep.Poster}\" group-title=\"{seriesName}\",{name}");
-        lines.Add(url);
-      }
+      var name = $"{s.Name} {e.Label}";
+      sb.Append($"#EXTINF:-1 tvg-type=\"series\" tvg-id=\"{s.TmdbId}\" tvg-name=\"{M3u.Attr(name)}\" tvg-logo=\"{e.Logo ?? s.Logo}\" group-title=\"{M3u.Attr(s.Name)}\",{name}\n");
+      sb.Append($"{host}/series/user/pass/{e.Id:D}.{e.Ext}\n");
     }
   }
-
-  var content = string.Join("\n", lines);
-  return Results.Content(content + "\n", "audio/x-mpegurl");
+  return Results.Content(sb.ToString(), "audio/x-mpegurl");
 });
 
 // Static playlists mounted from the xcproxy-playlists Secret, e.g. /playlists/usnewson.m3u
 // for Dispatcharr. Read on every request so an edited Secret is served without a restart.
-app.MapGet("/playlists/{name}", async (string name, [FromServices] XcProxyConfiguration cfg) =>
+app.MapGet("/playlists/{name}", async (string name, XcProxyConfiguration cfg) =>
 {
   // Only a bare file name: no path separators, and none of the Secret volume's ..data entries.
   if (!Regex.IsMatch(name, @"^[A-Za-z0-9_-]+\.m3u8?$"))
     return Results.NotFound();
-
   var path = Path.Combine(cfg.PlaylistsDirectory, name);
-  if (!File.Exists(path))
-    return Results.NotFound();
-
-  return Results.Content(await File.ReadAllTextAsync(path), "audio/x-mpegurl");
+  return File.Exists(path) ? Results.Content(await File.ReadAllTextAsync(path), "audio/x-mpegurl") : Results.NotFound();
 });
 
 await app.RunAsync();
@@ -628,10 +213,10 @@ await app.RunAsync();
 
 public record XcProxyConfiguration
 {
-  public required string Version { get; init; }
+  /// <summary>One combined list (tvg-type decides movie vs series). Takes precedence over the two below.</summary>
+  public required string M3uUrl { get; init; }
   public required string MovieM3uUrl { get; init; }
   public required string SeriesM3uUrl { get; init; }
-  public required string M3uUrlFallback { get; init; }
   public required string Username { get; init; }
   public required string Password { get; init; }
   public required int CacheTtlSeconds { get; init; }
@@ -639,393 +224,1488 @@ public record XcProxyConfiguration
   public required string SeriesCategoryId { get; init; }
   public required string TmdbApiKey { get; init; }
   public required string TmdbLanguage { get; init; }
-  public required string TmdbImageBase { get; init; }
-  public required string TmdbImageBackdrop { get; init; }
+  public required int TmdbConcurrency { get; init; }
   public required bool EnrichDetails { get; init; }
-  public required string MetaCacheFile { get; init; }
-  public required string PlaylistsDirectory { get; init; }
-  public required string StreamMode { get; init; } // "redirect" | "proxy"
-  public required int StreamChunkSize { get; init; }
-  public required bool CategoryPickFirst { get; init; }
   public required bool TmdbOnList { get; init; }
+  public required string PosterPreference { get; init; } // tmdb | m3u
+  public required string CategoryMode { get; init; } // default | genre
+  public required bool CategoryPickFirst { get; init; }
+  public required bool Dedupe { get; init; }
   public required IReadOnlyList<string> PreferredQualities { get; init; }
   public required IReadOnlyList<string> PreferredSources { get; init; }
+  /// <summary>Series groups that hold unrelated shows; the show name comes from the title there.</summary>
+  public required IReadOnlySet<string> CatchAllGroups { get; init; }
+  public required string MetaCacheFile { get; init; }
+  public required string PlaylistsDirectory { get; init; }
+  /// <summary>Empty when POSTGRES_HOST is unset: the unmatched table is then skipped.</summary>
+  public required string PostgresConnectionString { get; init; }
 
-  public static XcProxyConfiguration LoadFromEnvironment(IConfiguration envConfig)
+  public static XcProxyConfiguration LoadFromEnvironment(IConfiguration env) => new()
   {
-    return new XcProxyConfiguration
+    PostgresConnectionString = string.IsNullOrWhiteSpace(env["POSTGRES_HOST"]) ? "" : new Npgsql.NpgsqlConnectionStringBuilder
     {
-      Version = envConfig["XC_VERSION"] ?? "xcproxy-2025-09-09k14",
-      MovieM3uUrl = ( envConfig["MOVIE_M3U_URL"] ?? "" ).Trim(),
-      SeriesM3uUrl = ( envConfig["SERIES_M3U_URL"] ?? "" ).Trim(),
-      M3uUrlFallback = ( envConfig["M3U_URL"] ?? "" ).Trim(),
-      Username = envConfig["XC_USER"] ?? "U",
-      Password = envConfig["XC_PASS"] ?? "P",
-      CacheTtlSeconds = int.TryParse(envConfig["CACHE_TTL"], out var ttl) ? ttl : 900,
-      MovieCategoryId = envConfig["MOVIE_CAT_ID"] ?? "42926828",
-      SeriesCategoryId = envConfig["SERIES_CAT_ID"] ?? "42984329",
-      TmdbApiKey = ( envConfig["TMDB_API_KEY"] ?? "" ).Trim(),
-      TmdbLanguage = envConfig["TMDB_LANG"] ?? "en-US",
-      TmdbImageBase = envConfig["TMDB_IMG_BASE"] ?? "https://image.tmdb.org/t/p/w500",
-      TmdbImageBackdrop = envConfig["TMDB_IMG_BACKDROP"] ?? "https://image.tmdb.org/t/p/w780",
-      EnrichDetails = IsTruthy(envConfig["XC_ENRICH_DETAILS"]),
-      MetaCacheFile = envConfig["META_CACHE_FILE"] ?? "/cache/tmdb_cache.json",
-      PlaylistsDirectory = envConfig["PLAYLISTS_DIR"] ?? "/playlists",
-      StreamMode = ( envConfig["STREAM_MODE"] ?? "redirect" ).ToLowerInvariant(),
-      StreamChunkSize = int.TryParse(envConfig["STREAM_CHUNK"], out var chunk) ? chunk : 65536,
-      CategoryPickFirst = IsTruthy(envConfig["CATEGORY_PICK_FIRST"] ?? "true"),
-      TmdbOnList = IsTruthy(envConfig["TMDB_ON_LIST"]),
-      PreferredQualities = ParsePreferenceList(envConfig["PREF_QUALITY"], "2160p,1080p,720p,480p"),
-      PreferredSources = ParsePreferenceList(envConfig["PREF_SOURCE"], "remux,bluray,web,webrip,other"),
-    };
+      Host = env["POSTGRES_HOST"],
+      Port = int.TryParse(env["POSTGRES_PORT"], out var port) ? port : 5432,
+      Database = env["POSTGRES_DB"],
+      Username = env["POSTGRES_USER"],
+      Password = env["POSTGRES_PASSWORD"],
+      ApplicationName = "xcproxy",
+    }.ConnectionString,
+    M3uUrl = ( env["M3U_URL"] ?? "" ).Trim(),
+    MovieM3uUrl = ( env["MOVIE_M3U_URL"] ?? "" ).Trim(),
+    SeriesM3uUrl = ( env["SERIES_M3U_URL"] ?? "" ).Trim(),
+    Username = env["XC_USER"] ?? "U",
+    Password = env["XC_PASS"] ?? "P",
+    CacheTtlSeconds = int.TryParse(env["CACHE_TTL"], out var ttl) ? ttl : 14400,
+    MovieCategoryId = env["MOVIE_CAT_ID"] ?? "42926828",
+    SeriesCategoryId = env["SERIES_CAT_ID"] ?? "42984329",
+    TmdbApiKey = ( env["TMDB_API_KEY"] ?? "" ).Trim(),
+    TmdbLanguage = env["TMDB_LANG"] ?? "en-US",
+    TmdbConcurrency = int.TryParse(env["TMDB_CONCURRENCY"], out var c) && c > 0 ? c : 4,
+    EnrichDetails = IsTruthy(env["XC_ENRICH_DETAILS"] ?? "1"),
+    TmdbOnList = IsTruthy(env["TMDB_ON_LIST"]),
+    PosterPreference = ( env["POSTER_PREFERENCE"] ?? "tmdb" ).Trim().ToLowerInvariant(),
+    CategoryMode = ( env["CATEGORY_MODE"] ?? "genre" ).Trim().ToLowerInvariant(),
+    CategoryPickFirst = IsTruthy(env["CATEGORY_PICK_FIRST"] ?? "true"),
+    Dedupe = IsTruthy(env["DEDUPE"] ?? "true"),
+    PreferredQualities = ParseList(env["PREF_QUALITY"] ?? "2160p,1080p,720p,480p"),
+    PreferredSources = ParseList(env["PREF_SOURCE"] ?? "remux,bluray,web,webrip,other"),
+    CatchAllGroups = ParseList(env["SERIES_CATCHALL_GROUPS"] ?? "TV VOD").ToHashSet(StringComparer.OrdinalIgnoreCase),
+    MetaCacheFile = env["META_CACHE_FILE"] ?? "/cache/tmdb_cache.json",
+    PlaylistsDirectory = env["PLAYLISTS_DIR"] ?? "/playlists",
+  };
 
-    static bool IsTruthy(string? value) =>
-        !string.IsNullOrEmpty(value) && (
-        value.Equals("1", StringComparison.OrdinalIgnoreCase) ||
-        value.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-        value.Equals("yes", StringComparison.OrdinalIgnoreCase) ||
-        value.Equals("on", StringComparison.OrdinalIgnoreCase) );
+  static bool IsTruthy(string? v) => v?.Trim().ToLowerInvariant() is "1" or "true" or "yes" or "on";
 
-    static IReadOnlyList<string> ParsePreferenceList(string? value, string defaults)
+  static IReadOnlyList<string> ParseList(string v) =>
+    v.Split(',').Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0).ToList();
+}
+
+// ============================================
+// M3U READING
+// ============================================
+
+public enum EntryKind { Unknown, Movie, Series }
+
+/// <summary>One #EXTINF entry exactly as the provider wrote it.</summary>
+public sealed record M3uEntry(EntryKind Kind, string TvgId, string? Logo, string Group, string RawTitle, string Url)
+{
+  /// <summary>The provider's own id for the file: the last URL path segment.</summary>
+  public string ProviderId => Url.TrimEnd('/').Split('/')[^1].Split('?')[0];
+}
+
+public static partial class M3u
+{
+  [GeneratedRegex(@"\G\s*([\w-]+)=""([^""]*)""")]
+  private static partial Regex AttributeRegex();
+
+  [GeneratedRegex(@"^#EXTINF:\s*-?[\d.]+")]
+  private static partial Regex DurationRegex();
+
+  public static async IAsyncEnumerable<M3uEntry> ReadAsync(Stream stream, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+  {
+    using var reader = new StreamReader(stream);
+    (Dictionary<string, string> attrs, string title)? pending = null;
+    while (await reader.ReadLineAsync(ct) is { } line)
     {
-      var s = ( value ?? defaults ?? "" ).Trim();
-      return string.IsNullOrEmpty(s)
-          ? []
-          : s.Split(',')
-              .Select(x => x.Trim().ToLowerInvariant())
-              .Where(x => !string.IsNullOrEmpty(x))
-              .ToList()
-              .AsReadOnly();
+      line = line.Trim();
+      if (line.StartsWith("#EXTINF:", StringComparison.Ordinal))
+      {
+        pending = ParseExtinf(line);
+      }
+      else if (line.Length > 0 && !line.StartsWith('#') && pending is { } p)
+      {
+        pending = null;
+        var kind = p.attrs.GetValueOrDefault("tvg-type")?.ToLowerInvariant() switch
+        {
+          "movie" => EntryKind.Movie,
+          "series" => EntryKind.Series,
+          _ => line.Contains("/movie/", StringComparison.OrdinalIgnoreCase) ? EntryKind.Movie
+             : line.Contains("/series/", StringComparison.OrdinalIgnoreCase) ? EntryKind.Series
+             : EntryKind.Unknown,
+        };
+        var tvgId = p.attrs.GetValueOrDefault("tvg-id")?.Trim() ?? "";
+        if (tvgId == "0") tvgId = "";
+        var logo = p.attrs.GetValueOrDefault("tvg-logo") ?? p.attrs.GetValueOrDefault("tvg_logo");
+        yield return new M3uEntry(kind, tvgId, string.IsNullOrWhiteSpace(logo) ? null : logo,
+          p.attrs.GetValueOrDefault("group-title")?.Trim() ?? "", p.title, line);
+      }
     }
+  }
+
+  /// <summary>
+  /// Attributes are read one by one from after the duration, and the title is whatever
+  /// follows the comma after the last attribute, so commas inside group-title are safe.
+  /// </summary>
+  static (Dictionary<string, string> attrs, string title) ParseExtinf(string line)
+  {
+    var attrs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    var pos = DurationRegex().Match(line) is { Success: true } d ? d.Length : "#EXTINF:".Length;
+    for (var m = AttributeRegex().Match(line, pos); m.Success; m = AttributeRegex().Match(line, pos))
+    {
+      attrs[m.Groups[1].Value.ToLowerInvariant()] = m.Groups[2].Value;
+      pos = m.Index + m.Length;
+    }
+    var comma = line.IndexOf(',', pos);
+    var title = comma >= 0 ? line[( comma + 1 )..] : "";
+    return (attrs, Sanitize(title));
+  }
+
+  static string Sanitize(string s)
+  {
+    var sb = new StringBuilder(s.Length);
+    foreach (var ch in s)
+      if (!char.IsControl(ch)) sb.Append(ch);
+    return sb.ToString().Trim();
+  }
+
+  public static string Attr(string s) => s.Replace("\"", "'");
+}
+
+// ============================================
+// TITLE PARSING
+// ============================================
+
+public enum Numbering { SeasonEpisode, Daily, SeasonPack, None }
+
+/// <summary>What a release name says about itself.</summary>
+public sealed record ParsedEpisode(Numbering Numbering, int? Season, int? Episode, DateOnly? AirDate, string ShowPart, string EpisodeTitle);
+
+public static partial class Titles
+{
+  // S01E02, S2023E01, S01 E02, S01E01E02 (first episode wins)
+  [GeneratedRegex(@"(?i)\bS(\d{1,4})\s?E(\d{1,4})")]
+  private static partial Regex SeasonEpisodeRegex();
+
+  // 1x02
+  [GeneratedRegex(@"(?i)\b(\d{1,2})x(\d{2,3})\b")]
+  private static partial Regex CrossRegex();
+
+  // 2025 03 19, 2025.03.19, 2025-03-19
+  [GeneratedRegex(@"\b((?:19|20)\d{2})[ .-](0[1-9]|1[0-2])[ .-](0[1-9]|[12]\d|3[01])\b")]
+  private static partial Regex DailyRegex();
+
+  // "S02" or "Season 2" with no episode number: a whole-season file
+  [GeneratedRegex(@"(?i)\b(?:S(\d{1,2})|Season\s?(\d{1,2}))\b(?!\s?E\d)")]
+  private static partial Regex SeasonPackRegex();
+
+  // "Movie Title (2023) …"
+  [GeneratedRegex(@"^(?<title>.+?)\s*\((?<year>(?:19|20)\d{2})\)")]
+  private static partial Regex MovieYearRegex();
+
+  // A trailing year on a show name: "A Different World 2026"
+  [GeneratedRegex(@"^(?<name>.+?)\s+(?<year>(?:19|20)\d{2})$")]
+  private static partial Regex TrailingYearRegex();
+
+  // The release tail starts at the first technical token: "1080p HEVC x265-MeGusta …"
+  [GeneratedRegex(@"(?i)(?:^|\s)(?:\d{3,4}p|4k|uhd|hdr\d*|hdtv|web(?:[- ]?(?:dl|rip))?|blu-?ray|bdrip|brrip|dvdrip|hevc|x26[45]|h\.?26[45]|avc|av1|aac\d?|ddp?\d|dts|remux|proper|repack|internal|amzn|nf|dsnp|hmax|atvp|pcok|hulu|multi|dual)\b.*$")]
+  private static partial Regex ReleaseTailRegex();
+
+  [GeneratedRegex(@"\[[^\]]*\]")]
+  private static partial Regex BracketRegex();
+
+  // The provider's bracket tags that come from a substring match on the title, not the release.
+  [GeneratedRegex(@"(?i)\[(?:TS|TC|CAM)\]")]
+  private static partial Regex BogusTagRegex();
+
+  [GeneratedRegex(@"(?i)\b(?:hd-?cam|cam-?rip|cam|hd-?ts|telesync|ts|hd-?tc|telecine|tc|pdvd|predvd(?:rip)?|scr|screener|dvdscr)\b")]
+  private static partial Regex LowQualityRegex();
+
+  /// <summary>
+  /// True only when the release tail ("1080p HEVC x265-GRP …", after the title and episode
+  /// marker) names a cam/telesync/telecine/screener source. Titles such as "Court Cam" are safe.
+  /// </summary>
+  public static bool IsLowQuality(string raw)
+  {
+    var s = BracketRegex().Replace(raw, " ");
+    var tail = ReleaseTailRegex().Match(s);
+    return tail.Success && LowQualityRegex().IsMatch(tail.Value);
+  }
+
+  [GeneratedRegex(@"\s{2,}")]
+  private static partial Regex SpacesRegex();
+
+  [GeneratedRegex(@"[^a-z0-9]+")]
+  private static partial Regex NonAlnumRegex();
+
+  /// <summary>Removes "[1080p] [x265]" tags and everything from the first release token on.</summary>
+  public static string StripRelease(string s)
+  {
+    s = BracketRegex().Replace(s, " ");
+    s = ReleaseTailRegex().Replace(s, "");
+    s = s.Replace('.', ' ').Replace('_', ' ');
+    return SpacesRegex().Replace(s, " ").Trim(' ', '-', ':', '_');
+  }
+
+  /// <summary>Key for comparing names: "Brooklyn Nine-Nine" == "Brooklyn Nine Nine".</summary>
+  public static string Key(string s) => NonAlnumRegex().Replace(s.ToLowerInvariant().Replace("&", "and"), "");
+
+  public static (string Title, int? Year) ParseMovie(string raw)
+  {
+    var noBrackets = BracketRegex().Replace(raw, " ").Trim();
+    if (MovieYearRegex().Match(noBrackets) is { Success: true } m)
+      return (StripRelease(m.Groups["title"].Value), int.Parse(m.Groups["year"].Value));
+    var title = StripRelease(noBrackets);
+    if (TrailingYearRegex().Match(title) is { Success: true } t)
+      return (t.Groups["name"].Value, int.Parse(t.Groups["year"].Value));
+    return (title.Length > 0 ? title : raw, null);
+  }
+
+  public static bool LooksLikeMovie(string raw) => MovieYearRegex().IsMatch(BracketRegex().Replace(raw, " ").Trim());
+
+  public static ParsedEpisode ParseEpisode(string raw)
+  {
+    var s = BracketRegex().Replace(raw, " ").Trim();
+    if (SeasonEpisodeRegex().Match(s) is { Success: true } se)
+      return new(Numbering.SeasonEpisode, int.Parse(se.Groups[1].Value), int.Parse(se.Groups[2].Value), null,
+        s[..se.Index], StripRelease(s[( se.Index + se.Length )..]));
+    if (DailyRegex().Match(s) is { Success: true } d)
+    {
+      var date = new DateOnly(int.Parse(d.Groups[1].Value), int.Parse(d.Groups[2].Value), int.Parse(d.Groups[3].Value));
+      return new(Numbering.Daily, null, null, date, s[..d.Index], StripRelease(s[( d.Index + d.Length )..]));
+    }
+    if (CrossRegex().Match(s) is { Success: true } x)
+      return new(Numbering.SeasonEpisode, int.Parse(x.Groups[1].Value), int.Parse(x.Groups[2].Value), null,
+        s[..x.Index], StripRelease(s[( x.Index + x.Length )..]));
+    if (SeasonPackRegex().Match(s) is { Success: true } p)
+    {
+      var season = int.Parse(p.Groups[1].Success ? p.Groups[1].Value : p.Groups[2].Value);
+      return new(Numbering.SeasonPack, season, null, null, s[..p.Index], $"Season {season}");
+    }
+    var title = StripRelease(s);
+    return new(Numbering.None, null, null, null, title, title);
+  }
+
+  /// <summary>Show name (and year, if the name ends in one) from the part of a title before the episode marker.</summary>
+  public static (string Name, int? Year) ShowName(string showPart)
+  {
+    var name = StripRelease(showPart);
+    if (TrailingYearRegex().Match(name) is { Success: true } m)
+      return (m.Groups["name"].Value, int.Parse(m.Groups["year"].Value));
+    return (name, null);
+  }
+
+  public static string Quality(string raw)
+  {
+    var t = raw.ToLowerInvariant();
+    if (t.Contains("2160p") || Regex.IsMatch(t, @"\b(4k|uhd)\b")) return "2160p";
+    if (t.Contains("1080p")) return "1080p";
+    if (t.Contains("720p")) return "720p";
+    if (t.Contains("480p") || t.Contains("576p") || Regex.IsMatch(t, @"\bsd\b")) return "480p";
+    return "other";
+  }
+
+  static readonly (string Name, Regex Rx)[] SourcePatterns =
+  [
+    ("remux", new Regex(@"(?i)\bremux\b")),
+    ("bluray", new Regex(@"(?i)\bblu-?ray\b|\bbdrip\b|\bbrrip\b")),
+    ("webrip", new Regex(@"(?i)\bweb-?rip\b")),
+    ("web", new Regex(@"(?i)\bweb(-?dl)?\b")),
+    ("hdtv", new Regex(@"(?i)\bhdtv\b")),
+    ("dvd", new Regex(@"(?i)\bdvd(rip)?\b")),
+    ("cam", new Regex(@"(?i)\bcam\b")),
+    ("tc", new Regex(@"(?i)\btc\b")),
+    ("ts", new Regex(@"(?i)\bts\b")),
+  ];
+
+  public static string Source(string raw)
+  {
+    raw = BogusTagRegex().Replace(raw, " ");
+    foreach (var (name, rx) in SourcePatterns)
+      if (rx.IsMatch(raw)) return name;
+    return "other";
+  }
+
+  public static int Rank(string value, IReadOnlyList<string> preferred)
+  {
+    var i = preferred is List<string> l ? l.IndexOf(value) : preferred.ToList().IndexOf(value);
+    return i >= 0 ? i : preferred.Count + 5;
+  }
+
+  public static int StableId(string s) =>
+    Math.Abs(BitConverter.ToInt32(MD5.HashData(Encoding.UTF8.GetBytes(s)).AsSpan(12, 4)));
+}
+
+// ============================================
+// LIBRARY MODEL
+// ============================================
+
+public enum IdSource { Provider, Borrowed, Search, Override }
+
+public sealed record MovieItem(
+  int StreamId, string ProviderId, string Title, int? Year, string? ImdbId, int? TmdbId, IdSource IdSource,
+  string? Logo, string Quality, string Source, string RawTitle, string Url, string Ext, int Variants, string TvgId)
+{
+  /// <summary>Identity for de-duplication, the TMDb cache and vod_unmatched. Ignores overrides.</summary>
+  public string MatchKey => ImdbId ?? ( IdSource == IdSource.Provider && TmdbId is { } t ? $"tmdb{t}" : $"{Titles.Key(Title)}:{Year}" );
+  /// <summary>Cache key: changes when an override supplies an id, so the next lookup goes by id.</summary>
+  public string MetaKey => IdSource == IdSource.Override && TmdbId is { } o ? $"tmdb{o}" : MatchKey;
+}
+
+/// <summary>A reviewer's decision from vod_unmatched, keyed by (kind, match_key).</summary>
+public sealed record UnmatchedOverride(int? TmdbId, bool Ignored);
+
+/// <summary>One row of vod_unmatched.</summary>
+public sealed record UnmatchedRecord(
+  string Kind, string MatchKey, string Reason, string Title, int? Year, string RawTitle,
+  string TvgId, string GroupTitle, string? SeriesName, int Files);
+
+public sealed record EpisodeItem(
+  int Id, int SeriesId, Numbering Numbering, int Season, int Episode, DateOnly? AirDate,
+  string Title, string Quality, string Source, string? Logo, string Url, string Ext)
+{
+  public string Label => Numbering == Numbering.Daily && AirDate is { } d
+    ? $"{d:yyyy-MM-dd}"
+    : $"S{Season:00}E{Episode:00}";
+}
+
+public sealed record SeriesItem(
+  int SeriesId, string Key, string Name, int? TmdbId, string? ImdbId, int? Year, IdSource IdSource,
+  string? Logo, IReadOnlyList<EpisodeItem> Episodes, string TvgId, string GroupTitle)
+{
+  /// <summary>Cache key: by TMDb id whenever we have one (provider, borrowed or override).</summary>
+  public string MetaKey => TmdbId is { } t ? $"tmdb:{t}" : Key;
+}
+
+public sealed record LibraryStats(
+  int Entries, int LowQualityDropped, int IgnoredByReview, int Movies, int MovieVariantsDropped, int MoviesWithImdb,
+  int MoviesNeedingSearch, int MovieOverrides, int ReclassifiedAsMovie, int Series, int SeriesProviderId, int SeriesBorrowedId,
+  int SeriesNeedingSearch, int SeriesOverrides, int Episodes, int EpisodeVariantsDropped, int EpisodesWithoutNumber,
+  IReadOnlyDictionary<string, int> EpisodeNumbering, int UnknownKind);
+
+public sealed record LibrarySnapshot(
+  DateTimeOffset LoadedAt,
+  IReadOnlyList<MovieItem> Movies,
+  FrozenDictionary<int, MovieItem> MoviesById,
+  IReadOnlyList<SeriesItem> Series,
+  FrozenDictionary<int, SeriesItem> SeriesById,
+  FrozenDictionary<int, EpisodeItem> EpisodesById,
+  FrozenSet<string> DuplicateSeriesNames,
+  /// <summary>Found unusable while building (episodes with no number); TMDb misses are added by the warmer.</summary>
+  IReadOnlyList<UnmatchedRecord> Unmatched,
+  LibraryStats Stats);
+
+// ============================================
+// LIBRARY BUILDING
+// ============================================
+
+public static class LibraryBuilder
+{
+  static int? TmdbId(string tvgId) => int.TryParse(tvgId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
+  static string? ImdbId(string tvgId) => tvgId.StartsWith("tt", StringComparison.OrdinalIgnoreCase) ? tvgId.ToLowerInvariant() : null;
+  static string Ext(string url) =>
+    new[] { "m3u8", "mp4", "mkv", "ts", "avi" }.FirstOrDefault(e => url.Split('?')[0].EndsWith("." + e, StringComparison.OrdinalIgnoreCase)) ?? "mp4";
+
+  sealed record EpisodeDraft(string SeriesKey, string ShowName, int? ShowYear, int? TmdbId, string? ImdbId, IdSource IdSource, ParsedEpisode Parsed, M3uEntry Entry, bool FromCatchAll);
+
+  public static LibrarySnapshot Build(IReadOnlyList<M3uEntry> entries, XcProxyConfiguration cfg, DateTimeOffset now,
+    IReadOnlyDictionary<(string Kind, string MatchKey), UnmatchedOverride>? overrides = null)
+  {
+    overrides ??= new Dictionary<(string, string), UnmatchedOverride>();
+    var qualityOrder = cfg.PreferredQualities;
+    var sourceOrder = cfg.PreferredSources;
+    int Score(string raw) => Titles.Rank(Titles.Quality(raw), qualityOrder) * 100 + Titles.Rank(Titles.Source(raw), sourceOrder);
+    bool IsCatchAll(M3uEntry e) => e.Group.Length == 0 || cfg.CatchAllGroups.Contains(e.Group);
+    UnmatchedOverride? Override(string kind, string key) => overrides.GetValueOrDefault((kind, key));
+
+    // Show name -> TMDb ids, from every series entry the provider did tag. Lets untagged
+    // episodes in the catch-all group join the right show without a TMDb search.
+    var idsByShowKey = entries
+      .Where(e => e.Kind == EntryKind.Series && !IsCatchAll(e) && TmdbId(e.TvgId) is not null)
+      .GroupBy(e => Titles.Key(e.Group))
+      .ToDictionary(g => g.Key, g => g.Select(e => TmdbId(e.TvgId)!.Value).Distinct().ToList());
+
+    var movieDrafts = new List<M3uEntry>();
+    var episodeDrafts = new List<EpisodeDraft>();
+    int reclassified = 0, unknown = 0, lowQuality = 0, ignored = 0;
+
+    foreach (var e in entries)
+    {
+      if (Titles.IsLowQuality(e.RawTitle))
+      {
+        lowQuality++;
+        continue;
+      }
+      var kind = e.Kind;
+      ParsedEpisode? parsed = null;
+      if (kind == EntryKind.Unknown)
+      {
+        unknown++;
+        parsed = Titles.ParseEpisode(e.RawTitle);
+        kind = parsed.Numbering == Numbering.None ? EntryKind.Movie : EntryKind.Series;
+      }
+      if (kind == EntryKind.Movie)
+      {
+        movieDrafts.Add(e);
+        continue;
+      }
+
+      parsed ??= Titles.ParseEpisode(e.RawTitle);
+      var catchAll = IsCatchAll(e);
+
+      // A "Title (2016)" with no episode number, in the catch-all and without an id, is a movie filed as a series.
+      if (parsed.Numbering == Numbering.None && catchAll && e.TvgId.Length == 0 && Titles.LooksLikeMovie(e.RawTitle))
+      {
+        reclassified++;
+        movieDrafts.Add(e);
+        continue;
+      }
+
+      var (showName, showYear) = catchAll ? Titles.ShowName(parsed.ShowPart) : (e.Group, (int?)null);
+      if (showName.Length == 0) showName = e.Group.Length > 0 ? e.Group : parsed.EpisodeTitle;
+
+      var tmdb = TmdbId(e.TvgId);
+      var imdb = ImdbId(e.TvgId);
+      var source = IdSource.Provider;
+      if (tmdb is null && imdb is null)
+      {
+        if (idsByShowKey.TryGetValue(Titles.Key(showName), out var ids) && ids.Count == 1)
+        {
+          tmdb = ids[0];
+          source = IdSource.Borrowed;
+        }
+        else
+        {
+          source = IdSource.Search;
+        }
+      }
+      var key = tmdb is { } t ? $"tmdb:{t}" : imdb is { } i ? $"imdb:{i}" : $"name:{Titles.Key(showName)}:{showYear}";
+      episodeDrafts.Add(new EpisodeDraft(key, showName, showYear, tmdb, imdb, source, parsed, e, catchAll));
+    }
+
+    var unmatched = new List<UnmatchedRecord>();
+
+    // ---- Movies: one per title, best variant wins ----
+    var movies = new List<MovieItem>();
+    int movieVariantsDropped = 0, movieOverrides = 0;
+    var movieGroups = movieDrafts
+      .Select(e =>
+      {
+        var (title, year) = Titles.ParseMovie(e.RawTitle);
+        var imdb = ImdbId(e.TvgId);
+        var tmdb = e.Kind == EntryKind.Movie ? TmdbId(e.TvgId) : null;
+        return new MovieItem(Titles.StableId("movie:" + e.ProviderId), e.ProviderId, title, year, imdb, tmdb,
+          imdb is not null || tmdb is not null ? IdSource.Provider : IdSource.Search,
+          e.Logo, Titles.Quality(e.RawTitle), Titles.Source(e.RawTitle), e.RawTitle, e.Url, Ext(e.Url), 1, e.TvgId);
+      })
+      .GroupBy(m => cfg.Dedupe ? m.MatchKey : m.StreamId.ToString(CultureInfo.InvariantCulture));
+    foreach (var g in movieGroups)
+    {
+      var best = g.OrderBy(m => Score(m.RawTitle)).ThenBy(m => m.StreamId).First();
+      var count = g.Count();
+      movieVariantsDropped += count - 1;
+      best = best with { Variants = count, Logo = best.Logo ?? g.Select(m => m.Logo).FirstOrDefault(l => l is not null) };
+      switch (Override("movie", best.MatchKey))
+      {
+        case { Ignored: true }:
+          ignored++;
+          continue;
+        case { TmdbId: { } id }:
+          movieOverrides++;
+          best = best with { TmdbId = id, IdSource = IdSource.Override };
+          break;
+      }
+      movies.Add(best);
+    }
+    movies.Sort((a, b) => string.Compare(a.Title, b.Title, StringComparison.OrdinalIgnoreCase));
+
+    // ---- Series ----
+    var series = new List<SeriesItem>();
+    int episodeVariantsDropped = 0, seriesOverrides = 0, withoutNumber = 0;
+    var numbering = new Dictionary<string, int>();
+    foreach (var g in episodeDrafts.GroupBy(d => d.SeriesKey))
+    {
+      var drafts = g.ToList();
+      var first = drafts[0];
+      var seriesId = Titles.StableId("series:" + g.Key);
+      // Prefer the provider's group-title over a name parsed out of a release title.
+      var name = drafts.Where(d => !d.FromCatchAll).GroupBy(d => d.Entry.Group).OrderByDescending(x => x.Count()).Select(x => x.Key).FirstOrDefault()
+        ?? drafts.GroupBy(d => d.ShowName).OrderByDescending(x => x.Count()).First().Key;
+      var source = drafts.Any(d => d.IdSource == IdSource.Provider) ? IdSource.Provider : first.IdSource;
+
+      foreach (var d in drafts)
+        numbering[d.Parsed.Numbering.ToString()] = numbering.GetValueOrDefault(d.Parsed.Numbering.ToString()) + 1;
+
+      // Season packs and unnumbered specials cannot be placed in a season: not served, sent for review.
+      foreach (var d in drafts.Where(d => d.Parsed.Numbering is Numbering.SeasonPack or Numbering.None))
+      {
+        withoutNumber++;
+        if (Override("episode", d.Entry.ProviderId) is { Ignored: true }) { ignored++; continue; }
+        unmatched.Add(new UnmatchedRecord("episode", d.Entry.ProviderId,
+          d.Parsed.Numbering == Numbering.SeasonPack ? "season_pack" : "no_episode_number",
+          d.Parsed.EpisodeTitle, d.ShowYear, d.Entry.RawTitle, d.Entry.TvgId, d.Entry.Group, name, 1));
+      }
+
+      var episodes = new List<EpisodeItem>();
+      var byNumber = drafts
+        .Where(d => d.Parsed.Numbering is Numbering.SeasonEpisode or Numbering.Daily)
+        .GroupBy(d => d.Parsed.Numbering == Numbering.Daily
+          ? $"d:{d.Parsed.AirDate:yyyyMMdd}"
+          : $"e:{d.Parsed.Season}:{d.Parsed.Episode}");
+      foreach (var eg in byNumber)
+      {
+        var ordered = eg.OrderBy(d => Score(d.Entry.RawTitle)).ThenBy(d => d.Entry.ProviderId).ToList();
+        var keep = cfg.Dedupe ? ordered.Take(1).ToList() : ordered;
+        episodeVariantsDropped += ordered.Count - keep.Count;
+        foreach (var d in keep)
+        {
+          var p = d.Parsed;
+          var (season, episode) = p.Numbering == Numbering.Daily
+            ? (p.AirDate!.Value.Year, p.AirDate.Value.Month * 100 + p.AirDate.Value.Day) // replaced from TMDb air dates when known
+            : (p.Season!.Value, p.Episode!.Value);
+          episodes.Add(NewEpisode(d, seriesId, season, episode));
+        }
+      }
+      if (episodes.Count == 0)
+        continue;
+
+      var tmdbId = first.TmdbId;
+      var idSource = source;
+      switch (Override("series", g.Key))
+      {
+        case { Ignored: true }:
+          ignored++;
+          continue;
+        case { TmdbId: { } id }:
+          seriesOverrides++;
+          tmdbId = id;
+          idSource = IdSource.Override;
+          break;
+      }
+
+      episodes.Sort((a, b) => a.Season != b.Season ? a.Season.CompareTo(b.Season) : a.Episode.CompareTo(b.Episode));
+      series.Add(new SeriesItem(seriesId, g.Key, name, tmdbId, first.ImdbId, first.ShowYear, idSource,
+        drafts.Select(d => d.Entry.Logo).FirstOrDefault(l => l is not null), episodes, first.Entry.TvgId, first.Entry.Group));
+    }
+    series.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+
+    var episodesById = new Dictionary<int, EpisodeItem>();
+    foreach (var e in series.SelectMany(s => s.Episodes))
+      episodesById.TryAdd(e.Id, e);
+    var moviesById = new Dictionary<int, MovieItem>();
+    foreach (var m in movies)
+      moviesById.TryAdd(m.StreamId, m);
+    var seriesById = new Dictionary<int, SeriesItem>();
+    foreach (var s in series)
+      seriesById.TryAdd(s.SeriesId, s);
+
+    var stats = new LibraryStats(
+      Entries: entries.Count,
+      LowQualityDropped: lowQuality,
+      IgnoredByReview: ignored,
+      Movies: movies.Count,
+      MovieVariantsDropped: movieVariantsDropped,
+      MoviesWithImdb: movies.Count(m => m.ImdbId is not null),
+      MoviesNeedingSearch: movies.Count(m => m.IdSource == IdSource.Search),
+      MovieOverrides: movieOverrides,
+      ReclassifiedAsMovie: reclassified,
+      Series: series.Count,
+      SeriesProviderId: series.Count(s => s.IdSource == IdSource.Provider),
+      SeriesBorrowedId: series.Count(s => s.IdSource == IdSource.Borrowed),
+      SeriesNeedingSearch: series.Count(s => s.IdSource == IdSource.Search),
+      SeriesOverrides: seriesOverrides,
+      Episodes: episodesById.Count,
+      EpisodeVariantsDropped: episodeVariantsDropped,
+      EpisodesWithoutNumber: withoutNumber,
+      EpisodeNumbering: numbering,
+      UnknownKind: unknown);
+
+    return new LibrarySnapshot(now, movies, moviesById.ToFrozenDictionary(), series, seriesById.ToFrozenDictionary(),
+      episodesById.ToFrozenDictionary(),
+      series.GroupBy(s => Titles.Key(s.Name)).Where(g => g.Count() > 1).Select(g => g.Key).ToFrozenSet(),
+      unmatched,
+      stats);
+
+    EpisodeItem NewEpisode(EpisodeDraft d, int seriesId, int season, int episode) => new(
+      Titles.StableId("ep:" + d.Entry.ProviderId), seriesId, d.Parsed.Numbering, season, episode, d.Parsed.AirDate,
+      d.Parsed.EpisodeTitle, Titles.Quality(d.Entry.RawTitle), Titles.Source(d.Entry.RawTitle), d.Entry.Logo, d.Entry.Url, Ext(d.Entry.Url));
   }
 }
 
-class CacheHostedService(PlaylistData playlistData, TmdbEnricher tmdbEnricher, ILogger<CacheHostedService> logger) : BackgroundService
+/// <summary>Holds the current library; reloads in the background once it is older than CACHE_TTL.</summary>
+public sealed class VodLibrary(XcProxyConfiguration cfg, IHttpClientFactory http, UnmatchedStore store, ILogger<VodLibrary> logger)
+{
+  public const string HttpClientName = "m3u";
+  readonly SemaphoreSlim gate = new(1, 1);
+  LibrarySnapshot? current;
+  Task? refreshing;
+
+  public async Task<LibrarySnapshot> GetAsync(CancellationToken ct = default)
+  {
+    var snap = Volatile.Read(ref current);
+    if (snap is not null)
+    {
+      if (DateTimeOffset.UtcNow - snap.LoadedAt > TimeSpan.FromSeconds(cfg.CacheTtlSeconds))
+        StartBackgroundRefresh();
+      return snap;
+    }
+    await gate.WaitAsync(ct);
+    try
+    {
+      if (current is null)
+        Volatile.Write(ref current, await LoadAsync(ct));
+      return current!;
+    }
+    finally { gate.Release(); }
+  }
+
+  void StartBackgroundRefresh()
+  {
+    lock (gate)
+    {
+      if (refreshing is { IsCompleted: false }) return;
+      refreshing = Task.Run(async () =>
+      {
+        try { Volatile.Write(ref current, await LoadAsync(CancellationToken.None)); }
+        catch (Exception ex)
+        {
+          logger.LogError(ex, "Library refresh failed; keeping the previous library for another 10 minutes");
+          if (current is { } old)
+            Volatile.Write(ref current, old with { LoadedAt = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(cfg.CacheTtlSeconds) + TimeSpan.FromMinutes(10) });
+        }
+      });
+    }
+  }
+
+  async Task<LibrarySnapshot> LoadAsync(CancellationToken ct)
+  {
+    var urls = cfg.M3uUrl.Length > 0 ? [cfg.M3uUrl] : new[] { cfg.MovieM3uUrl, cfg.SeriesM3uUrl }.Where(u => u.Length > 0).Distinct().ToArray();
+    if (urls.Length == 0)
+      throw new InvalidOperationException("Set M3U_URL, or MOVIE_M3U_URL and SERIES_M3U_URL");
+
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    var client = http.CreateClient(HttpClientName);
+    var entries = new List<M3uEntry>();
+    var seenUrls = new HashSet<string>();
+    for (var i = 0; i < urls.Length; i++)
+    {
+      await using var stream = await client.GetStreamAsync(urls[i], ct);
+      var before = entries.Count;
+      await foreach (var e in M3u.ReadAsync(stream, ct))
+        if (seenUrls.Add(e.Url)) entries.Add(e);
+      // Never log the URL itself: it carries the provider credentials.
+      logger.LogInformation("Read {Count} entries from list {Index} of {Total}", entries.Count - before, i + 1, urls.Length);
+    }
+    var overrides = await store.LoadOverridesAsync(ct);
+    var snap = LibraryBuilder.Build(entries, cfg, DateTimeOffset.UtcNow, overrides);
+    logger.LogInformation("Library built in {Elapsed}: {@Stats}", sw.Elapsed, snap.Stats);
+    return snap;
+  }
+}
+
+// ============================================
+// TMDB METADATA (slim, cached)
+// ============================================
+
+public sealed record GenreRef(int Id, string Name);
+
+public sealed record MovieMeta(
+  int TmdbId, string? ImdbId, string Title, string? OriginalTitle, string? ReleaseDate, string? Overview,
+  string? PosterPath, string? BackdropPath, IReadOnlyList<GenreRef> Genres, double Rating, int? Runtime,
+  string Cast, string Director, string Country, string Certification, string Trailer);
+
+public sealed record SeasonRef(int Number, int Id, string Name, string? AirDate, int EpisodeCount, string? Overview, string? PosterPath);
+
+public sealed record SeriesMeta(
+  int TmdbId, string Name, string? OriginalName, string? FirstAirDate, string? Overview,
+  string? PosterPath, string? BackdropPath, IReadOnlyList<GenreRef> Genres, double Rating, int? EpisodeRuntime,
+  string Cast, string Creators, string Certification, string Trailer, IReadOnlyList<SeasonRef> Seasons);
+
+public sealed record EpisodeMeta(int Season, int Episode, string Name, string? Overview, string? AirDate, string? StillPath, int? Runtime, double Rating);
+
+public sealed record SeasonMeta(int Number, IReadOnlyList<EpisodeMeta> Episodes);
+
+/// <summary>Wraps cache values so a "TMDb has nothing" answer can be cached too.</summary>
+public sealed record Cached<T>(T? Value) where T : class;
+
+public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyConfiguration cfg, ILogger<TmdbMetadata> logger)
+{
+  const string V = "v2"; // bump when the cached record shapes change
+  static readonly TimeSpan MissTtl = TimeSpan.FromDays(1);
+  readonly SemaphoreSlim throttle = new(cfg.TmdbConcurrency);
+  long hits, misses, fetched, failures;
+  // Keys TMDb has answered "no match" for (from the cache or a fetch). Unknown keys are absent,
+  // so nothing is hidden before a lookup has actually happened.
+  readonly ConcurrentDictionary<string, byte> missing = new();
+
+  public bool Enabled => cfg.TmdbApiKey.Length > 0;
+
+  public object Stats() => new { enabled = Enabled, hits, misses, fetched, failures, knownMissing = missing.Count };
+
+  static string MovieKey(MovieItem m) => $"{V}:movie:{m.MetaKey}";
+  static string SeriesKey(SeriesItem s) => $"{V}:tv:{s.MetaKey}";
+
+  /// <summary>True once TMDb has said it has no match; such titles are not served.</summary>
+  public bool IsMissing(MovieItem m) => missing.ContainsKey(MovieKey(m));
+  public bool IsMissing(SeriesItem s) => missing.ContainsKey(SeriesKey(s));
+
+  public Task<MovieMeta?> GetMovieAsync(MovieItem m, bool fetch, CancellationToken ct) =>
+    GetAsync(MovieKey(m), fetch, TimeSpan.FromDays(7), c => FetchMovieAsync(m, c), ct);
+
+  public Task<SeriesMeta?> GetSeriesAsync(SeriesItem s, bool fetch, CancellationToken ct) =>
+    GetAsync(SeriesKey(s), fetch, TimeSpan.FromDays(1), c => FetchSeriesAsync(s, c), ct);
+
+  void Track(string key, object? value)
+  {
+    if (value is null) missing.TryAdd(key, 0);
+    else missing.TryRemove(key, out _);
+  }
+
+  public Task<SeasonMeta?> GetSeasonAsync(int tvId, int season, bool fetch, CancellationToken ct) =>
+    GetAsync($"{V}:tv:tmdb:{tvId}:s{season}", fetch, TimeSpan.FromDays(1), c => FetchSeasonAsync(tvId, season, c), ct);
+
+  async Task<T?> GetAsync<T>(string key, bool fetch, TimeSpan ttl, Func<CancellationToken, Task<T?>> factory, CancellationToken ct) where T : class
+  {
+    if (!Enabled) return null;
+    try
+    {
+      if (await cache.TryGetAsync<Cached<T>>(key, token: ct) is { HasValue: true } hit)
+      {
+        Interlocked.Increment(ref hits);
+        Track(key, hit.Value.Value);
+        return hit.Value.Value;
+      }
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+      logger.LogDebug(ex, "Unreadable cache entry {Key}; refetching", key);
+    }
+    Interlocked.Increment(ref misses);
+    if (!fetch) return null;
+
+    try
+    {
+      var value = await factory(ct);
+      Interlocked.Increment(ref fetched);
+      Track(key, value);
+      await cache.SetAsync(key, new Cached<T>(value), value is null ? MissTtl : ttl, token: ct);
+      return value;
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+      // Rate limits and network errors are not cached, so the next pass retries.
+      Interlocked.Increment(ref failures);
+      logger.LogWarning("TMDb lookup {Key} failed: {Error}", key, ex.Message);
+      return null;
+    }
+  }
+
+  async Task<TResult> Call<TResult>(Func<Task<TResult>> call, CancellationToken ct)
+  {
+    await throttle.WaitAsync(ct);
+    try { return await call(); }
+    finally { throttle.Release(); }
+  }
+
+  // ---- movies ----
+
+  async Task<MovieMeta?> FetchMovieAsync(MovieItem m, CancellationToken ct)
+  {
+    const MovieMethods methods = MovieMethods.Credits | MovieMethods.Videos | MovieMethods.ReleaseDates;
+    Movie? movie = null;
+    if (m.IdSource == IdSource.Override && m.TmdbId is { } overridden)
+      movie = await Call(() => client.GetMovieAsync(overridden, methods, ct), ct);
+    else if (m.ImdbId is { } imdb)
+      movie = await Call(() => client.GetMovieAsync(imdb, methods, ct), ct);
+    else if (m.TmdbId is { } tmdb)
+      movie = await Call(() => client.GetMovieAsync(tmdb, methods, ct), ct);
+    if (movie is null && await SearchMovieIdAsync(m.Title, m.Year, ct) is { } found)
+      movie = await Call(() => client.GetMovieAsync(found, methods, ct), ct);
+    return movie is null ? null : ToMeta(movie);
+  }
+
+  async Task<int?> SearchMovieIdAsync(string title, int? year, CancellationToken ct)
+  {
+    if (string.IsNullOrWhiteSpace(title)) return null;
+    var key = Titles.Key(title);
+    var results = ( await Call(() => client.SearchMovieAsync(title, year: year ?? 0, cancellationToken: ct), ct) )?.Results ?? [];
+    if (results.Count == 0 && year is not null)
+      results = ( await Call(() => client.SearchMovieAsync(title, cancellationToken: ct), ct) )?.Results ?? [];
+    bool YearOk(DateTime? d) => year is null || d is null || Math.Abs(d.Value.Year - year.Value) <= 1;
+    var pick = results.FirstOrDefault(r => YearOk(r.ReleaseDate) && ( Titles.Key(r.Title ?? "") == key || Titles.Key(r.OriginalTitle ?? "") == key ))
+      ?? results.FirstOrDefault(r => year is not null && YearOk(r.ReleaseDate));
+    return pick?.Id;
+  }
+
+  static MovieMeta ToMeta(Movie m) => new(
+    m.Id, m.ImdbId, m.Title ?? "", m.OriginalTitle, Date(m.ReleaseDate), m.Overview, m.PosterPath, m.BackdropPath,
+    m.Genres?.Select(g => new GenreRef(g.Id, g.Name ?? "")).ToList() ?? [], m.VoteAverage, m.Runtime,
+    string.Join(", ", m.Credits?.Cast?.OrderBy(c => c.Order).Take(12).Select(c => c.Name) ?? []),
+    string.Join(", ", m.Credits?.Crew?.Where(c => c.Job == "Director").Select(c => c.Name) ?? []),
+    m.ProductionCountries?.FirstOrDefault()?.Name ?? "",
+    m.ReleaseDates?.Results?.FirstOrDefault(r => r.Iso_3166_1 == "US")?.ReleaseDates?
+      .Select(r => r.Certification).FirstOrDefault(c => !string.IsNullOrEmpty(c)) ?? "",
+    Trailer(m.Videos?.Results));
+
+  // ---- series ----
+
+  async Task<SeriesMeta?> FetchSeriesAsync(SeriesItem s, CancellationToken ct)
+  {
+    var id = s.TmdbId;
+    if (id is null && s.ImdbId is { } imdb)
+      id = ( await Call(() => client.FindAsync(FindExternalSource.Imdb, imdb, ct), ct) )?.TvResults?.FirstOrDefault()?.Id;
+    id ??= await SearchSeriesIdAsync(s.Name, s.Year, ct);
+    if (id is not { } tvId) return null;
+    var tv = await Call(() => client.GetTvShowAsync(tvId, TvShowMethods.Credits | TvShowMethods.Videos | TvShowMethods.ContentRatings, cancellationToken: ct), ct);
+    return tv is null ? null : ToMeta(tv);
+  }
+
+  async Task<int?> SearchSeriesIdAsync(string name, int? year, CancellationToken ct)
+  {
+    if (string.IsNullOrWhiteSpace(name)) return null;
+    var key = Titles.Key(name);
+    var results = ( await Call(() => client.SearchTvShowAsync(name, firstAirDateYear: year ?? 0, cancellationToken: ct), ct) )?.Results ?? [];
+    var pick = results.FirstOrDefault(r => Titles.Key(r.Name ?? "") == key || Titles.Key(r.OriginalName ?? "") == key)
+      ?? results.FirstOrDefault();
+    return pick?.Id;
+  }
+
+  static SeriesMeta ToMeta(TvShow t) => new(
+    t.Id, t.Name ?? "", t.OriginalName, Date(t.FirstAirDate), t.Overview, t.PosterPath, t.BackdropPath,
+    t.Genres?.Select(g => new GenreRef(g.Id, g.Name ?? "")).ToList() ?? [], t.VoteAverage, t.EpisodeRunTime?.FirstOrDefault(),
+    string.Join(", ", t.Credits?.Cast?.OrderBy(c => c.Order).Take(12).Select(c => c.Name) ?? []),
+    string.Join(", ", t.CreatedBy?.Select(c => c.Name) ?? []),
+    t.ContentRatings?.Results?.FirstOrDefault(r => r.Iso_3166_1 == "US")?.Rating ?? "",
+    Trailer(t.Videos?.Results),
+    t.Seasons?.Select(s => new SeasonRef(s.SeasonNumber, s.Id, s.Name ?? $"Season {s.SeasonNumber}", Date(s.AirDate), s.EpisodeCount, s.Overview, s.PosterPath)).ToList() ?? []);
+
+  async Task<SeasonMeta?> FetchSeasonAsync(int tvId, int season, CancellationToken ct)
+  {
+    var s = await Call(() => client.GetTvSeasonAsync(tvId, season, cancellationToken: ct), ct);
+    if (s is null) return null;
+    return new SeasonMeta(season, s.Episodes?.Select(e => new EpisodeMeta(
+      e.SeasonNumber, e.EpisodeNumber, e.Name ?? "", e.Overview, Date(e.AirDate), e.StillPath, e.Runtime, e.VoteAverage)).ToList() ?? []);
+  }
+
+  static string? Date(DateTime? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+  static string Trailer(IEnumerable<TMDbLib.Objects.General.Video>? videos) =>
+    videos?.Where(v => v.Site == "YouTube").OrderByDescending(v => v.Type == "Trailer").Select(v => v.Key).FirstOrDefault() ?? "";
+}
+
+/// <summary>
+/// Walks the library and fills the TMDb cache so list endpoints never wait on TMDb, then
+/// writes everything that could not be matched to vod_unmatched.
+/// </summary>
+sealed class MetadataWarmer(VodLibrary library, TmdbMetadata metadata, UnmatchedStore store, XcProxyConfiguration cfg, ILogger<MetadataWarmer> logger) : BackgroundService
 {
   protected override async Task ExecuteAsync(CancellationToken stoppingToken)
   {
+    await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+    await store.EnsureSchemaAsync(stoppingToken);
     while (!stoppingToken.IsCancellationRequested)
     {
-      await foreach (var (movieItems, seriesItems) in AsyncEnumerable.Zip(
-        Infinite<MovieItem>(() => playlistData.LoadMoviesAsync(), 100, stoppingToken),
-        Infinite<SeriesItem>(() => playlistData.LoadSeriesAsync(), 20, stoppingToken),
-        (movieItems, seriesItems) => (movieItems, seriesItems)))
+      try
       {
-        logger.LogInformation(
-          "Starting enrichment cycle for {Movies} movies and {Series} series",
-          string.Join(", ", movieItems.Select(z => z.Title)),
-          string.Join(", ", seriesItems.Select(z => z.Info.SeriesName)));
-        foreach (var item in movieItems)
+        var lib = await library.GetAsync(stoppingToken);
+        var unmatched = new List<UnmatchedRecord>(lib.Unmatched);
+        if (!metadata.Enabled)
         {
-          try
-          {
-            await tmdbEnricher.SearchMovieAsync(item.Title, item.Year);
-          }
-          catch (OperationCanceledException)
-          {
-            // Graceful shutdown
-            logger.LogInformation("Cache maintenance task is stopping due to cancellation.");
-            break;
-          }
-          catch (Exception ex)
-          {
-            // Log any unexpected errors and continue with the next cycle
-            logger.LogError(ex, "An error occurred during cache maintenance.");
-          }
+          logger.LogWarning("TMDB_API_KEY is not set; serving provider metadata only");
         }
-        foreach (var item in seriesItems)
+        else
         {
-          try
+          var sw = System.Diagnostics.Stopwatch.StartNew();
+          var options = new ParallelOptions { MaxDegreeOfParallelism = cfg.TmdbConcurrency, CancellationToken = stoppingToken };
+          int seriesFound = 0, moviesFound = 0;
+          await Parallel.ForEachAsync(lib.Series, options, async (s, ct) =>
           {
-            await tmdbEnricher.SearchSeriesAsync(item.Info.SeriesName);
-          }
-          catch (OperationCanceledException)
+            if (await metadata.GetSeriesAsync(s, fetch: true, ct) is not null) Interlocked.Increment(ref seriesFound);
+          });
+          logger.LogInformation("Warmed {Found}/{Total} series in {Elapsed}", seriesFound, lib.Series.Count, sw.Elapsed);
+          await Parallel.ForEachAsync(lib.Movies, options, async (m, ct) =>
           {
-            // Graceful shutdown
-            logger.LogInformation("Cache maintenance task is stopping due to cancellation.");
-            break;
-          }
-          catch (Exception ex)
-          {
-            // Log any unexpected errors and continue with the next cycle
-            logger.LogError(ex, "An error occurred during cache maintenance.");
-          }
+            if (await metadata.GetMovieAsync(m, fetch: true, ct) is not null) Interlocked.Increment(ref moviesFound);
+          });
+          logger.LogInformation("Warmed {Found}/{Total} movies in {Elapsed}", moviesFound, lib.Movies.Count, sw.Elapsed);
+
+          unmatched.AddRange(lib.Movies.Where(metadata.IsMissing).Select(m => new UnmatchedRecord(
+            "movie", m.MatchKey, m.IdSource == IdSource.Override ? "override_not_found" : m.ImdbId is null ? "tmdb_search_no_match" : "tmdb_id_not_found",
+            m.Title, m.Year, m.RawTitle, m.TvgId, "", null, m.Variants)));
+          unmatched.AddRange(lib.Series.Where(metadata.IsMissing).Select(s => new UnmatchedRecord(
+            "series", s.Key, s.IdSource == IdSource.Override ? "override_not_found" : s.TmdbId is null ? "tmdb_search_no_match" : "tmdb_id_not_found",
+            s.Name, s.Year, s.Episodes.Count > 0 ? $"{s.Name} {s.Episodes[0].Label} {s.Episodes[0].Title}".Trim() : s.Name,
+            s.TvgId, s.GroupTitle, s.Name, s.Episodes.Count)));
         }
-        logger.LogInformation("Completed enrichment cycle for {Movies} movies and {Series} series", movieItems.Count, seriesItems.Count);
-
-        // Wait for a specified interval before the next maintenance cycle
-        await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken);
+        await store.SyncAsync(unmatched, stoppingToken);
       }
-    }
-
-    static async IAsyncEnumerable<ImmutableList<T>> Infinite<T>(Func<Task<FrozenSet<T>>> itemsFunc, int chunkSize, [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-      infinite:
-      var chunks = new Queue<IEnumerable<T>>(( await itemsFunc() ).Chunk(chunkSize));
-      while (chunks.Count > 0)
+      catch (OperationCanceledException) { return; }
+      catch (Exception ex)
       {
-        var chunk = chunks.Dequeue();
-        yield return chunk.ToImmutableList();
+        logger.LogError(ex, "Metadata warm-up pass failed");
       }
-      if (!cancellationToken.IsCancellationRequested)
-      {
-        await Task.Delay(TimeSpan.FromMinutes(2), cancellationToken);
-        goto infinite;
-      }
+      await Task.Delay(TimeSpan.FromSeconds(Math.Max(600, cfg.CacheTtlSeconds)), stoppingToken);
     }
   }
 }
 
-// ============================================
-// DATA MODELS
-// ============================================
-
-public class PlaylistData(M3uParser m3uParser, IFusionCache cache, XcProxyConfiguration config, TmdbEnricher tmdbClient)
+/// <summary>
+/// The review queue in Postgres. One row per thing xcproxy will not serve:
+///   kind       movie | series | episode
+///   match_key  movie: IMDb id or "titlekey:year"; series: "tmdb:N" / "imdb:tt…" / "name:key:year";
+///              episode: the provider's file id
+///   reason     no_episode_number | season_pack | tmdb_search_no_match | tmdb_id_not_found | override_not_found
+/// A row whose item is matched (or gone) on a later pass gets resolved_at, and is purged 30 days after.
+/// Reviewers write only override_tmdb_id, ignored and note; xcproxy owns every other column.
+/// </summary>
+public sealed class UnmatchedStore(XcProxyConfiguration cfg, ILogger<UnmatchedStore> logger)
 {
-  private FrozenDictionary<int, EpisodeItem>? episodeItems;
+  bool Enabled => cfg.PostgresConnectionString.Length > 0;
 
-  public async Task<FrozenSet<MovieItem>> LoadMoviesAsync()
-  {
-    return ( await cache.GetOrSetAsync("movies", ct => LoadMoviesInternalAsync(), TimeSpan.FromHours(3)) ).ToFrozenSet();
-  }
+  /// <summary>The last list written, for /unmatched.</summary>
+  public IReadOnlyList<UnmatchedRecord> Last { get; private set; } = [];
 
-  public async Task<FrozenSet<SeriesItem>> LoadSeriesAsync()
-  {
-    return ( await cache.GetOrSetAsync("series", ct => LoadSeriesInternalAsync(), TimeSpan.FromHours(3)) ).ToFrozenSet();
-  }
+  const string Schema = """
+    create table if not exists vod_unmatched (
+      kind             text        not null check (kind in ('movie', 'series', 'episode')),
+      match_key        text        not null,
+      reason           text        not null,
+      title            text        not null,
+      year             int,
+      raw_title        text        not null,
+      tvg_id           text        not null default '',
+      group_title      text        not null default '',
+      series_name      text,
+      files            int         not null default 1,
+      first_seen       timestamptz not null default now(),
+      last_seen        timestamptz not null default now(),
+      resolved_at      timestamptz,
+      -- reviewer columns: xcproxy reads these and never writes them
+      override_tmdb_id int,
+      ignored          boolean     not null default false,
+      note             text,
+      primary key (kind, match_key)
+    );
+    create index if not exists vod_unmatched_open on vod_unmatched (kind, reason) where resolved_at is null and not ignored;
+    comment on table vod_unmatched is 'VOD titles xcproxy does not serve. Set override_tmdb_id (TMDb movie or TV id) to match a row on the next load, or ignored=true to stop reporting it.';
+    """;
 
-  public async Task<FrozenDictionary<int, EpisodeItem>> LoadEpisodesAsync()
+  public async Task EnsureSchemaAsync(CancellationToken ct)
   {
-    var series = await LoadSeriesAsync();
-    return episodeItems ??= series.SelectMany(s => s.Seasons.Values).SelectMany(eps => eps).ToFrozenDictionary(z => z.Id);
-  }
-
-  async Task<HashSet<MovieItem>> LoadMoviesInternalAsync()
-  {
-    using var client = new HttpClient();
-    var result = await m3uParser.ParseMovies(await client.GetStreamAsync(config.MovieM3uUrl)).ToListAsync();
-    return result.ToHashSet();
-  }
-
-  async Task<HashSet<SeriesItem>> LoadSeriesInternalAsync()
-  {
-    using var client = new HttpClient();
-    var results = new List<SeriesItem>();
-    var set = ( await m3uParser.ParseSeries(await client.GetStreamAsync(config.SeriesM3uUrl)).ToListAsync() ).ToHashSet();
-    foreach (var item in set.GroupBy(z => z.series.SeriesId))
+    if (!Enabled)
     {
-      var seasons = item
-      .GroupBy(z => z.episode.Season)
-        .ToDictionary(
-          z => z.Key,
-          z => z.Select(z => z.episode).ToList() as IReadOnlyList<EpisodeItem>);
-      results.Add(new SeriesItem(item.First().series, seasons));
+      logger.LogWarning("POSTGRES_HOST is not set; unmatched titles are only visible at /unmatched");
+      return;
     }
-    return results.ToHashSet();
-  }
-
-  public async Task<IEnumerable<XtreamCategory>> GetMovieCategories()
-  {
     try
     {
-      if (await cache.TryGetAsync<List<XtreamCategory>>("movies_categories") is { HasValue: true, Value: var cached })
-      {
-        return cached.AsEnumerable();
-      }
+      await using var conn = await OpenAsync(ct);
+      await using var cmd = new Npgsql.NpgsqlCommand(Schema, conn);
+      await cmd.ExecuteNonQueryAsync(ct);
     }
-    catch (FusionCacheSerializationException)
+    catch (Exception ex) when (ex is not OperationCanceledException)
     {
-      // Cache is corrupted, ignore and rebuild
+      logger.LogError(ex, "Could not create vod_unmatched");
     }
-
-    var items = await LoadMoviesAsync();
-    var results = await items
-          .ToObservable()
-          .Select((it, index) => tmdbClient.SearchMovieAsync(it.Title, it.Year).ToObservable())
-          .Merge(3)
-          .SelectMany(z => z?.Genres ?? [])
-          .Select(z => new XtreamCategory(z.Id.ToString(), z.Name ?? "Unknown", "0", "movie"))
-          .Distinct(z => z.CategoryId)
-          .StartWith(new XtreamCategory(config.MovieCategoryId, "Uncategorized", "0", "movie"))
-          .ToAsyncEnumerable()
-          .OrderBy(z => z.CategoryName)
-          .ToListAsync();
-
-    cache.Set("movies_categories", results, TimeSpan.FromHours(1));
-
-    return results;
   }
-  public async Task<IEnumerable<XtreamCategory>> GetSeriesCategories()
+
+  public async Task<IReadOnlyDictionary<(string Kind, string MatchKey), UnmatchedOverride>> LoadOverridesAsync(CancellationToken ct)
   {
+    var result = new Dictionary<(string, string), UnmatchedOverride>();
+    if (!Enabled) return result;
     try
     {
-      if (await cache.TryGetAsync<List<XtreamCategory>>("series_categories") is { HasValue: true, Value: var cached })
-      {
-        return cached.AsEnumerable();
-      }
+      await using var conn = await OpenAsync(ct);
+      await using var cmd = new Npgsql.NpgsqlCommand(
+        "select kind, match_key, override_tmdb_id, ignored from vod_unmatched where override_tmdb_id is not null or ignored", conn);
+      await using var reader = await cmd.ExecuteReaderAsync(ct);
+      while (await reader.ReadAsync(ct))
+        result[(reader.GetString(0), reader.GetString(1))] = new UnmatchedOverride(reader.IsDBNull(2) ? null : reader.GetInt32(2), reader.GetBoolean(3));
+      logger.LogInformation("Loaded {Count} review decisions from vod_unmatched", result.Count);
     }
-    catch (FusionCacheSerializationException)
+    catch (Npgsql.PostgresException ex) when (ex.SqlState == "42P01")
     {
-      // Cache is corrupted, ignore and rebuild
+      // Table not created yet (first start): no decisions.
     }
-
-    var items = await LoadSeriesAsync();
-    var results = await items
-          .ToObservable()
-          .Select((it, index) => tmdbClient.SearchSeriesAsync(it.Info.SeriesName).ToObservable())
-          .Merge(3)
-          .SelectMany(z => z?.Genres ?? [])
-          .Select(z => new XtreamCategory(z.Id.ToString(), z.Name ?? "Unknown", "0", "series"))
-          .Distinct(z => z.CategoryId)
-          .StartWith(new XtreamCategory(config.SeriesCategoryId, "Uncategorized", "0", "series"))
-          .ToAsyncEnumerable()
-          .OrderBy(z => z.CategoryName)
-          .ToListAsync();
-
-    cache.Set("series_categories", results, TimeSpan.FromHours(1));
-
-    return results;
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+      logger.LogError(ex, "Could not read review decisions; loading without them");
+    }
+    return result;
   }
 
+  public async Task SyncAsync(IReadOnlyList<UnmatchedRecord> records, CancellationToken ct)
+  {
+    Last = records;
+    logger.LogInformation("Unmatched: {Count} ({Breakdown})", records.Count,
+      string.Join(", ", records.GroupBy(r => $"{r.Kind}/{r.Reason}").Select(g => $"{g.Key}={g.Count()}")));
+    if (!Enabled) return;
+
+    await using var conn = await OpenAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    await using (var create = new Npgsql.NpgsqlCommand(
+      "create temp table incoming (like vod_unmatched including defaults) on commit drop", conn, tx))
+      await create.ExecuteNonQueryAsync(ct);
+
+    await using (var copy = await conn.BeginBinaryImportAsync(
+      "copy incoming (kind, match_key, reason, title, year, raw_title, tvg_id, group_title, series_name, files) from stdin (format binary)", ct))
+    {
+      foreach (var r in records.DistinctBy(r => (r.Kind, r.MatchKey)))
+      {
+        await copy.StartRowAsync(ct);
+        await copy.WriteAsync(r.Kind, ct);
+        await copy.WriteAsync(r.MatchKey, ct);
+        await copy.WriteAsync(r.Reason, ct);
+        await copy.WriteAsync(r.Title, ct);
+        if (r.Year is { } y) await copy.WriteAsync(y, NpgsqlTypes.NpgsqlDbType.Integer, ct); else await copy.WriteNullAsync(ct);
+        await copy.WriteAsync(r.RawTitle, ct);
+        await copy.WriteAsync(r.TvgId, ct);
+        await copy.WriteAsync(r.GroupTitle, ct);
+        if (r.SeriesName is { } sn) await copy.WriteAsync(sn, ct); else await copy.WriteNullAsync(ct);
+        await copy.WriteAsync(r.Files, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+      }
+      await copy.CompleteAsync(ct);
+    }
+
+    await using (var merge = new Npgsql.NpgsqlCommand("""
+      insert into vod_unmatched as u (kind, match_key, reason, title, year, raw_title, tvg_id, group_title, series_name, files)
+      select kind, match_key, reason, title, year, raw_title, tvg_id, group_title, series_name, files from incoming
+      on conflict (kind, match_key) do update set
+        reason = excluded.reason, title = excluded.title, year = excluded.year, raw_title = excluded.raw_title,
+        tvg_id = excluded.tvg_id, group_title = excluded.group_title, series_name = excluded.series_name,
+        files = excluded.files, last_seen = now(), resolved_at = null;
+
+      update vod_unmatched u set resolved_at = now()
+       where resolved_at is null
+         and not exists (select 1 from incoming i where i.kind = u.kind and i.match_key = u.match_key);
+
+      delete from vod_unmatched
+       where resolved_at < now() - interval '30 days' and override_tmdb_id is null and not ignored;
+      """, conn, tx))
+      await merge.ExecuteNonQueryAsync(ct);
+
+    await tx.CommitAsync(ct);
+  }
+
+  async Task<Npgsql.NpgsqlConnection> OpenAsync(CancellationToken ct)
+  {
+    var conn = new Npgsql.NpgsqlConnection(cfg.PostgresConnectionString);
+    await conn.OpenAsync(ct);
+    return conn;
+  }
 }
 
-public record MovieItem(
-    int Number,
-    int StreamId,
-    string Title,
-    string? StreamIcon,
-    int? Year,
-    string CategoryId,
-    string ContainerExtension,
-    string DirectSource);
+// ============================================
+// XTREAM MAPPING: provider data + TMDb -> Xtream JSON
+// ============================================
 
-public record EpisodeItem(
-    int Id,
-    string Title,
-    int Season,
-    int Episode,
-    int SeriesId,
-    string? Poster,
-    string ContainerExtension,
-    string DirectSource);
+public sealed class XtreamMapper(VodLibrary library, TmdbMetadata metadata, XcProxyConfiguration cfg)
+{
+  static readonly DateTimeOffset StartTime = DateTimeOffset.UtcNow;
+  const string ImageBase = "https://image.tmdb.org/t/p/";
 
-public record SeriesInfo(
-    int SeriesId,
-    string SeriesName,
-    string? Poster);
+  static readonly IReadOnlyList<GenreRef> MovieGenres =
+  [
+    new(28, "Action"), new(12, "Adventure"), new(16, "Animation"), new(35, "Comedy"), new(80, "Crime"),
+    new(99, "Documentary"), new(18, "Drama"), new(10751, "Family"), new(14, "Fantasy"), new(36, "History"),
+    new(27, "Horror"), new(10402, "Music"), new(9648, "Mystery"), new(10749, "Romance"), new(878, "Science Fiction"),
+    new(10770, "TV Movie"), new(53, "Thriller"), new(10752, "War"), new(37, "Western"),
+  ];
 
-public record SeriesItem(
-    SeriesInfo Info,
-    IReadOnlyDictionary<int, IReadOnlyList<EpisodeItem>> Seasons);
+  static readonly IReadOnlyList<GenreRef> TvGenres =
+  [
+    new(10759, "Action & Adventure"), new(16, "Animation"), new(35, "Comedy"), new(80, "Crime"), new(99, "Documentary"),
+    new(18, "Drama"), new(10751, "Family"), new(10762, "Kids"), new(9648, "Mystery"), new(10763, "News"),
+    new(10764, "Reality"), new(10765, "Sci-Fi & Fantasy"), new(10766, "Soap"), new(10767, "Talk"),
+    new(10768, "War & Politics"), new(37, "Western"),
+  ];
+
+  bool GenreMode => cfg.CategoryMode == "genre";
+
+  public IEnumerable<XtreamCategory> MovieCategories() => Categories(MovieGenres, cfg.MovieCategoryId, "Movies", "movie");
+  public IEnumerable<XtreamCategory> SeriesCategories() => Categories(TvGenres, cfg.SeriesCategoryId, "Series", "series");
+
+  IEnumerable<XtreamCategory> Categories(IReadOnlyList<GenreRef> genres, string fallbackId, string fallbackName, string type)
+  {
+    if (!GenreMode)
+      return [new XtreamCategory(fallbackId, fallbackName, "0", type)];
+    return genres.OrderBy(g => g.Name)
+      .Select(g => new XtreamCategory(g.Id.ToString(CultureInfo.InvariantCulture), g.Name, "0", type))
+      .Prepend(new XtreamCategory(fallbackId, "Uncategorized", "0", type));
+  }
+
+  (string Primary, IReadOnlyList<string> All) CategoryIds(IReadOnlyList<GenreRef>? genres, string fallbackId)
+  {
+    if (!GenreMode || genres is not { Count: > 0 })
+      return (fallbackId, [fallbackId]);
+    var all = genres.Select(g => g.Id.ToString(CultureInfo.InvariantCulture)).ToList();
+    var primary = cfg.CategoryPickFirst ? genres.OrderBy(g => g.Name).First().Id.ToString(CultureInfo.InvariantCulture) : all[0];
+    return (primary, all);
+  }
+
+  string Poster(string? tmdbPath, string? providerLogo) =>
+    cfg.PosterPreference == "m3u"
+      ? providerLogo ?? Image("w500", tmdbPath) ?? ""
+      : Image("w500", tmdbPath) ?? providerLogo ?? "";
+
+  static string? Image(string size, string? path) => string.IsNullOrEmpty(path) ? null : ImageBase + size + path;
+  static IReadOnlyList<string> Backdrops(string? path) => Image("w780", path) is { } b ? [b] : [];
+  static string Rating(double? r) => ( r ?? 0 ).ToString("0.0", CultureInfo.InvariantCulture);
+  static string Plot(string? s) => s is null ? "" : s.Length > 1000 ? s[..1000] : s;
+  static string Unix(string? date) =>
+    DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d)
+      ? new DateTimeOffset(d).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)
+      : StartTime.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+  static string Duration(int? minutes) => minutes is { } m ? TimeSpan.FromMinutes(m).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture) : "";
+  static int? YearOf(string? date) => date is { Length: >= 4 } && int.TryParse(date[..4], out var y) ? y : null;
+
+  async Task<TOut[]> MapAll<TIn, TOut>(IReadOnlyList<TIn> items, Func<TIn, CancellationToken, Task<TOut>> map, CancellationToken ct)
+  {
+    var results = new TOut[items.Count];
+    await Parallel.ForEachAsync(Enumerable.Range(0, items.Count), new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = ct },
+      async (i, c) => results[i] = await map(items[i], c));
+    return results;
+  }
+
+  // ---- movies ----
+
+  public async Task<IReadOnlyList<XtreamVodStream>> VodStreamsAsync(string? categoryId, int? limit, CancellationToken ct)
+  {
+    var lib = await library.GetAsync(ct);
+    var streams = await MapAll(lib.Movies, async (m, c) =>
+    {
+      var md = await metadata.GetMovieAsync(m, cfg.TmdbOnList, c);
+      return metadata.IsMissing(m) ? null : VodStream(m, md);
+    }, ct);
+    IEnumerable<XtreamVodStream> result = streams.OfType<XtreamVodStream>();
+    if (!string.IsNullOrEmpty(categoryId) && categoryId != "0")
+      result = result.Where(s => s.CategoryIds.Contains(categoryId));
+    if (limit is > 0)
+      result = result.Take(limit.Value);
+    return result.ToList();
+  }
+
+  XtreamVodStream VodStream(MovieItem m, MovieMeta? md)
+  {
+    var (cat, cats) = CategoryIds(md?.Genres, cfg.MovieCategoryId);
+    return new XtreamVodStream(
+      m.StreamId, cat, cats,
+      Name: md?.Title is { Length: > 0 } t ? t : m.Title,
+      Title: md?.Title is { Length: > 0 } t2 ? t2 : m.Title,
+      Year: YearOf(md?.ReleaseDate) ?? m.Year,
+      StreamType: "movie",
+      StreamIcon: Poster(md?.PosterPath, m.Logo),
+      Rating: Rating(md?.Rating),
+      Added: Unix(md?.ReleaseDate),
+      Plot: Plot(md?.Overview),
+      Cast: md?.Cast ?? "",
+      Director: md?.Director ?? "",
+      Genre: string.Join(", ", md?.Genres.Select(g => g.Name) ?? []),
+      YoutubeTrailer: md?.Trailer ?? "",
+      EpisodeRunTime: ( md?.Runtime ?? 0 ) * 60,
+      ReleaseDate: md?.ReleaseDate ?? ( m.Year is { } y ? $"{y}-01-01" : "" ),
+      ContainerExtension: m.Ext,
+      DirectSource: "",
+      CustomSid: "",
+      TmdbId: ( md?.TmdbId ?? m.TmdbId )?.ToString(CultureInfo.InvariantCulture) ?? "");
+  }
+
+  public async Task<XtreamVodDetail?> VodInfoAsync(int vodId, CancellationToken ct)
+  {
+    var lib = await library.GetAsync(ct);
+    if (lib.MoviesById.GetValueOrDefault(vodId) is not { } m) return null;
+    var md = await metadata.GetMovieAsync(m, cfg.EnrichDetails, ct);
+    var stream = VodStream(m, md);
+    var poster = Poster(md?.PosterPath, m.Logo);
+    var info = new XtreamVodInfo(
+      Actors: md?.Cast ?? "",
+      StreamId: m.StreamId,
+      Age: md?.Certification ?? "",
+      BackdropPath: Backdrops(md?.BackdropPath),
+      Bitrate: 0,
+      Cast: md?.Cast ?? "",
+      Country: md?.Country ?? "",
+      CoverBig: poster,
+      Description: Plot(md?.Overview),
+      Director: md?.Director ?? "",
+      Duration: Duration(md?.Runtime),
+      DurationSecs: ( md?.Runtime ?? 0 ) * 60,
+      EpisodeRunTime: ( md?.Runtime ?? 0 ) * 60,
+      Genre: stream.Genre,
+      MovieImage: poster,
+      MpaaRating: md?.Certification ?? "",
+      Name: stream.Name,
+      OName: md?.OriginalTitle ?? stream.Name,
+      Plot: Plot(md?.Overview),
+      Rating: stream.Rating,
+      ReleaseDate: stream.ReleaseDate,
+      TmdbId: md?.TmdbId ?? 0,
+      YoutubeTrailer: md?.Trailer ?? "",
+      Video: new { quality = m.Quality, source = m.Source, variants = m.Variants });
+    return new XtreamVodDetail(info, stream);
+  }
+
+  // ---- series ----
+
+  string SeriesName(LibrarySnapshot lib, SeriesItem s, SeriesMeta? md)
+  {
+    var name = md?.Name is { Length: > 0 } n ? n : s.Name;
+    // Two shows sharing a name (Frasier 1993 and 2023) get their first-air year appended.
+    if (lib.DuplicateSeriesNames.Contains(Titles.Key(s.Name)) && ( YearOf(md?.FirstAirDate) ?? s.Year ) is { } y)
+      name = $"{name} ({y})";
+    return name;
+  }
+
+  public async Task<IReadOnlyList<XtreamSeriesStream>> SeriesListAsync(string? categoryId, int? limit, CancellationToken ct)
+  {
+    var lib = await library.GetAsync(ct);
+    var list = await MapAll(lib.Series, async (s, c) =>
+    {
+      var md = await metadata.GetSeriesAsync(s, cfg.TmdbOnList, c);
+      return metadata.IsMissing(s) ? null : SeriesStream(lib, s, md);
+    }, ct);
+    IEnumerable<XtreamSeriesStream> result = list.OfType<XtreamSeriesStream>();
+    if (!string.IsNullOrEmpty(categoryId) && categoryId != "0")
+      result = result.Where(s => s.CategoryIds.Contains(categoryId));
+    if (limit is > 0)
+      result = result.Take(limit.Value);
+    return result.ToList();
+  }
+
+  XtreamSeriesStream SeriesStream(LibrarySnapshot lib, SeriesItem s, SeriesMeta? md)
+  {
+    var (cat, cats) = CategoryIds(md?.Genres, cfg.SeriesCategoryId);
+    var lastAdded = s.Episodes.Select(e => e.AirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Max();
+    return new XtreamSeriesStream(
+      s.SeriesId,
+      SeriesName(lib, s, md),
+      Backdrops(md?.BackdropPath),
+      cat, cats,
+      Cover: Poster(md?.PosterPath, s.Logo),
+      Cast: md?.Cast ?? "",
+      Director: md?.Creators ?? "",
+      Genre: string.Join(", ", md?.Genres.Select(g => g.Name) ?? []),
+      Plot: Plot(md?.Overview),
+      EpisodeRunTime: md?.EpisodeRuntime?.ToString(CultureInfo.InvariantCulture) ?? "",
+      ReleaseDate: md?.FirstAirDate ?? ( s.Year is { } y ? $"{y}-01-01" : "" ),
+      LastModified: Unix(lastAdded ?? md?.FirstAirDate),
+      Rating: Rating(md?.Rating),
+      YoutubeTrailer: md?.Trailer ?? "",
+      TmdbId: ( md?.TmdbId ?? s.TmdbId )?.ToString(CultureInfo.InvariantCulture) ?? "");
+  }
+
+  public async Task<XtreamSeriesDetail?> SeriesInfoAsync(int seriesId, CancellationToken ct)
+  {
+    var lib = await library.GetAsync(ct);
+    if (lib.SeriesById.GetValueOrDefault(seriesId) is not { } s) return null;
+    var md = await metadata.GetSeriesAsync(s, cfg.EnrichDetails, ct);
+    var info = SeriesStream(lib, s, md);
+
+    // TMDb seasons we will need: every numbered season, plus the seasons that could hold a dated episode.
+    var seasonMeta = new ConcurrentDictionary<int, SeasonMeta>();
+    if (md is not null)
+    {
+      var wanted = s.Episodes.Where(e => e.Numbering == Numbering.SeasonEpisode).Select(e => e.Season).ToHashSet();
+      foreach (var d in s.Episodes.Where(e => e.Numbering == Numbering.Daily && e.AirDate is not null).Select(e => e.AirDate!.Value).Distinct())
+        foreach (var sn in CandidateSeasons(md, d))
+          wanted.Add(sn);
+      wanted.IntersectWith(md.Seasons.Select(x => x.Number));
+      await Parallel.ForEachAsync(wanted, new ParallelOptions { MaxDegreeOfParallelism = cfg.TmdbConcurrency, CancellationToken = ct }, async (sn, c) =>
+      {
+        if (await metadata.GetSeasonAsync(md.TmdbId, sn, cfg.EnrichDetails, c) is { } sm)
+          seasonMeta[sn] = sm;
+      });
+    }
+    var byAirDate = seasonMeta.Values.SelectMany(x => x.Episodes)
+      .Where(e => e.AirDate is not null)
+      .GroupBy(e => e.AirDate!)
+      .ToDictionary(g => g.Key, g => g.First());
+
+    // Final numbering: dated episodes take TMDb's season/episode when an episode aired that day.
+    var resolved = new List<(EpisodeItem Item, int Season, int Episode, EpisodeMeta? Meta)>();
+    var taken = new HashSet<(int, int)>();
+    foreach (var e in s.Episodes.Where(e => e.Numbering != Numbering.Daily))
+    {
+      var em = seasonMeta.GetValueOrDefault(e.Season)?.Episodes.FirstOrDefault(x => x.Episode == e.Episode);
+      resolved.Add((e, e.Season, e.Episode, em));
+      taken.Add((e.Season, e.Episode));
+    }
+    foreach (var e in s.Episodes.Where(e => e.Numbering == Numbering.Daily))
+    {
+      var date = e.AirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+      if (date is not null && byAirDate.TryGetValue(date, out var em) && taken.Add((em.Season, em.Episode)))
+        resolved.Add((e, em.Season, em.Episode, em));
+      else
+        resolved.Add((e, e.Season, e.Episode, null));
+    }
+
+    var episodes = new Dictionary<string, IReadOnlyList<XtreamSeriesEpisode>>();
+    var seasons = new List<XtreamSeriesSeason>();
+    foreach (var g in resolved.GroupBy(r => r.Season).OrderBy(g => g.Key))
+    {
+      var sref = md?.Seasons.FirstOrDefault(x => x.Number == g.Key);
+      var cover = Image("w500", sref?.PosterPath) ?? info.Cover;
+      seasons.Add(new XtreamSeriesSeason(
+        sref?.AirDate ?? "", sref?.EpisodeCount ?? g.Count(), sref?.Id ?? g.Key,
+        sref?.Name ?? ( g.Key == 0 ? "Specials" : $"Season {g.Key}" ), Plot(sref?.Overview), g.Key, cover, cover));
+      episodes[g.Key.ToString(CultureInfo.InvariantCulture)] = g.OrderBy(r => r.Episode).Select(r => new XtreamSeriesEpisode(
+        Id: r.Item.Id.ToString(CultureInfo.InvariantCulture),
+        SeriesId: s.SeriesId,
+        EpisodeNum: r.Episode,
+        Season: r.Season,
+        Title: EpisodeTitle(r.Item, r.Season, r.Episode, r.Meta),
+        Added: Unix(r.Meta?.AirDate ?? r.Item.AirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+        ContainerExtension: r.Item.Ext,
+        DirectSource: "",
+        CustomSid: "",
+        Subtitles: [],
+        Info: new XtreamEpisodeInfo(
+          TmdbId: md?.TmdbId ?? 0,
+          ReleaseDate: r.Meta?.AirDate ?? r.Item.AirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "",
+          Plot: Plot(r.Meta?.Overview),
+          DurationSecs: ( r.Meta?.Runtime ?? md?.EpisodeRuntime ?? 0 ) * 60,
+          Duration: Duration(r.Meta?.Runtime ?? md?.EpisodeRuntime),
+          MovieImage: Image("w300", r.Meta?.StillPath) ?? r.Item.Logo ?? info.Cover,
+          Rating: Rating(r.Meta?.Rating),
+          Season: r.Season.ToString(CultureInfo.InvariantCulture)))).ToList();
+    }
+    return new XtreamSeriesDetail(episodes, info, seasons);
+  }
+
+  static IEnumerable<int> CandidateSeasons(SeriesMeta md, DateOnly date)
+  {
+    var d = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    // The season that started most recently before the date, and the one before it (late-season overlap).
+    return md.Seasons.Where(x => x.Number > 0 && x.AirDate is not null && string.CompareOrdinal(x.AirDate, d) <= 0)
+      .OrderByDescending(x => x.AirDate).Take(2).Select(x => x.Number);
+  }
+
+  static string EpisodeTitle(EpisodeItem e, int season, int episode, EpisodeMeta? em)
+  {
+    var name = em?.Name is { Length: > 0 } n && !n.StartsWith("Episode ", StringComparison.Ordinal) ? n
+      : e.Title.Length > 0 ? e.Title
+      : em?.Name ?? "";
+    var label = e.Numbering == Numbering.Daily && em is null && e.AirDate is { } d
+      ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+      : $"S{season:00}E{episode:00}";
+    return name.Length > 0 ? $"{label} - {name}" : label;
+  }
+
+  // ---- account ----
+
+  public async Task<object> DefaultResponseAsync(CancellationToken ct)
+  {
+    await library.GetAsync(ct);
+    return new
+    {
+      user_info = new UserInfo(1, "Active", cfg.Username, cfg.Password, 0, 1, 0,
+        StartTime.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
+        StartTime.AddYears(10).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
+        "hello from k8s", ["m3u8", "ts", "mp4", "mkv"]),
+      server_info = new ServerInfo("xcproxy.${CLUSTER_DOMAIN}", "443", "443", "https", "0", "UTC",
+        DateTimeOffset.UtcNow.ToUnixTimeSeconds(), DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), true, 2),
+      categories = new { live = Array.Empty<XtreamCategory>(), movie = MovieCategories(), series = SeriesCategories() },
+      available_channels = Array.Empty<string>(),
+    };
+  }
+}
+
+// ============================================
+// XTREAM WIRE FORMAT
+// ============================================
 
 public record XtreamCategory(
-    [property: JsonPropertyName("category_id")] string CategoryId,
-    [property: JsonPropertyName("category_name")] string CategoryName,
-    [property: JsonPropertyName("parent_id")] string ParentId,
-    [property: JsonPropertyName("type")] string Type);
+  [property: JsonPropertyName("category_id")] string CategoryId,
+  [property: JsonPropertyName("category_name")] string CategoryName,
+  [property: JsonPropertyName("parent_id")] string ParentId,
+  [property: JsonPropertyName("type")] string Type);
 
 public record XtreamChannel(
-    [property: JsonPropertyName("stream_id")] int StreamId,
-    [property: JsonPropertyName("stream_type")] string StreamType,
-    [property: JsonPropertyName("category_id")] string CategoryId,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("stream_url")] string StreamUrl,
-    [property: JsonPropertyName("stream_icon")] string StreamIcon);
+  [property: JsonPropertyName("stream_id")] int StreamId,
+  [property: JsonPropertyName("stream_type")] string StreamType,
+  [property: JsonPropertyName("category_id")] string CategoryId,
+  [property: JsonPropertyName("name")] string Name,
+  [property: JsonPropertyName("stream_url")] string StreamUrl,
+  [property: JsonPropertyName("stream_icon")] string StreamIcon);
 
 public record XtreamVodStream(
-
-    [property: JsonPropertyName("stream_id")] int StreamId,
-    [property: JsonPropertyName("category_id")] string CategoryId,
-    [property: JsonPropertyName("category_ids")] IReadOnlyList<string> CategoryIds,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("title")] string Title,
-    [property: JsonPropertyName("year")] int? Year,
-    [property: JsonPropertyName("stream_type")] string StreamType,
-    [property: JsonPropertyName("stream_icon")] string StreamIcon,
-    [property: JsonPropertyName("rating")] string Rating,
-    [property: JsonPropertyName("added")] string Added,
-    [property: JsonPropertyName("plot")] string Plot,
-    [property: JsonPropertyName("cast")] string Cast,
-    [property: JsonPropertyName("director")] string Director,
-    [property: JsonPropertyName("genre")] string Genre,
-    [property: JsonPropertyName("youtube_trailer")] string YoutubeTrailer,
-    [property: JsonPropertyName("episode_run_time")] int EpisodeRunTime,
-    [property: JsonPropertyName("release_date")] string ReleaseDate,
-    [property: JsonPropertyName("container_extension")] string ContainerExtension,
-    [property: JsonPropertyName("direct_source")] string DirectSource,
-    [property: JsonPropertyName("custom_sid")] string CustomSid)
+  [property: JsonPropertyName("stream_id")] int StreamId,
+  [property: JsonPropertyName("category_id")] string CategoryId,
+  [property: JsonPropertyName("category_ids")] IReadOnlyList<string> CategoryIds,
+  [property: JsonPropertyName("name")] string Name,
+  [property: JsonPropertyName("title")] string Title,
+  [property: JsonPropertyName("year")] int? Year,
+  [property: JsonPropertyName("stream_type")] string StreamType,
+  [property: JsonPropertyName("stream_icon")] string StreamIcon,
+  [property: JsonPropertyName("rating")] string Rating,
+  [property: JsonPropertyName("added")] string Added,
+  [property: JsonPropertyName("plot")] string Plot,
+  [property: JsonPropertyName("cast")] string Cast,
+  [property: JsonPropertyName("director")] string Director,
+  [property: JsonPropertyName("genre")] string Genre,
+  [property: JsonPropertyName("youtube_trailer")] string YoutubeTrailer,
+  [property: JsonPropertyName("episode_run_time")] int EpisodeRunTime,
+  [property: JsonPropertyName("release_date")] string ReleaseDate,
+  [property: JsonPropertyName("container_extension")] string ContainerExtension,
+  [property: JsonPropertyName("direct_source")] string DirectSource,
+  [property: JsonPropertyName("custom_sid")] string CustomSid,
+  [property: JsonPropertyName("tmdb")] string TmdbId)
 {
-  [property: JsonPropertyName("releasedate")]
-  public string OtherReleasedate => ReleaseDate;
-  [property: JsonPropertyName("num")]
-  public int Num => StreamId;
-  [property: JsonPropertyName("rating_5based")]
-  public double Rating5Based => double.Parse(Rating) / 2.0;
-
+  [JsonPropertyName("releasedate")] public string OtherReleaseDate => ReleaseDate;
+  [JsonPropertyName("num")] public int Num => StreamId;
+  [JsonPropertyName("rating_5based")] public double Rating5Based => double.Parse(Rating, CultureInfo.InvariantCulture) / 2.0;
 }
 
 public record XtreamVodInfo(
-    [property: JsonPropertyName("actors")] string Actors,
-    [property: JsonPropertyName("stream_id")] int StreamId,
-    [property: JsonPropertyName("age")] string Age,
-    [property: JsonPropertyName("backdrop_path")] IReadOnlyList<string> BackdropPath,
-    [property: JsonPropertyName("bitrate")] int Bitrate,
-    [property: JsonPropertyName("cast")] string Cast,
-    [property: JsonPropertyName("country")] string Country,
-    [property: JsonPropertyName("cover_big")] string CoverBig,
-    [property: JsonPropertyName("description")] string Description,
-    [property: JsonPropertyName("director")] string Director,
-    [property: JsonPropertyName("duration")] string Duration,
-    [property: JsonPropertyName("duration_secs")] int DurationSecs,
-    [property: JsonPropertyName("episode_run_time")] int EpisodeRunTime,
-    [property: JsonPropertyName("genre")] string Genre,
-    [property: JsonPropertyName("movie_image")] string MovieImage,
-    [property: JsonPropertyName("mpaa_rating")] string MpaaRating,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("o_name")] string OName,
-    [property: JsonPropertyName("plot")] string Plot,
-    [property: JsonPropertyName("rating")] string Rating,
-    [property: JsonPropertyName("release_date")] string ReleaseDate,
-    [property: JsonPropertyName("tmdb_id")] int TmdbId,
-    [property: JsonPropertyName("youtube_trailer")] string? YoutubeTrailer)
+  [property: JsonPropertyName("actors")] string Actors,
+  [property: JsonPropertyName("stream_id")] int StreamId,
+  [property: JsonPropertyName("age")] string Age,
+  [property: JsonPropertyName("backdrop_path")] IReadOnlyList<string> BackdropPath,
+  [property: JsonPropertyName("bitrate")] int Bitrate,
+  [property: JsonPropertyName("cast")] string Cast,
+  [property: JsonPropertyName("country")] string Country,
+  [property: JsonPropertyName("cover_big")] string CoverBig,
+  [property: JsonPropertyName("description")] string Description,
+  [property: JsonPropertyName("director")] string Director,
+  [property: JsonPropertyName("duration")] string Duration,
+  [property: JsonPropertyName("duration_secs")] int DurationSecs,
+  [property: JsonPropertyName("episode_run_time")] int EpisodeRunTime,
+  [property: JsonPropertyName("genre")] string Genre,
+  [property: JsonPropertyName("movie_image")] string MovieImage,
+  [property: JsonPropertyName("mpaa_rating")] string MpaaRating,
+  [property: JsonPropertyName("name")] string Name,
+  [property: JsonPropertyName("o_name")] string OName,
+  [property: JsonPropertyName("plot")] string Plot,
+  [property: JsonPropertyName("rating")] string Rating,
+  [property: JsonPropertyName("release_date")] string ReleaseDate,
+  [property: JsonPropertyName("tmdb_id")] int TmdbId,
+  [property: JsonPropertyName("youtube_trailer")] string YoutubeTrailer,
+  [property: JsonPropertyName("video")] object Video)
 {
-  [property: JsonPropertyName("releasedate")]
-  public string OtherReleasedate => ReleaseDate;
+  [JsonPropertyName("releasedate")] public string OtherReleaseDate => ReleaseDate;
 }
 
 public record XtreamVodDetail(
-    [property: JsonPropertyName("info")] XtreamVodInfo Info,
-    [property: JsonPropertyName("movie_data")] XtreamVodStream MovieData);
+  [property: JsonPropertyName("info")] XtreamVodInfo Info,
+  [property: JsonPropertyName("movie_data")] XtreamVodStream MovieData);
 
 public record XtreamSeriesStream(
-    [property: JsonPropertyName("series_id")] int SeriesId,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("backdrop_path")] IReadOnlyList<string> BackdropPath,
-    [property: JsonPropertyName("category_id")] string CategoryId,
-    [property: JsonPropertyName("category_ids")] IReadOnlyList<string> CategoryIds,
-    [property: JsonPropertyName("cover")] string Cover,
-    [property: JsonPropertyName("cast")] string Cast,
-    [property: JsonPropertyName("director")] string Director,
-    [property: JsonPropertyName("genre")] string Genre,
-    [property: JsonPropertyName("plot")] string Plot,
-    [property: JsonPropertyName("episode_run_time")] string EpisodeRunTime,
-    [property: JsonPropertyName("release_date")] string ReleaseDate,
-    [property: JsonPropertyName("last_modified")] string LastModified,
-    [property: JsonPropertyName("rating")] string Rating,
-    [property: JsonPropertyName("youtube_trailer")] string YoutubeTrailer)
+  [property: JsonPropertyName("series_id")] int SeriesId,
+  [property: JsonPropertyName("name")] string Name,
+  [property: JsonPropertyName("backdrop_path")] IReadOnlyList<string> BackdropPath,
+  [property: JsonPropertyName("category_id")] string CategoryId,
+  [property: JsonPropertyName("category_ids")] IReadOnlyList<string> CategoryIds,
+  [property: JsonPropertyName("cover")] string Cover,
+  [property: JsonPropertyName("cast")] string Cast,
+  [property: JsonPropertyName("director")] string Director,
+  [property: JsonPropertyName("genre")] string Genre,
+  [property: JsonPropertyName("plot")] string Plot,
+  [property: JsonPropertyName("episode_run_time")] string EpisodeRunTime,
+  [property: JsonPropertyName("release_date")] string ReleaseDate,
+  [property: JsonPropertyName("last_modified")] string LastModified,
+  [property: JsonPropertyName("rating")] string Rating,
+  [property: JsonPropertyName("youtube_trailer")] string YoutubeTrailer,
+  [property: JsonPropertyName("tmdb")] string TmdbId)
 {
-  [property: JsonPropertyName("releasedate")]
-  public string OtherReleasedate => ReleaseDate;
-  [property: JsonPropertyName("num")]
-  public int Num => SeriesId;
-  [property: JsonPropertyName("rating_5based")]
-  public double Rating5Based => double.Parse(Rating) / 2.0;
+  [JsonPropertyName("releaseDate")] public string OtherReleaseDate => ReleaseDate;
+  [JsonPropertyName("num")] public int Num => SeriesId;
+  [JsonPropertyName("rating_5based")] public double Rating5Based => double.Parse(Rating, CultureInfo.InvariantCulture) / 2.0;
 }
 
 public record XtreamSeriesDetail(
-    [property: JsonPropertyName("episodes")] Dictionary<string, IReadOnlyList<XtreamSeriesEpisode>> Episodes,
-    [property: JsonPropertyName("info")] XtreamSeriesStream Info,
-    [property: JsonPropertyName("seasons")] IReadOnlyList<XtreamSeriesSeason> Seasons);
+  [property: JsonPropertyName("episodes")] Dictionary<string, IReadOnlyList<XtreamSeriesEpisode>> Episodes,
+  [property: JsonPropertyName("info")] XtreamSeriesStream Info,
+  [property: JsonPropertyName("seasons")] IReadOnlyList<XtreamSeriesSeason> Seasons);
 
 public record XtreamSeriesSeason(
   [property: JsonPropertyName("air_date")] string AirDate,
@@ -1035,13 +1715,12 @@ public record XtreamSeriesSeason(
   [property: JsonPropertyName("overview")] string Overview,
   [property: JsonPropertyName("season_number")] int SeasonNumber,
   [property: JsonPropertyName("cover")] string Cover,
-  [property: JsonPropertyName("cover_big")] string CoverBig
-);
+  [property: JsonPropertyName("cover_big")] string CoverBig);
 
 public record XtreamSeriesEpisode(
   [property: JsonPropertyName("id")] string Id,
   [property: JsonPropertyName("series_id")] int SeriesId,
-  [property: JsonPropertyName("episode_num")] string EpisodeNum,
+  [property: JsonPropertyName("episode_num")] int EpisodeNum,
   [property: JsonPropertyName("season")] int Season,
   [property: JsonPropertyName("title")] string Title,
   [property: JsonPropertyName("added")] string Added,
@@ -1049,466 +1728,40 @@ public record XtreamSeriesEpisode(
   [property: JsonPropertyName("direct_source")] string DirectSource,
   [property: JsonPropertyName("custom_sid")] string CustomSid,
   [property: JsonPropertyName("subtitles")] IReadOnlyList<string> Subtitles,
-  [property: JsonPropertyName("info")] XtreamSeriesStream Info
-);
+  [property: JsonPropertyName("info")] XtreamEpisodeInfo Info);
+
+/// <summary>Per-episode info, the shape real Xtream panels send.</summary>
+public record XtreamEpisodeInfo(
+  [property: JsonPropertyName("tmdb_id")] int TmdbId,
+  [property: JsonPropertyName("release_date")] string ReleaseDate,
+  [property: JsonPropertyName("plot")] string Plot,
+  [property: JsonPropertyName("duration_secs")] int DurationSecs,
+  [property: JsonPropertyName("duration")] string Duration,
+  [property: JsonPropertyName("movie_image")] string MovieImage,
+  [property: JsonPropertyName("rating")] string Rating,
+  [property: JsonPropertyName("season")] string Season);
 
 public record UserInfo(
-    [property: JsonPropertyName("auth")] int Auth,
-    [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("username")] string Username,
-    [property: JsonPropertyName("password")] string Password,
-    [property: JsonPropertyName("active_cons")] int ActiveConnections,
-    [property: JsonPropertyName("max_connections")] int MaxConnections,
-    [property: JsonPropertyName("is_trial")] int IsTrial,
-    [property: JsonPropertyName("created_at")] string CreatedAt,
-    [property: JsonPropertyName("exp_date")] string ExpiryDate,
-    [property: JsonPropertyName("message")] string Message,
-    [property: JsonPropertyName("allowed_output_formats")] IReadOnlyList<string> AllowedOutputFormats);
+  [property: JsonPropertyName("auth")] int Auth,
+  [property: JsonPropertyName("status")] string Status,
+  [property: JsonPropertyName("username")] string Username,
+  [property: JsonPropertyName("password")] string Password,
+  [property: JsonPropertyName("active_cons")] int ActiveConnections,
+  [property: JsonPropertyName("max_connections")] int MaxConnections,
+  [property: JsonPropertyName("is_trial")] int IsTrial,
+  [property: JsonPropertyName("created_at")] string CreatedAt,
+  [property: JsonPropertyName("exp_date")] string ExpiryDate,
+  [property: JsonPropertyName("message")] string Message,
+  [property: JsonPropertyName("allowed_output_formats")] IReadOnlyList<string> AllowedOutputFormats);
 
 public record ServerInfo(
-    [property: JsonPropertyName("url")] string Url,
-    [property: JsonPropertyName("port")] string Port,
-    [property: JsonPropertyName("https_port")] string HttpsPort,
-    [property: JsonPropertyName("server_protocol")] string ServerProtocol,
-    [property: JsonPropertyName("rtmp_port")] string RtmpPort,
-    [property: JsonPropertyName("timezone")] string Timezone,
-    [property: JsonPropertyName("timestamp_now")] long TimestampNow,
-    [property: JsonPropertyName("time_now")] string TimeNow,
-    [property: JsonPropertyName("process")] bool Process,
-    [property: JsonPropertyName("api_version")] int ApiVersion);
-
-// ============================================
-// REGEX PATTERNS - SOURCE GENERATORS
-// ============================================
-
-public static partial class RegexPatterns
-{
-  [GeneratedRegex(@"(\b19\d{2}\b|\b20\d{2}\b)")]
-  public static partial Regex YearRegex();
-
-  [GeneratedRegex(@"(?i)\bS(\d{1,3})E(\d{1,3})\b")]
-  public static partial Regex SeasonEpisodeRegex();
-
-  [GeneratedRegex(@"(?i)\bS\s*(\d{1,3})\b")]
-  public static partial Regex SeasonOnlyRegex();
-
-  // match and remove the date
-  // The Daily Show 2024 04 15 720p WEB H264-JEBAITED"
-  // [GeneratedRegex(@"(?i)\b(19\d{2}|20\d{2})[ ._-](0[1-9]|1[0-2])[ ._-](0[1-9]|[12][0-9]|3[01])\b")]
-
-  [GeneratedRegex(@"(?i)\b(\d{4}) (\d{2}) (\d{2})\b")]
-  public static partial Regex DailyRegex();
-
-  [GeneratedRegex(@"[\(\[][^)\]]{1,40}[\)\]]")]
-  public static partial Regex BracketedRegex();
-
-  [GeneratedRegex(@"(?i)\b(1080p|720p|2160p|4k|webrip|web[- ]?dl|blu[- ]?ray|brrip|bdrip|remux|hdr|hevc|x264|x265|h\.?264|h\.?265|av1|aac|dts|truehd|atmos|extended|unrated|proper|repack|limited|imax|hdr10\+?|dolby|vision|director.?s? ?cut|dual ?audio|multi ?audio|subbed|dubbed)\b")]
-  public static partial Regex DustRegex();
-
-  [GeneratedRegex(@"\s{2,}")]
-  public static partial Regex MultiSpaceRegex();
-
-  [GeneratedRegex(@"(\w[\w-]*)=""([^""]*)""")]
-  public static partial Regex M3uAttributeRegex();
-
-  [GeneratedRegex(@"#EXTINF:-?\d+\s*(?<attrs>[^,]*)\s*,(?<title>.*)$")]
-  public static partial Regex ExtinfRegex();
-
-  [GeneratedRegex(@"^"".*\btvg-")]
-  public static partial Regex TvgLeakRegex();
-
-  [GeneratedRegex(@"\[.*?\]")]
-  public static partial Regex BracketCleanRegex();
-
-  [GeneratedRegex(@"\s+\b(19\d{2}|20\d{2})\b\s*$")]
-  public static partial Regex TrailingYearRegex();
-}
-
-// ============================================
-// TMDB CLIENT
-// ============================================
-
-public class TmdbEnricher(
-    TMDbClient tmdbClient,
-    IFusionCache cache)
-{
-  private const int MaxPlotLength = 600;
-  private static readonly Dictionary<int, string> MovieGenres = new()
-    {
-        {28,"Action"},{12,"Adventure"},{16,"Animation"},{35,"Comedy"},{80,"Crime"},
-        {99,"Documentary"},{18,"Drama"},{10751,"Family"},{14,"Fantasy"},{36,"History"},
-        {27,"Horror"},{10402,"Music"},{9648,"Mystery"},{10749,"Romance"},{878,"Science Fiction"},
-        {10770,"TV Movie"},{53,"Thriller"},{10752,"War"},{37,"Western"}
-    };
-
-  private static readonly Dictionary<int, string> TvGenres = new()
-    {
-        {10759,"Action & Adventure"},{16,"Animation"},{35,"Comedy"},{80,"Crime"},{99,"Documentary"},
-        {18,"Drama"},{10751,"Family"},{10762,"Kids"},{9648,"Mystery"},{10763,"News"},
-        {10764,"Reality"},{10765,"Sci-Fi & Fantasy"},{10766,"Soap"},{10767,"Talk"},
-        {10768,"War & Politics"},{37,"Western"}
-    };
-
-  public async Task<Movie?> SearchMovieAsync(string title, int? yearHint)
-  {
-    try
-    {
-      if (tmdbClient.ApiKey is not { Length: > 0 })
-        return null;
-
-      try
-      {
-        if (await cache.TryGetAsync<Movie>($"search-movie-{title}-{yearHint}") is { HasValue: true } cached)
-          return cached.Value;
-      }
-      catch (FusionCacheSerializationException)
-      {
-        // Cache is corrupted, ignore and rebuild
-      }
-
-      if (await tmdbClient.SearchMovieAsync(StringHelpers.CleanQueryTitle(title), year: yearHint ?? 0) is not { Results: [{ } result] })
-        return null;
-
-      var detail = await tmdbClient.GetMovieAsync(result.Id,
-      MovieMethods.Credits
-       | MovieMethods.Videos
-       | MovieMethods.Images
-       | MovieMethods.ReleaseDates
-       | MovieMethods.ExternalIds
-       | MovieMethods.Keywords
-       | MovieMethods.Changes
-       );
-
-      await cache.SetAsync($"search-movie-{title}-{yearHint}", detail, TimeSpan.FromDays(7));
-      return detail;
-    }
-    catch (TMDbLib.Objects.Exceptions.RequestLimitExceededException rl)
-    {
-      return null;
-    }
-  }
-
-  public async Task<TvShow?> SearchSeriesAsync(string title)
-  {
-    try
-    {
-      if (tmdbClient.ApiKey is not { Length: > 0 })
-        return null;
-
-      try
-      {
-        if (await cache.TryGetAsync<TvShow>($"search-series-{title}") is { HasValue: true } cached)
-          return cached.Value;
-      }
-      catch (FusionCacheSerializationException)
-      {
-        // Cache is corrupted, ignore and rebuild
-      }
-
-      if (await tmdbClient.SearchTvShowAsync(StringHelpers.CleanQueryTitle(title)) is not { Results: [{ } result] })
-        return null;
-
-      var detail = await tmdbClient.GetTvShowAsync(result.Id,
-      TvShowMethods.Credits
-       | TvShowMethods.Videos
-       | TvShowMethods.Images
-       | TvShowMethods.EpisodeGroups
-       | TvShowMethods.ExternalIds
-       | TvShowMethods.Keywords
-       | TvShowMethods.ContentRatings
-       | TvShowMethods.CreditsAggregate
-       | TvShowMethods.Changes
-       );
-
-      await cache.SetAsync($"search-series-{title}", detail, TimeSpan.FromDays(7));
-      return detail;
-    }
-    catch (TMDbLib.Objects.Exceptions.RequestLimitExceededException rl)
-    {
-      return null;
-    }
-  }
-
-}
-
-// ============================================
-// M3U PARSER
-// ============================================
-
-public class M3uParser
-{
-  private readonly ILogger<M3uParser> _logger;
-
-  public M3uParser(ILogger<M3uParser> logger) => _logger = logger;
-
-  public async IAsyncEnumerable<MovieItem> ParseMovies(Stream text)
-  {
-    using var reader = new StreamReader(text);
-    var meta = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    string title = "";
-    while (true)
-    {
-      var line = await reader.ReadLineAsync();
-      if (line is null) break;
-      if (line.StartsWith("#EXTINF:"))
-      {
-        var match = RegexPatterns.ExtinfRegex().Match(line);
-        if (!match.Success)
-        {
-          title = "";
-          meta.Clear();
-          continue;
-        }
-
-
-        var attrsRaw = match.Groups["attrs"].Value;
-        var rawTitle = match.Groups["title"].Value;
-
-        meta = ParseM3uAttributes(attrsRaw);
-        title = StringHelpers.CleanTitle(rawTitle);
-      }
-      else if (!string.IsNullOrEmpty(line) && !line.StartsWith("#") && !string.IsNullOrEmpty(title))
-      {
-        var url = line.Trim();
-        var pathId = url.Split('/').Last();
-        var streamId = Math.Abs(( "movie:" + pathId ).HashId());
-        var poster = meta.ContainsKey("tvg-logo") ? meta["tvg-logo"] : null;
-        var year = StringHelpers.GuessYear(title, meta);
-        var ext = InferExtension(url);
-
-        yield return new MovieItem(
-            streamId,
-            streamId,
-            title,
-            poster,
-            year,
-            "", // category_id filled later
-            ext,
-            url
-        );
-
-        meta.Clear();
-        title = "";
-      }
-    }
-  }
-
-  public async IAsyncEnumerable<(SeriesInfo series, EpisodeItem episode)> ParseSeries(Stream text)
-  {
-    string title = "";
-    var meta = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    using var reader = new StreamReader(text);
-    while (true)
-    {
-      var line = await reader.ReadLineAsync();
-      if (line is null) break;
-      if (line.StartsWith("#EXTINF:"))
-      {
-        var match = RegexPatterns.ExtinfRegex().Match(line);
-        if (!match.Success)
-        {
-          title = "";
-          meta.Clear();
-          continue;
-        }
-
-        var attrsRaw = match.Groups["attrs"].Value;
-        var rawTitle = match.Groups["title"].Value;
-        meta = ParseM3uAttributes(attrsRaw);
-        title = StringHelpers.CleanTitle(rawTitle);
-      }
-      else if (!string.IsNullOrEmpty(line) && !line.StartsWith("#") && !string.IsNullOrEmpty(title))
-      {
-        var url = line.Trim();
-        var pathId = url.Split('/').Last();
-        var poster = meta.ContainsKey("tvg-logo") ? meta["tvg-logo"] : null;
-        var raw = title;
-
-        int season = 1, episode = 1;
-        string showName = raw, epTitle = raw;
-
-        if (RegexPatterns.DailyRegex().Match(raw) is { Success: true } dMatch)
-        {
-          var year = dMatch.Groups[1].Value;
-          var month = dMatch.Groups[2].Value;
-          var day = dMatch.Groups[3].Value;
-          season = int.Parse(year) * 10000 + int.Parse(month) * 100 + int.Parse(day);
-          episode = 1;
-          showName = raw.Substring(0, raw.IndexOf(dMatch.Value) - 1).Trim(" -:_".ToCharArray());
-          epTitle = raw;
-        }
-        else if (RegexPatterns.SeasonEpisodeRegex().Match(raw) is { Success: true } seMatch)
-        {
-          season = int.Parse(seMatch.Groups[1].Value);
-          episode = int.Parse(seMatch.Groups[2].Value);
-          showName = RegexPatterns.SeasonEpisodeRegex().Replace(raw, "").Trim(" -:_".ToCharArray());
-          epTitle = raw;
-        }
-        else if (RegexPatterns.SeasonOnlyRegex().Match(raw) is { Success: true } sMatch)
-        {
-          season = int.Parse(sMatch.Groups[1].Value);
-          episode = 1;
-          showName = RegexPatterns.SeasonOnlyRegex().Replace(raw, "").Trim(" -:_".ToCharArray());
-          epTitle = raw;
-        }
-
-
-        var seriesId = Math.Abs(( "series:" + showName.ToLowerInvariant() ).HashId());
-        var episodeId = Math.Abs(( "ep:" + pathId ).HashId());
-        var ext = InferExtension(url);
-
-        var show = new SeriesInfo(seriesId, showName, poster);
-
-        var ep = new EpisodeItem(
-            episodeId,
-            epTitle,
-            season,
-            episode,
-            seriesId,
-            poster,
-            ext,
-            url
-        );
-
-        yield return (show, ep);
-
-        meta.Clear();
-        title = "";
-      }
-    }
-  }
-
-  private Dictionary<string, string> ParseM3uAttributes(string attrsRaw)
-  {
-    var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    foreach (var match in RegexPatterns.M3uAttributeRegex().Matches(attrsRaw).Cast<Match>())
-    {
-      var key = match.Groups[1].Value.ToLowerInvariant();
-      var value = match.Groups[2].Value;
-      result[key] = value;
-
-      if (key == "tvg_logo" && !result.ContainsKey("tvg-logo"))
-        result["tvg-logo"] = value;
-    }
-    return result;
-  }
-
-  private static string InferExtension(string url)
-  {
-    var lower = url.ToLowerInvariant();
-    foreach (var ext in new[] { "m3u8", "mp4", "mkv", "ts" })
-    {
-      if (lower.EndsWith("." + ext) || lower.Contains("." + ext + "?"))
-        return ext;
-    }
-    return "mp4";
-  }
-}
-
-// ============================================
-// QUALITY & SOURCE HELPERS
-// ============================================
-
-public static class QualityAndSourceHelpers
-{
-  private static readonly (string name, Regex rx)[] SourcePatterns =
-  {
-    ("remux", new Regex(@"(?i)\bremux\b")),
-    ("bluray", new Regex(@"(?i)\bblu[- ]?ray|bdrip|brrip|bdremux\b")),
-    ("webrip", new Regex(@"(?i)\bweb[- ]?rip\b")),
-    ("web", new Regex(@"(?i)\bweb[- ]?dl\b|\bweb\b")),
-    ("dvd", new Regex(@"(?i)\bdvd|dvdrip\b")),
-    ("hdtv", new Regex(@"(?i)\bhdtv\b")),
-    ("ts", new Regex(@"(?i)\bts\b")),
-    ("tc", new Regex(@"(?i)\btc\b")),
-    ("cam", new Regex(@"(?i)\bcam\b")),
-  };
-
-  public static string ExtractQuality(string title)
-  {
-    var t = ( title ?? "" ).Trim().ToLowerInvariant();
-    if (t.Contains("2160p") || Regex.IsMatch(t, @"\b4k\b")) return "2160p";
-    if (t.Contains("1080p")) return "1080p";
-    if (t.Contains("720p")) return "720p";
-    if (t.Contains("480p") || Regex.IsMatch(t, @"\bsd\b")) return "480p";
-    return "other";
-  }
-
-  public static string ExtractSource(string title)
-  {
-    var t = ( title ?? "" ).Trim().ToLowerInvariant();
-    foreach (var (name, rx) in SourcePatterns)
-    {
-      if (rx.IsMatch(t)) return name;
-    }
-    return "other";
-  }
-
-  public static int PreferenceIndex(string value, IReadOnlyList<string> ordered)
-  {
-    var normalized = ( value ?? "" ).Trim().ToLowerInvariant();
-    for (int i = 0; i < ordered.Count; i++)
-    {
-      if (ordered[i] == normalized) return i;
-    }
-    return ordered.Count + 5;
-  }
-}
-
-// ============================================
-// STRING HELPERS
-// ============================================
-
-public static partial class StringHelpers
-{
-  [GeneratedRegex(@"\[.*?\]")]
-  public static partial Regex CleanTitleRegex();
-
-  public static int HashId(this string s)
-  {
-    var hash = MD5.HashData(Encoding.UTF8.GetBytes(s));
-    return BitConverter.ToInt32(hash.TakeLast(4).ToArray());
-  }
-  public static string CleanTitle(string s)
-  {
-    var leak = s.IndexOf("\" tvg-");
-    if (leak != -1)
-      s = s[..leak];
-
-    var sb = new StringBuilder();
-    foreach (var ch in s)
-    {
-      if (ch == '\t' || ch == '\n' || ( ch >= 0x20 && ch <= 0x10FFFF ))
-        sb.Append(ch);
-    }
-    s = sb.ToString();
-    s = CleanTitleRegex().Replace(s, "").TrimEnd(); // remove bracketed
-    return s.Length > 300 ? s[..300] : s;
-  }
-
-  public static string CleanQueryTitle(string raw)
-  {
-    var s = RegexPatterns.BracketedRegex().Replace(raw, " ");
-    s = RegexPatterns.DustRegex().Replace(s, " ");
-    s = s.Replace('.', ' ').Replace('_', ' ');
-    s = RegexPatterns.TrailingYearRegex().Replace(s, " ");
-    s = RegexPatterns.MultiSpaceRegex().Replace(s, " ").Trim();
-    return s;
-  }
-
-  public static int? GuessYear(string title, Dictionary<string, string> meta)
-  {
-    var y = meta.TryGetValue("tvg-year", out var tyear) ? tyear :
-            meta.TryGetValue("tvg_year", out var tyear2) ? tyear2 : "";
-    if (!string.IsNullOrEmpty(y) && RegexPatterns.YearRegex().IsMatch(y))
-      return int.Parse(y);
-
-    var m = RegexPatterns.YearRegex().Match(title ?? "");
-    return m.Success ? int.Parse(m.Groups[1].Value) : (int?)null;
-  }
-
-  public static string NormalizeTitleForGrouping(string title)
-  {
-    return CleanQueryTitle(title).ToLowerInvariant();
-  }
-}
+  [property: JsonPropertyName("url")] string Url,
+  [property: JsonPropertyName("port")] string Port,
+  [property: JsonPropertyName("https_port")] string HttpsPort,
+  [property: JsonPropertyName("server_protocol")] string ServerProtocol,
+  [property: JsonPropertyName("rtmp_port")] string RtmpPort,
+  [property: JsonPropertyName("timezone")] string Timezone,
+  [property: JsonPropertyName("timestamp_now")] long TimestampNow,
+  [property: JsonPropertyName("time_now")] string TimeNow,
+  [property: JsonPropertyName("process")] bool Process,
+  [property: JsonPropertyName("api_version")] int ApiVersion);

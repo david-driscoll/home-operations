@@ -33,6 +33,10 @@ spec:
     namespace: flux-system
   components:
     - ../../../../components/failover/fast-node-eviction
+    # The `xcproxy` database holds vod_unmatched, the review queue of VOD
+    # titles xcproxy does not serve (see App.cs). New app on this component:
+    # read the BRAND-NEW-APP note in components/postgres/ks.yaml.
+    - ../../../../components/postgres
   postBuild:
     substitute:
       APP: *app
