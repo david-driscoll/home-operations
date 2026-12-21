@@ -1,0 +1,220 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app posterizarr
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 1h
+  driftDetection:
+    mode: enabled
+  timeout: 10m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: -1
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: -1
+      strategy: rollback
+  rollback:
+    force: true
+    cleanupOnFail: true
+    recreate: true
+  uninstall:
+    keepHistory: false
+  values:
+    fullnameOverride: *app
+
+    defaultPodOptions:
+      securityContext:
+        # The image's own USER is nobody:nogroup; upstream's compose runs it as
+        # 1000:1000. Everything it writes at runtime lives under /config and the
+        # asset paths, all on the PVC below.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+
+    controllers:
+      # Jellyfin is the primary server: the Web UI, the internal scheduler
+      # (RUN_TIME) and, later, the Sonarr/Radarr/Tautulli webhooks all run here.
+      *app :
+        annotations:
+          reloader.stakater.com/auto: "true"
+        strategy: Recreate
+        initContainers:
+          seed-config:
+            image: &image
+              repository: ghcr.io/fscorrupt/posterizarr
+              tag: 4.0.12@sha256:31e5b387c96a2c4baa9aca03db0df193fe650dc9e248e77e6d14ac856f347efb
+            command: ["python3", "/scripts/seed-config.py", "primary", "/data"]
+            envFrom: &envFrom
+              - secretRef:
+                  name: posterizarr-secret
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              # The app writes fontconfig cache, $HOME=/tmp and PowerShell
+              # module state outside the PVC; not worth an emptyDir per path.
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+        containers:
+          app:
+            image: *image
+            env:
+              TZ: ${TIMEZONE}
+              TERM: xterm
+              APP_PORT: &port 8000
+              # Two passes a day, both outside the nightly 01:00-07:00 shed.
+              # `disabled` would hand scheduling to the UI's own scheduler.
+              RUN_TIME: "08:00,16:00"
+              PLEX_URL: http://plex.equestria.svc.cluster.local:32400
+            envFrom: *envFrom
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/version
+                    port: *port
+                  initialDelaySeconds: 30
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/version
+                    port: *port
+                  initialDelaySeconds: 10
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 50m
+                memory: 512Mi
+              limits:
+                # ImageMagick composites full-size 4K backgrounds/title cards,
+                # ParallelJobs (default 5) at a time.
+                memory: 4Gi
+
+      # Plex and Silo: upstream allows one enabled server per config and only
+      # syncs Plex -> others, so this re-runs Posterizarr against each with
+      # UploadExistingAssets on (see resources/seed-config.py, resources/sync.sh).
+      sync:
+        type: cronjob
+        cronjob:
+          # After the 16:00 primary pass, before the 01:00 shed.
+          schedule: "30 20 * * *"
+          timeZone: ${TIMEZONE}
+          backoffLimit: 0
+          concurrencyPolicy: Forbid
+          successfulJobsHistory: 1
+          failedJobsHistory: 1
+          ttlSecondsAfterFinished: 86400
+        pod:
+          restartPolicy: Never
+          # The PVC is ReadWriteOnce: a second pod can only mount it on the
+          # node it is already attached to, i.e. beside the Deployment's pod.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/controller: *app
+        containers:
+          app:
+            image: *image
+            command: ["/bin/sh", "/scripts/sync.sh"]
+            env:
+              TZ: ${TIMEZONE}
+              TERM: xterm
+              DISABLE_UI: "true"
+              SYNC_TARGETS: plex silo
+            envFrom: *envFrom
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 50m
+                memory: 512Mi
+              limits:
+                memory: 4Gi
+
+    service:
+      *app :
+        controller: *app
+        type: ClusterIP
+        ports:
+          http:
+            port: *port
+
+    route:
+      internal:
+        parentRefs:
+          - name: internal
+            namespace: network
+            kind: Gateway
+        hostnames:
+          - "${APP}.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - backendRefs:
+              - identifier: *app
+                port: *port
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: local-user
+
+    persistence:
+      # One volsync PVC (20Gi, components/volsync) carved into the four paths
+      # upstream expects. seed-config creates the subdirectories on first
+      # start, so kubelet never makes root-owned subPath dirs.
+      data:
+        existingClaim: *app
+        advancedMounts:
+          *app :
+            seed-config:
+              - path: /data
+            app:
+              - { path: /config, subPath: config }
+              - { path: /assets, subPath: assets }
+              - { path: /assetsbackup, subPath: assetsbackup }
+              - { path: /manualassets, subPath: manualassets }
+          sync:
+            app:
+              - { path: /primary-config, subPath: config, readOnly: true }
+              - { path: /assets, subPath: assets }
+              - { path: /assetsbackup, subPath: assetsbackup }
+              - { path: /manualassets, subPath: manualassets }
+      # The sync job's private, rewritten copy of the primary's /config.
+      sync-config:
+        type: emptyDir
+        advancedMounts:
+          sync:
+            app:
+              - path: /config
+      scripts:
+        type: configMap
+        name: posterizarr-scripts
+        defaultMode: 0555
+        globalMounts:
+          - path: /scripts
+            readOnly: true

@@ -1,8 +1,9 @@
 ---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: &app kometa
+  name: &app posterizarr
   namespace: &namespace equestria
   labels:
     app.kubernetes.io/name: *app
@@ -14,13 +15,13 @@ spec:
       app.kubernetes.io/name: *app
       driscoll.dev/name: *app
   dependsOn:
-    - name: plex
-      namespace: equestria
     - name: external-secrets
       namespace: kube-system
     - name: volsync
       namespace: volsync-system
-  path: ./kubernetes/apps/equestria/media/kometa
+    - name: tailscale-operator
+      namespace: tailscale-system
+  path: ./kubernetes/apps/equestria/media/posterizarr
   prune: true
   wait: true
   interval: 1h
@@ -31,9 +32,16 @@ spec:
     name: flux-system
     namespace: flux-system
   components:
+    - ../../../../components/failover/fast-node-eviction
     - ../../../../components/volsync
+    - ../../../../components/tailscale
   postBuild:
     substitute:
       APP: *app
-      VOLSYNC_SCHEDULE: "2 18 * * *"
       NAMESPACE: *namespace
+      # Kometa's old slot.
+      VOLSYNC_SCHEDULE: "2 18 * * *"
+      # One volume holds config AND the generated artwork (/assets,
+      # /assetsbackup, /manualassets as subPaths) -- a full poster, background
+      # and title-card set for the Movies + TV Shows libraries.
+      VOLSYNC_CAPACITY: 20Gi

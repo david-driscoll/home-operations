@@ -38,7 +38,7 @@ resources:
   - ./mylar/ks.yaml
   - ./crosswatch/ks.yaml
   - ./tdarr/ks.yaml
-  - ./kometa/ks.yaml
+  - ./posterizarr/ks.yaml
   - ./kapowarr/ks.yaml
   - ./maintainerr/ks.yaml
   - ./pulsarr/ks.yaml

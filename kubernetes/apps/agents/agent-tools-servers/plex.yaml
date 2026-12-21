@@ -38,7 +38,7 @@
 # server_clean_bundles and server_run_butler_task. A tool upstream adds later
 # stays hidden until it is listed here.
 #
-# PLEX_TOKEN is the server token arr-mcp-plex and kometa already read. Plex is
+# PLEX_TOKEN is the server token arr-mcp-plex and posterizarr already read. Plex is
 # NOT excluded from the nightly 01:00-07:00 Eastern shed.
 #
 # NO AUTH ON ITS PORT (OAuth off): the NetworkPolicy at the end admits only

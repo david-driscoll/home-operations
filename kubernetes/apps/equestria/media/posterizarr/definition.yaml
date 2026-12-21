@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/david-driscoll/home-operations/refs/heads/main/schemas/definition.schema.json
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: Posterizarr
+  category: Media Management
+  description: Posterizarr generates posters, backgrounds and title cards for Jellyfin, then pushes the same artwork to Plex and Silo
+  url: &url https://${APP}.${ROOT_DOMAIN}
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/posterizarr.png
+  access_policy:
+    groups:
+      - media-managers
+  authentik:
+    # No OIDC upstream; its own basicAuth stays off and Authentik fronts the UI.
+    # /api/webhook/* always demands Posterizarr's own API key, and the arr /
+    # Tautulli webhooks call the ClusterIP Service, never this proxy.
+    proxy:
+      mode: "forward_single"
+      externalHost: *url
+  gatus:
+    - group: "Applications"
+      url: https://${APP}.${ROOT_DOMAIN}/api/version
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
