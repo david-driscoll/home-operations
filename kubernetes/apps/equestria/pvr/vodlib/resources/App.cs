@@ -2240,8 +2240,13 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
   public async Task<(int Movies, int Series, int Episodes)> PublishCatalogAsync(long? runId, CatalogView catalog, CancellationToken ct)
   {
     var lib = catalog.Library;
-    var movies = lib.Movies.Where(m => !catalog.MovieMissing(m)).ToList();
-    var series = lib.Series.Where(s => !catalog.SeriesMissing(s)).ToList();
+    // One row per id. StableId is 31 bits of an MD5, so ~60k movies give about one collision
+    // (two titles, one stream id); like MoviesById, the first in list order wins.
+    var served = lib.Movies.Where(m => !catalog.MovieMissing(m)).ToList();
+    var movies = served.DistinctBy(m => m.StreamId).ToList();
+    var series = lib.Series.Where(s => !catalog.SeriesMissing(s)).DistinctBy(s => s.SeriesId).ToList();
+    if (served.Count > movies.Count)
+      logger.LogInformation("{Count} movies share a stream id (StableId collision) with another title; the catalog keeps the first", served.Count - movies.Count);
     await using var conn = await OpenAsync(ct);
     await using var tx = await conn.BeginTransactionAsync(ct);
     var episodeCount = 0;
@@ -2285,13 +2290,13 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
         }
         await copy.CompleteAsync(ct);
       }
-      var served = series.Select(s => s.SeriesId).ToHashSet();
+      var servedSeries = series.Select(s => s.SeriesId).ToHashSet();
       await using (var copy = await conn.BeginBinaryImportAsync(
         "copy vod_catalog_series_alias (alias_id, series_id) from stdin (format binary)", ct))
       {
         foreach (var (alias, s) in lib.SeriesById)
         {
-          if (alias == s.SeriesId || !served.Contains(s.SeriesId)) continue;
+          if (alias == s.SeriesId || !servedSeries.Contains(s.SeriesId)) continue;
           await copy.StartRowAsync(ct);
           await copy.WriteAsync(alias, NpgsqlTypes.NpgsqlDbType.Integer, ct);
           await copy.WriteAsync(s.SeriesId, NpgsqlTypes.NpgsqlDbType.Integer, ct);
