@@ -527,6 +527,7 @@ no pass without its database. It is excluded from the nightly shed
 | `vod_sync_run` | pass: written/unchanged/deleted, deletes held back, error |
 | `vod_change` | file a pass created, updated or deleted, with the old and new `.strm` URL |
 | `vod_stream_check` | `.strm` URL (by sha256): last HEAD answer (`alive`, `dead`, `unknown`), HTTP status, dead streak |
+| `vod_provider_pause` | one row: until when the provider asked us to send nothing (403/429/`Retry-After`), kept across restarts |
 | `tmdb_cache` | TMDb answer |
 | `vod_unmatched` | title left out, for review |
 
@@ -562,8 +563,14 @@ about **40 requests a minute** and answers 429 above that (found 2026-12-22 at
 a 250 ms pace: 40 answers, then 160 429s, every batch); playback and
 Jellyfin's own probes share that allowance. Past that it blocks us outright
 with 403 on every request (03:00 and 09:35 ET, 2026-12-22), so a 403 counts
-the same as a 429: every check (pass and sweeper) stops for 15 minutes, or the
-`Retry-After`, and the answer is not recorded. Order: dead or unknown answers
+the same as a 429: every request to the provider (stream checks in the pass
+and the sweeper, and the pass's list reads) stops for 15 minutes, or for the
+`Retry-After` if longer (it sent ~1 h 48 min with a 403 at 10:22 ET), and the
+answer is not recorded. Any other answer carrying a `Retry-After` (a 503)
+pauses for exactly that. Both header forms count (seconds or an HTTP date),
+capped at 24 h. A pause is only extended, never shortened, and is stored in
+`vod_provider_pause`, so a restart or rollout keeps waiting:
+`select paused_until at time zone 'America/New_York', status from vod_provider_pause`. Order: dead or unknown answers
 are asked again an hour later, then never-checked URLs, then any that answered
 200 more than `STREAM_RECHECK_AFTER` (24 h) ago. It waits while a pass runs and
 only records answers; the next pass removes a file whose stream has been dead
