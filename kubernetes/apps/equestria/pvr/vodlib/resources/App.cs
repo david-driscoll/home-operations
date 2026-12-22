@@ -20,6 +20,7 @@
 //   + EpisodeResolver --> final season/episode numbers (dated talk shows placed by air date)
 //   --VodStore.PublishCatalog--> vod_catalog_movie / _series / _series_alias / _episode (for xcproxy)
 //   --LibraryPlanner--> desired files (relative path -> content)
+//   --StreamChecker--> minus .strm URLs the provider answers 404 for (HEAD only; vod_stream_check)
 //   + VodStore (Postgres: what was written last time) --LibraryWriter--> LIBRARY_DIR
 //   --VodStore--> vod_item / vod_file / vod_sync_run / vod_change
 //   --JellyfinNotifier--> POST /Library/Media/Updated for the folders that changed
@@ -38,6 +39,8 @@
 //
 // Safety:
 //   - Only .strm and .nfo files, and item folders vodlib planned before, are ever deleted.
+//   - A .strm already on disk is dropped for a dead stream only after two 404s in a row; a pass
+//     where most checks are dead (the provider, not the titles) drops nothing.
 //   - A title TMDb has not been asked about yet (or whose lookup failed) keeps the folder it
 //     had last pass (vod_item); a series whose episodes could not be resolved is left as is.
 //   - Deletes are skipped for a whole kind (movies or series) when they would remove more than
@@ -82,6 +85,7 @@ builder.Services.AddSingleton<VodLibrary>();
 builder.Services.AddSingleton<UnmatchedStore>();
 builder.Services.AddSingleton<VodStore>();
 builder.Services.AddSingleton<JellyfinNotifier>();
+builder.Services.AddSingleton<StreamChecker>();
 builder.Services.AddSingleton<LibrarySync>();
 builder.Services.AddHostedService<SyncScheduler>();
 builder.Services.AddMemoryCache();
@@ -107,6 +111,9 @@ if (config.PostgresConnectionString.Length > 0)
 }
 builder.Services.AddHttpClient(VodLibrary.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
 builder.Services.AddHttpClient(JellyfinNotifier.Name, c => c.Timeout = TimeSpan.FromMinutes(1));
+// HEAD only, redirects followed by StreamChecker itself (the provider sends https -> http).
+builder.Services.AddHttpClient(StreamChecker.Name, c => c.Timeout = TimeSpan.FromSeconds(20))
+  .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
 var app = builder.Build();
 
@@ -177,6 +184,10 @@ public sealed record VodLibConfiguration
   public required int SyncIntervalSeconds { get; init; }
   public required int StartupDelaySeconds { get; init; }
   public required double MaxDeleteFraction { get; init; }
+  /// <summary>Parallel HEAD checks of .strm URLs against the provider; 0 turns the checks off.</summary>
+  public required int StreamCheckConcurrency { get; init; }
+  /// <summary>How many .strm URLs already on disk each pass re-checks (new URLs are always checked).</summary>
+  public required int StreamRecheckPerPass { get; init; }
   public required bool DryRun { get; init; }
   /// <summary>Empty: no scan is requested after a pass.</summary>
   public required string JellyfinUrl { get; init; }
@@ -218,6 +229,8 @@ public sealed record VodLibConfiguration
       StartupDelaySeconds = int.TryParse(env["STARTUP_DELAY"], out var d) && d >= 0 ? d : 300,
       MaxDeleteFraction = double.TryParse(env["MAX_DELETE_FRACTION"], CultureInfo.InvariantCulture, out var f) && f is > 0 and <= 1 ? f : 0.2,
       DryRun = IsTruthy(env["DRY_RUN"]),
+      StreamCheckConcurrency = int.TryParse(env["STREAM_CHECK_CONCURRENCY"], out var sc) && sc >= 0 ? sc : 4,
+      StreamRecheckPerPass = int.TryParse(env["STREAM_RECHECK_PER_PASS"], out var rc) && rc >= 0 ? rc : 3000,
       JellyfinUrl = ( env["JELLYFIN_URL"] ?? "" ).Trim().TrimEnd('/'),
       JellyfinApiKey = ( env["JELLYFIN_API_KEY"] ?? "" ).Trim(),
     };
@@ -2018,6 +2031,168 @@ public static class LibraryWriter
 }
 
 // ============================================
+// STREAM CHECKS: is the provider still serving a .strm's URL?
+// ============================================
+
+public enum StreamState { Alive, Dead, Unknown }
+
+/// <summary>The last check of one .strm URL (keyed by its sha256: the URL carries the credentials).</summary>
+public sealed record StreamCheckRecord(StreamState State, int? Status, int DeadStreak, DateTimeOffset CheckedAt);
+
+/// <summary>One check this pass, to store.</summary>
+public sealed record StreamCheckResult(string UrlSha, StreamState State, int? Status);
+
+public sealed record StreamCheckStats(int Checked, int Alive, int Dead, int Unknown, int NewHeldBack, int Dropped, bool Suspect);
+
+/// <summary>
+/// Asks the provider whether a .strm's URL still plays, with HEAD requests only: no video is
+/// downloaded. The provider answers 302 to a stream server (http on a bare IP), which answers
+/// 200 with the file's size, or 404 once the title is gone while the list still carries it.
+/// Redirects are followed by hand: .NET will not follow an https -> http one.
+/// </summary>
+public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration cfg, ILogger<StreamChecker> logger)
+{
+  public const string Name = "stream-check";
+  const int MaxRedirects = 5;
+  /// <summary>An existing .strm is removed only after this many dead answers in a row (one per pass at most).</summary>
+  public const int DeadConfirmations = 2;
+  /// <summary>A new URL that answered 200 within this long is written without asking again.</summary>
+  static readonly TimeSpan FreshAlive = TimeSpan.FromDays(1);
+  /// <summary>
+  /// With at least this many checks, more than half of them dead means the provider is broken, not
+  /// the titles: the dead answers of that pass are stored as unknown and nothing is dropped.
+  /// </summary>
+  const int SuspectMinimum = 100;
+
+  public bool Enabled => cfg.StreamCheckConcurrency > 0;
+
+  public async Task<(StreamState State, int? Status)> CheckAsync(string url, CancellationToken ct)
+  {
+    var client = http.CreateClient(Name);
+    var target = new Uri(url);
+    try
+    {
+      for (var hop = 0; hop <= MaxRedirects; hop++)
+      {
+        using var req = new HttpRequestMessage(HttpMethod.Head, target);
+        using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        var code = (int)res.StatusCode;
+        if (code is >= 300 and < 400 && res.Headers.Location is { } next)
+        {
+          target = next.IsAbsoluteUri ? next : new Uri(target, next);
+          continue;
+        }
+        return (code switch
+        {
+          >= 200 and < 300 => StreamState.Alive,
+          404 or 410 => StreamState.Dead,
+          // 401/403/429/5xx: a connection limit, a ban or an outage says nothing about the title.
+          _ => StreamState.Unknown,
+        }, code);
+      }
+      return (StreamState.Unknown, null);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or UriFormatException || ex is TaskCanceledException && !ct.IsCancellationRequested)
+    {
+      return (StreamState.Unknown, null);
+    }
+  }
+
+  /// <summary>
+  /// Checks the plan's .strm URLs and drops the dead ones (with their .nfo) from it:
+  ///   - every URL not on disk yet (a new title or version, or a changed URL) is checked before it is
+  ///     written, unless it answered 200 in the last day; a dead one is not written this pass;
+  ///   - STREAM_RECHECK_PER_PASS of the URLs already on disk are re-checked, last pass's dead ones
+  ///     first, then the least recently checked, so a title the provider still lists but no longer serves is found within a few days;
+  ///     it is removed after DeadConfirmations dead answers in a row.
+  /// An item folder left with no .strm loses its other files too, so the writer removes it.
+  /// Unknown answers (timeouts, 403, 429, 5xx) never drop anything.
+  /// </summary>
+  public async Task<(LibraryPlan Plan, IReadOnlyList<StreamCheckResult> Results, StreamCheckStats? Stats)> FilterAsync(
+    LibraryPlan plan, IReadOnlyDictionary<string, StoredFile> stored, IReadOnlyDictionary<string, StreamCheckRecord> previous,
+    CancellationToken ct)
+  {
+    if (!Enabled) return (plan, [], null);
+    var now = DateTimeOffset.UtcNow;
+
+    // .strm path -> (url, sha, on disk with this URL already)
+    var strms = plan.Files
+      .Where(kv => kv.Key.EndsWith(".strm", StringComparison.Ordinal))
+      .Select(kv =>
+      {
+        var url = kv.Value.Content.Trim();
+        return (Path: kv.Key, Url: url, Sha: LibraryWriter.Sha256(url), OnDisk: stored.GetValueOrDefault(kv.Key)?.StrmUrl == url);
+      })
+      .ToList();
+
+    var newUrls = strms.Where(s => !s.OnDisk)
+      .Where(s => previous.GetValueOrDefault(s.Sha) is not { State: StreamState.Alive } p || now - p.CheckedAt > FreshAlive)
+      .DistinctBy(s => s.Sha)
+      .ToList();
+    var newShas = newUrls.Select(s => s.Sha).ToHashSet(StringComparer.Ordinal);
+    var recheck = strms.Where(s => s.OnDisk && !newShas.Contains(s.Sha))
+      .DistinctBy(s => s.Sha)
+      // One dead answer: ask again next pass, so a removal takes two passes, not a whole rotation.
+      .OrderBy(s => previous.GetValueOrDefault(s.Sha)?.State == StreamState.Dead ? 0 : 1)
+      .ThenBy(s => previous.GetValueOrDefault(s.Sha)?.CheckedAt ?? DateTimeOffset.MinValue)
+      .Take(cfg.StreamRecheckPerPass)
+      .ToList();
+    var toCheck = newUrls.Concat(recheck).ToList();
+
+    var results = new ConcurrentDictionary<string, (StreamState State, int? Status)>(StringComparer.Ordinal);
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    await Parallel.ForEachAsync(toCheck, new ParallelOptions { MaxDegreeOfParallelism = cfg.StreamCheckConcurrency, CancellationToken = ct },
+      async (s, c) => results[s.Sha] = await CheckAsync(s.Url, c));
+
+    var dead = results.Count(r => r.Value.State == StreamState.Dead);
+    var suspect = results.Count >= SuspectMinimum && dead > results.Count / 2;
+    if (suspect)
+    {
+      logger.LogWarning("{Dead} of {Checked} stream checks came back dead: treating the provider as broken this pass, dropping nothing", dead, results.Count);
+      foreach (var sha in results.Where(r => r.Value.State == StreamState.Dead).Select(r => r.Key).ToList())
+        results[sha] = (StreamState.Unknown, results[sha].Status);
+    }
+
+    // The state each URL is in now: this pass's answer, else the last stored one.
+    int DeadStreak(string sha) => results.TryGetValue(sha, out var r)
+      ? r.State == StreamState.Dead ? ( previous.GetValueOrDefault(sha)?.DeadStreak ?? 0 ) + 1 : 0
+      : previous.GetValueOrDefault(sha)?.DeadStreak ?? 0;
+    StreamState Latest(string sha) => results.TryGetValue(sha, out var r) ? r.State : previous.GetValueOrDefault(sha)?.State ?? StreamState.Unknown;
+
+    var drop = new HashSet<string>(StringComparer.Ordinal);
+    int newHeldBack = 0;
+    foreach (var s in strms)
+    {
+      if (suspect) break;
+      if (!s.OnDisk && Latest(s.Sha) == StreamState.Dead) { drop.Add(s.Path); newHeldBack++; }
+      else if (s.OnDisk && DeadStreak(s.Sha) >= DeadConfirmations) drop.Add(s.Path);
+    }
+
+    var files = plan.Files;
+    if (drop.Count > 0)
+    {
+      // The .strm and its .nfo share a stem.
+      var dropStems = drop.Select(p => p[..^".strm".Length]).ToHashSet(StringComparer.Ordinal);
+      var kept = plan.Files.Where(kv => !dropStems.Contains(Path.ChangeExtension(kv.Key, null).Replace('\\', '/'))).ToList();
+      // An item folder with no .strm left (every version dead) goes whole: tvshow.nfo included.
+      var foldersWithStrm = kept.Where(kv => kv.Key.EndsWith(".strm", StringComparison.Ordinal))
+        .Select(kv => LibraryWriter.ItemFolder(kv.Key)).ToHashSet(StringComparer.Ordinal);
+      files = kept.Where(kv => foldersWithStrm.Contains(LibraryWriter.ItemFolder(kv.Key)))
+        .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+      foreach (var p in drop.Take(10))
+        logger.LogInformation("Stream dead, not in the library this pass: {Path}", p);
+    }
+
+    var stats = new StreamCheckStats(results.Count,
+      results.Count(r => r.Value.State == StreamState.Alive), results.Count(r => r.Value.State == StreamState.Dead),
+      results.Count(r => r.Value.State == StreamState.Unknown), newHeldBack, drop.Count - newHeldBack, suspect);
+    logger.LogInformation("Checked {Checked} streams ({New} new, {Recheck} re-checked) in {Elapsed}: {@Stats}",
+      results.Count, newUrls.Count, recheck.Count, sw.Elapsed, stats);
+    return (plan with { Files = files }, results.Select(r => new StreamCheckResult(r.Key, r.Value.State, r.Value.Status)).ToList(), stats);
+  }
+}
+
+// ============================================
 // CHANGE TRACKING (Postgres)
 // ============================================
 
@@ -2028,6 +2203,7 @@ public static class LibraryWriter
 ///   vod_file      one row per file vodlib wrote: sha256 of its content and, for a .strm, the URL
 ///   vod_sync_run  one row per pass: counts, deletes held back, errors
 ///   vod_change    one row per file a pass created, updated or deleted, with old and new .strm URL
+///   vod_stream_check  the last HEAD check of each .strm URL: alive | dead | unknown, and the dead streak
 /// vodlib owns every column. Runs (and their changes) older than 90 days are purged.
 /// </summary>
 public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
@@ -2093,6 +2269,17 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
     create index if not exists vod_change_run on vod_change (run_id);
     create index if not exists vod_change_path on vod_change (path);
     create index if not exists vod_change_item on vod_change (item_key);
+
+    create table if not exists vod_stream_check (
+      url_sha    text        primary key,
+      state      text        not null check (state in ('alive', 'dead', 'unknown')),
+      status     int,
+      dead_streak int        not null default 0,
+      checked_at timestamptz not null default now(),
+      first_dead_at timestamptz,
+      last_alive_at timestamptz
+    );
+    comment on table vod_stream_check is 'Last HEAD check of each .strm URL (keyed by sha256 of the URL, as in vod_file.strm_url). Written by vodlib only.';
 
     -- The catalog xcproxy serves its Xtream API from, replaced whole each pass in one transaction.
     -- item/meta hold vodlib's MovieItem/SeriesItem/EpisodeItem and TMDb records as JSON (CatalogJson).
@@ -2164,6 +2351,43 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
         files[reader.GetString(0)] = new StoredFile(reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
           reader.IsDBNull(4) ? null : reader.GetString(4));
     return (folders, files);
+  }
+
+  public async Task<IReadOnlyDictionary<string, StreamCheckRecord>> LoadStreamChecksAsync(CancellationToken ct)
+  {
+    var checks = new Dictionary<string, StreamCheckRecord>(StringComparer.Ordinal);
+    if (!Enabled) return checks;
+    await using var conn = await OpenAsync(ct);
+    await using var cmd = new Npgsql.NpgsqlCommand("select url_sha, state, status, dead_streak, checked_at from vod_stream_check", conn);
+    await using var reader = await cmd.ExecuteReaderAsync(ct);
+    while (await reader.ReadAsync(ct))
+      checks[reader.GetString(0)] = new StreamCheckRecord(
+        reader.GetString(1) switch { "alive" => StreamState.Alive, "dead" => StreamState.Dead, _ => StreamState.Unknown },
+        reader.IsDBNull(2) ? null : reader.GetInt32(2), reader.GetInt32(3), reader.GetFieldValue<DateTimeOffset>(4));
+    return checks;
+  }
+
+  /// <summary>Stores this pass's checks; rows no pass has checked for 30 days (URLs long gone) are purged.</summary>
+  public async Task SaveStreamChecksAsync(IReadOnlyList<StreamCheckResult> results, CancellationToken ct)
+  {
+    if (!Enabled || results.Count == 0) return;
+    await using var conn = await OpenAsync(ct);
+    await using var cmd = new Npgsql.NpgsqlCommand("""
+      insert into vod_stream_check as c (url_sha, state, status, dead_streak, checked_at, first_dead_at, last_alive_at)
+      select r.sha, r.state, r.status, case when r.state = 'dead' then 1 else 0 end, now(),
+             case when r.state = 'dead' then now() end, case when r.state = 'alive' then now() end
+        from unnest(@shas, @states, @statuses) as r (sha, state, status)
+      on conflict (url_sha) do update set
+        state = excluded.state, status = excluded.status, checked_at = now(),
+        dead_streak = case when excluded.state = 'dead' then c.dead_streak + 1 else 0 end,
+        first_dead_at = case when excluded.state = 'dead' then coalesce(c.first_dead_at, now()) when excluded.state = 'alive' then null else c.first_dead_at end,
+        last_alive_at = case when excluded.state = 'alive' then now() else c.last_alive_at end;
+      delete from vod_stream_check where checked_at < now() - interval '30 days';
+      """, conn);
+    cmd.Parameters.AddWithValue("shas", results.Select(r => r.UrlSha).ToArray());
+    cmd.Parameters.AddWithValue("states", results.Select(r => r.State.ToString().ToLowerInvariant()).ToArray());
+    cmd.Parameters.AddWithValue("statuses", results.Select(r => r.Status).ToArray());
+    await cmd.ExecuteNonQueryAsync(ct);
   }
 
   public async Task<long?> StartRunAsync(bool dryRun, CancellationToken ct)
@@ -2508,7 +2732,7 @@ public sealed record SyncReport(
 
 public sealed class LibrarySync(
   VodLibrary library, TmdbMetadata metadata, UnmatchedStore unmatchedStore, VodStore store, JellyfinNotifier jellyfin,
-  VodLibConfiguration cfg, ILogger<LibrarySync> logger)
+  StreamChecker streams, VodLibConfiguration cfg, ILogger<LibrarySync> logger)
 {
   readonly SemaphoreSlim gate = new(1, 1);
 
@@ -2545,6 +2769,11 @@ public sealed class LibrarySync(
       var plan = LibraryPlanner.Plan(cfg, catalog, folders);
       logger.LogInformation("Planned {Files} files: {@Stats}", plan.Files.Count, plan.Stats);
 
+      // Titles the lists still carry but the provider no longer serves: not written, or removed.
+      var (checkedPlan, checks, streamStats) = await streams.FilterAsync(plan, stored, await store.LoadStreamChecksAsync(ct), ct);
+      await store.SaveStreamChecksAsync(checks, ct);
+      plan = checkedPlan;
+
       var write = LibraryWriter.Apply(cfg, plan, stored,
         new Dictionary<string, int> { ["movies"] = catalog.Library.Movies.Count, ["series"] = catalog.Library.Series.Count }, logger);
       logger.LogInformation(
@@ -2559,6 +2788,7 @@ public sealed class LibrarySync(
         failed = write.FailedPaths.Take(20).ToList(), failedCount = write.FailedPaths.Count,
         changes = write.Changes.GroupBy(c => c.Change).ToDictionary(g => g.Key, g => g.Count()),
         changedFolders = write.ChangedFolders.Count,
+        streams = streamStats,
       }, null);
     }
     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

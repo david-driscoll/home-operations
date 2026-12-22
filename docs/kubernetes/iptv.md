@@ -502,7 +502,7 @@ identical `.nfo`, with TMDb's title, plot, cast, ratings, artwork URLs and
 
 **A pass** (every `SYNC_INTERVAL`, 4 h, and `STARTUP_DELAY` after start):
 reload the lists, fill the TMDb cache, resolve episode numbers, publish the
-catalog, plan the files, write what changed, delete what is gone, record it all
+catalog, plan the files, check their streams, write what changed, delete what is gone, record it all
 in Postgres, then ask Jellyfin to scan the changed folders
 (`POST /Library/Media/Updated`). `GET /status` shows the last pass. vodlib runs
 no pass without its database. It is shed nightly with the namespace: a pass
@@ -518,6 +518,7 @@ due in the window runs when it comes back.
 | `vod_file` | file written: sha256 of its content and, for a `.strm`, the URL |
 | `vod_sync_run` | pass: written/unchanged/deleted, deletes held back, error |
 | `vod_change` | file a pass created, updated or deleted, with the old and new `.strm` URL |
+| `vod_stream_check` | `.strm` URL (by sha256): last HEAD answer (`alive`, `dead`, `unknown`), HTTP status, dead streak |
 | `tmdb_cache` | TMDb answer |
 | `vod_unmatched` | title left out, for review |
 
@@ -530,7 +531,30 @@ select at, path, item_key from vod_change where change = 'updated' and path like
 select kind, status, title, folder from vod_item where status in ('pending', 'failed');
 -- how fresh xcproxy's catalog is
 select * from vod_catalog_state;
+-- streams the provider lists but no longer serves, with their files
+select f.path, c.status, c.dead_streak, c.first_dead_at from vod_stream_check c
+  join vod_file f on encode(sha256(convert_to(f.strm_url, 'UTF8')), 'hex') = c.url_sha
+ where c.state = 'dead' order by c.first_dead_at;
 ```
+
+**Gone titles.** A title the provider stops listing drops out of the next
+pass's plan, and its files (or whole folder) are deleted then, under the
+guards below. A title it still lists but no longer serves (the stream answers
+404; Adventure Boyz, 2026-12-22) is caught by the **stream check**: a `HEAD`
+request per `.strm` URL, following the provider's 302 to its stream server by
+hand (it redirects https to http, which .NET will not follow), so no video is
+downloaded. Every URL not on disk yet is checked before it is written, unless
+it answered 200 in the last day; a dead one is not written. Of the URLs
+already on disk, `STREAM_RECHECK_PER_PASS` (3,000) are re-checked each pass,
+last pass's dead ones first and then the least recently checked, about a
+five-day cycle over ~72k streams; one is removed after two dead answers in a
+row, so at least one pass apart. A folder left with no `.strm` is removed
+whole. Only 404/410 count as dead: a timeout, 403, 429 or 5xx (a connection
+limit, a ban, an outage) never removes anything, and a pass where over half of
+100+ checks come back dead is treated as a provider fault and drops nothing.
+`STREAM_CHECK_CONCURRENCY` (2) caps parallel requests; `0` turns the check
+off. A removed title comes back on its own once its stream answers again. The
+catalog xcproxy serves is not filtered, so TiviMate still lists dead titles.
 
 **Safety.** Only `.strm`/`.nfo` files and item folders under `movies/` and
 `series/` are deleted. A title TMDb has not answered for yet keeps last pass's

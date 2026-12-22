@@ -64,6 +64,10 @@ spec:
               SERIES_FOLDER: series
               SYNC_INTERVAL: "14400" # one pass every 4 hours (lists, TMDb, files)
               MAX_DELETE_FRACTION: "0.2" # hold back deletes above 20% of a kind's .strm files
+              # HEAD checks of .strm URLs (no download): new ones before they are
+              # written, plus this many existing ones per pass. 0 turns it off.
+              STREAM_CHECK_CONCURRENCY: "2"
+              STREAM_RECHECK_PER_PASS: "3000"
               DRY_RUN: "false" # true: plan and log changes to vod_change, touch nothing
               JELLYFIN_URL: http://jellyfin.equestria.svc.cluster.local:8096
               # Seconds before the first pass. The cutover leans on it: xcproxy
