@@ -211,8 +211,20 @@ spec:
         type: emptyDir
         globalMounts:
           - path: /config/Library/Application Support/Plex Media Server/Logs
+      # The media share is READ-ONLY to Plex: Jellyfin (with Posteryard) owns the
+      # artwork and nothing should leave poster/fanart files in media folders
+      # that would override it. Plex keeps its own art under Metadata/ anyway.
+      # The one exception is its DVR, which records into /media/dvr/plex (the
+      # "DVR" library; Dispatcharr's HDHomeRun tuner). Deleting a file from
+      # Plex's own UI fails as a result; Maintainerr deletes through
+      # Sonarr/Radarr/Jellyfin, never Plex.
       media:
         existingClaim: truenas-media
+        globalMounts:
+          - path: /media
+            readOnly: true
+          - path: /media/dvr/plex
+            subPath: dvr/plex
       tmp:
         type: emptyDir
       transcode:
