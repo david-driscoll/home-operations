@@ -35,7 +35,10 @@ grep -q agents.svc.cluster.local /etc/resolv.conf
 ## Profiles, and two doors each
 
 toolport splits the backends into seven profiles, one MCP server entry each:
-`toolport-{infrastructure,networking,home,media,postgres,research,browser}`. Membership
+`toolport-{infrastructure,networking,home,media,postgres,research,browser}`. An
+eighth door, `toolport-finance`, has the same two-door shape but no toolport
+profile behind it: its group's only backend is Sure's MCP server
+([`toolport-mcp/finance.yaml`](../../kubernetes/apps/agents/toolport-mcp/finance.yaml)). Membership
 is in [`toolport/resources/registry.json`](../../kubernetes/apps/agents/toolport/resources/registry.json);
 the `toolport` skill lists it too. Every profile has two doors onto the same
 gateway, and what differs is only who is allowed to knock:

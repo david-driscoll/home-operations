@@ -55,6 +55,10 @@
 #
 # ../toolport/networkpolicy.yaml admits ONLY these seven proxies to the gateway,
 # and ./networkpolicy.yaml decides who may reach the proxies.
+#
+# ./finance.yaml is an EIGHTH door but not an eighth profile: it is the same
+# template without the MCPRemoteProxy, because its group's only backend is
+# Sure's own MCP server (an MCPServerEntry), and toolport plays no part.
 resources:
   - ./postgres.yaml
   - ./infrastructure.yaml
@@ -63,6 +67,7 @@ resources:
   - ./media.yaml
   - ./research.yaml
   - ./browser.yaml
+  - ./finance.yaml
   - ./server-entries.yaml
   - ./networkpolicy.yaml
   - ./definition.yaml

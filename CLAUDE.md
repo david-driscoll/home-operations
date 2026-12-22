@@ -105,9 +105,10 @@ through the **`toolport-*` MCP servers**, one per profile: `toolport-infrastruct
 `toolport-networking` (UniFi, Tailscale, NetBird, homelable, Technitium, Neo4j network map, Cloudflare), `toolport-home` (Home
 Assistant), `toolport-media` (the *arr stack, ECM, Teamarr, Tdarr, Maintainerr — IPTV in
 `docs/kubernetes/iptv.md`), `toolport-postgres` (every database),
-`toolport-research` (docs search, Context7, Microsoft Learn) and `toolport-browser`
-(the logged-in agent browser; load the `agent-browser` skill first). Load the `toolport`
-skill first: discovery is lazy, so you search a profile's tools and then call them.
+`toolport-research` (docs search, Context7, Microsoft Learn), `toolport-browser`
+(the logged-in agent browser; load the `agent-browser` skill first) and `toolport-finance`
+(Sure: accounts, transactions, budgets; its tools are listed directly, with no search step).
+Load the `toolport` skill first: discovery is lazy, so you search a profile's tools and then call them.
 
 - **`Needs authentication` on a `toolport-*` server in this pod is never a login
   problem** — the client resolved the wrong URL (in-pod it is

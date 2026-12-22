@@ -1,0 +1,145 @@
+---
+# No `yaml-language-server: $schema=` line -- see ../agent-tools-servers/docs.yaml.
+#
+# The `finance` door, at https://toolport-finance.agents.${ROOT_DOMAIN}/mcp.
+# Cut from the same template as the seven profile files (./kustomization.yaml)
+# with ONE DIFFERENCE: it has no MCPRemoteProxy and no toolport profile behind
+# it. Its group holds a single MCPServerEntry, Sure's built-in MCP server
+# (./server-entries.yaml), so both doors call Sure directly. This is the shape
+# docs/plans/mcp-gateway-alternatives.md §6A moves every profile towards, so
+# finance has no bearer in the `toolport` Secret and nothing in ../toolport.
+#
+# The tools are Sure's own, unprefixed (get_accounts, get_transactions, ...),
+# and every call acts as the Sure user that MCP_USER_EMAIL names
+# (kubernetes/apps/equestria/home/sure/mcp-user.sops.yaml).
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPGroup
+metadata:
+  name: toolport-finance
+spec:
+  description: Sure's MCP server, for the toolport-finance OAuth door
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPOIDCConfig
+metadata:
+  name: toolport-finance
+spec:
+  type: inline
+  inline:
+    issuer: https://toolport-finance.agents.${ROOT_DOMAIN}
+    jwksAllowPrivateIP: true
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: VirtualMCPServer
+metadata:
+  name: toolport-finance-mcp
+spec:
+  groupRef:
+    name: toolport-finance
+  incomingAuth:
+    type: oidc
+    oidcConfigRef:
+      name: toolport-finance
+      audience: https://toolport-finance.agents.${ROOT_DOMAIN}/mcp
+      resourceUrl: https://toolport-finance.agents.${ROOT_DOMAIN}/mcp
+  authServerConfig:
+    issuer: https://toolport-finance.agents.${ROOT_DOMAIN}
+    upstreamProviders:
+      - name: authentik
+        type: oauth2
+        oauth2Config:
+          allowPrivateIPs: true
+          authorizationEndpoint: https://authentik.${ROOT_DOMAIN}/application/o/authorize/
+          tokenEndpoint: https://authentik.${ROOT_DOMAIN}/application/o/token/
+          userInfo:
+            endpointUrl: https://authentik.${ROOT_DOMAIN}/application/o/userinfo/
+          clientId: toolhive
+          clientSecretRef:
+            name: toolhive-oidc
+            key: client-secret
+          redirectUri: https://toolport-finance.agents.${ROOT_DOMAIN}/oauth/callback
+          scopes:
+            - openid
+            - profile
+            - email
+            - offline_access
+    baselineClientScopes:
+      - openid
+      - offline_access
+    storage:
+      type: redis
+      redis:
+        addr: toolhive-valkey.${NAMESPACE}.svc.cluster.local:6379
+        aclUserConfig:
+          passwordSecretRef:
+            name: toolhive-valkey
+            key: password
+    signingKeySecretRefs:
+      - name: toolhive-authserver-keys
+        key: signing.pem
+    hmacSecretRefs:
+      - name: toolhive-authserver-keys
+        key: hmac
+  outgoingAuth:
+    source: discovered
+  serviceType: ClusterIP
+  config:
+    operational:
+      timeouts:
+        # The same 5m as every other door; see ./home.yaml.
+        default: 5m
+    aggregation:
+      conflictResolution: priority
+      conflictResolutionConfig:
+        priorityOrder:
+          - sure
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: toolport-finance-mcp
+  annotations:
+    external-dns.kubernetes.io/target: "${INTERNAL_DOMAIN}"
+spec:
+  parentRefs:
+    - name: internal
+      namespace: network
+      kind: Gateway
+  hostnames:
+    - "toolport-finance.agents.${ROOT_DOMAIN}"
+  rules:
+    - backendRefs:
+        - name: vmcp-toolport-finance-mcp
+          port: 4483
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: local-api
+---
+# THE IN-CLUSTER DOOR (TOOLPORT_FINANCE_URL): the same group with no
+# authentication. ./networkpolicy.yaml is the only thing deciding who reaches
+# it, exactly as for the other profiles' -internal doors.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: VirtualMCPServer
+metadata:
+  name: toolport-finance-internal
+spec:
+  groupRef:
+    name: toolport-finance
+  incomingAuth:
+    type: anonymous
+  outgoingAuth:
+    source: discovered
+  serviceType: ClusterIP
+  config:
+    operational:
+      timeouts:
+        default: 5m
+    aggregation:
+      conflictResolution: priority
+      conflictResolutionConfig:
+        priorityOrder:
+          - sure

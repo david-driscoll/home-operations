@@ -8,6 +8,8 @@ resources:
   - ./definition.yaml
   - ./externalsecret.yaml
   - ./card-bills.sops.yaml
+  - ./mcp.yaml
+  - ./mcp-user.sops.yaml
   - ./bucket.yaml
   - ./simplefin-health.yaml
   - ./loki-rules.yaml

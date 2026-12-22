@@ -222,6 +222,25 @@ spec:
               name: ${APP}-card-bills
               key: bills.yaml
               optional: true
+        # Sure's server-wide MCP credential, for the toolport-finance doors
+        # (kubernetes/apps/agents/toolport-mcp/finance.yaml). A request to /mcp
+        # carrying MCP_API_TOKEN as its bearer acts as the user MCP_USER_EMAIL
+        # names. The token is minted in-cluster (./mcp.yaml); the email is
+        # SOPS-encrypted (./mcp-user.sops.yaml). `optional` so Sure still boots
+        # without them. /mcp then accepts only the per-user OAuth tokens
+        # (Settings -> MCP), which keep working either way.
+        - name: MCP_API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: ${APP}-mcp
+              key: MCP_API_TOKEN
+              optional: true
+        - name: MCP_USER_EMAIL
+          valueFrom:
+            secretKeyRef:
+              name: ${APP}-mcp-user
+              key: MCP_USER_EMAIL
+              optional: true
 
     migrations:
       strategy: job
