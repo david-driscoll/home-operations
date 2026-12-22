@@ -6,8 +6,20 @@ metadata:
   name: error-pages
 spec:
   errors:
+    # 401 is deliberately NOT intercepted. The middleware replaces the whole
+    # response, headers included, and a 401's `WWW-Authenticate` header is the
+    # one an API client acts on:
+    #   * MCP servers (Sure's /mcp, for one) answer `Bearer resource_metadata=...`,
+    #     the only pointer a client has to the OAuth server it must sign in with.
+    #     Behind an HTML page, Claude and other MCP clients cannot connect.
+    #   * `Basic realm=...` is what makes a browser show its login prompt.
+    #   * OAuth token endpoints put `invalid_client` in a JSON 401 body.
+    # A browser rarely sees a 401 here: apps redirect to their login page, and
+    # the authentik outpost redirects too. Status codes are unchanged either way,
+    # so Gatus checks asserting `[STATUS] == 401` are unaffected.
+    # Keep in step with docker/_common/traefik/dynamic/middlewares.yaml.
     status:
-      - "401-599"
+      - "402-599"
     query: /{status}.html
     service:
       name: error-pages

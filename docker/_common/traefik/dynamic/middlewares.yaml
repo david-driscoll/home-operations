@@ -17,8 +17,11 @@ http:
           - 172.16.0.0/12
     errors:
       errors:
+        # From 402: a 401 keeps its WWW-Authenticate header (MCP/OAuth discovery,
+        # Basic auth prompts). The reasoning is in the cluster twin,
+        # kubernetes/apps/network/traefik/middleware/error-pages.yaml.
         status:
-          - "401-599"
+          - "402-599"
         query: /{status}.html
         service: error-pages@file
 
