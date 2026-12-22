@@ -1075,3 +1075,17 @@ vulnerabilities:
   - {id: CVE-2026-85091, purls: ["pkg:deb/debian/zlib1g@1.2.13.dfsg-1"], statement: *media-mcp-plex, expired_at: 2027-01-18}
   - {id: GHSA-537c-gmf6-5ccf, purls: ["pkg:pypi/cryptography@44.0.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
   - {id: GHSA-pxh4-856f-4h89, purls: ["pkg:pypi/pyjwt@2.11.0"], statement: *media-mcp-plex, expired_at: 2027-01-18}
+  # posteryard 0.12.0 (ghcr.io/sandobserver/posteryard, newest release as of
+  # 2026-12-21): Python deps bundled upstream. Its only listener is the
+  # ClusterIP Service (/healthz and the secret-pathed Jellyfin webhook); every
+  # other input is a response from TMDB, fanart.tv, Apple/Wikidata, Jellyfin or
+  # Maintainerr. No HTTPS proxy is configured, so the urllib3 proxy-TLS override
+  # cannot apply. The DoS/crash ones cost at worst an OOM-kill and restart under
+  # the 1536Mi limit. The version-pinned purls lapse when Renovate bumps the image.
+  - id: CVE-2026-114613
+    purls: ["pkg:pypi/msgpack@1.1.2"]
+    statement: &posteryard "posteryard 0.12.0 bundles it; no untrusted listener beyond the ClusterIP webhook, no HTTPS proxy, DoS bounded by the pod memory limit. HIGH, no CRITICAL. Re-check when the image moves."
+    expired_at: 2027-01-31
+  - {id: GHSA-6v7p-g79w-8964, purls: ["pkg:pypi/msgpack@1.1.2"], statement: *posteryard, expired_at: 2027-01-31}
+  - {id: CVE-2026-97687, purls: ["pkg:pypi/urllib3@2.7.0"], statement: *posteryard, expired_at: 2027-01-31}
+  - {id: CVE-2026-97689, purls: ["pkg:pypi/urllib3@2.7.0"], statement: *posteryard, expired_at: 2027-01-31}
