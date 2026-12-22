@@ -193,7 +193,7 @@ public sealed record VodLibConfiguration
   public required int StreamCheckConcurrency { get; init; }
   /// <summary>Hours before StreamSweeper asks again about a URL that answered (alive) last time.</summary>
   public required int StreamRecheckAfterHours { get; init; }
-  /// <summary>Milliseconds StreamSweeper waits between two checks.</summary>
+  /// <summary>Milliseconds between two stream checks, in a pass and in StreamSweeper.</summary>
   public required int StreamCheckPauseMs { get; init; }
   public required bool DryRun { get; init; }
   /// <summary>Empty: no scan is requested after a pass.</summary>
@@ -2209,6 +2209,9 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
         // Backing off after a 429: the rest are written unchecked (unknown) and not recorded.
         var r = await CheckAsync(s.Url, c);
         if (r.Status is not null || !RateLimited) raw[s.Sha] = r;
+        // Paced like the sweeper: the provider 429s bursts too (12 HEADs in 2.2 s, 2026-12-22),
+        // not only above ~40 a minute. No wait once backing off: no request goes out then.
+        if (!RateLimited) await Task.Delay(cfg.StreamCheckPauseMs, c);
       });
     var results = Distrust(raw, previous, out var suspect);
 

@@ -553,6 +553,8 @@ request per `.strm` URL, following the provider's 302 to its stream server by
 hand (it redirects https to http, which .NET will not follow), so no video is
 downloaded. Every URL not on disk yet is checked in the pass, before it is
 written, unless it answered 200 in the last day; a dead one is not written.
+These are paced like the sweeper (`STREAM_CHECK_PAUSE_MS` apart): the provider
+also 429s short bursts (12 back-to-back checks in 2.2 s, 2026-12-22 08:35 ET).
 The URLs already on disk are re-checked **between passes** by the stream
 sweeper, one request at a time with `STREAM_CHECK_PAUSE_MS` (3 s) between
 them, so a sweep of ~72k streams takes about 67 hours. ⚠️ The provider allows
