@@ -196,6 +196,8 @@ spec:
               TOOLPORT_RESEARCH_URL: http://vmcp-toolport-research-internal.agents.svc.cluster.local:4483/mcp
               TOOLPORT_BROWSER_URL: http://vmcp-toolport-browser-internal.agents.svc.cluster.local:4483/mcp
               TOOLPORT_FINANCE_URL: http://vmcp-toolport-finance-internal.agents.svc.cluster.local:4483/mcp
+              # TEMPORARY: the toolport-retirement trial door.
+              TOOLPORT_RESEARCH_NEXT_URL: http://vmcp-toolport-research-next-internal.agents.svc.cluster.local:4483/mcp
             envFrom:
               - secretRef:
                   name: ${APP}

@@ -68,6 +68,8 @@ resources:
   - ./research.yaml
   - ./browser.yaml
   - ./finance.yaml
+  # TEMPORARY: the toolport-retirement trial door.
+  - ./research-next.yaml
   - ./server-entries.yaml
   - ./networkpolicy.yaml
   - ./definition.yaml

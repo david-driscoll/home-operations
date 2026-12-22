@@ -33,8 +33,10 @@ spec:
   transport: stdio
   proxyPort: 8080
   proxyMode: streamable-http
+  # The toolport-retirement trial group (../toolport-mcp/research-next.yaml).
+  # Toolport still reaches this server through its proxy Service, not the group.
   groupRef:
-    name: agent-tools
+    name: toolport-research-next
 
   podTemplateSpec:
     spec:
