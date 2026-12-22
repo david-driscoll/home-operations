@@ -2091,16 +2091,17 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
   readonly SemaphoreSlim inFlight = new(Math.Max(1, cfg.StreamCheckConcurrency));
 
   /// <summary>
-  /// After a 429 every check stops for this long (or the provider's Retry-After, if longer). The
-  /// provider allows about 40 requests a minute (2026-12-22: each sweep batch got 40 answers, then
-  /// 429s), and playback and Jellyfin's own probes draw on the same allowance.
+  /// After a 429 or a 403 every check stops for this long (or the provider's Retry-After, if
+  /// longer). The provider allows about 40 requests a minute (2026-12-22: each sweep batch got 40
+  /// answers, then 429s), and playback and Jellyfin's own probes draw on the same allowance. It
+  /// answers 403 to everything once it blocks us (2026-12-22, twice, even at one check every 3 s).
   /// </summary>
   static readonly TimeSpan RateLimitBackoff = TimeSpan.FromMinutes(15);
   long pausedUntilTicks;
 
   public bool Enabled => cfg.StreamCheckConcurrency > 0;
 
-  /// <summary>True while backing off after a 429: no request is sent.</summary>
+  /// <summary>True while backing off after a 429 or 403: no request is sent.</summary>
   public bool RateLimited => DateTimeOffset.UtcNow.UtcTicks < Interlocked.Read(ref pausedUntilTicks);
 
   /// <returns>(Unknown, null) without a request while <see cref="RateLimited"/>.</returns>
@@ -2112,11 +2113,14 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
     finally { inFlight.Release(); }
   }
 
+  /// <summary>403 and 429 both mean "slow down": the provider blocks us with 403 once 429s are ignored.</summary>
+  public static bool IsThrottle(int? status) => status is 403 or 429;
+
   void BackOff(HttpResponseMessage res)
   {
     var wait = res.Headers.RetryAfter?.Delta is { } d && d > RateLimitBackoff ? d : RateLimitBackoff;
     Interlocked.Exchange(ref pausedUntilTicks, ( DateTimeOffset.UtcNow + wait ).UtcTicks);
-    logger.LogWarning("The provider answered 429 Too Many Requests; no stream checks for {Wait}", wait);
+    logger.LogWarning("The provider answered {Status}; no stream checks for {Wait}", (int)res.StatusCode, wait);
   }
 
   async Task<(StreamState State, int? Status)> HeadAsync(string url, CancellationToken ct)
@@ -2130,7 +2134,7 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
         using var req = new HttpRequestMessage(HttpMethod.Head, target);
         using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         var code = (int)res.StatusCode;
-        if (code == 429) BackOff(res);
+        if (IsThrottle(code)) BackOff(res);
         if (code is >= 300 and < 400 && res.Headers.Location is { } next)
         {
           target = next.IsAbsoluteUri ? next : new Uri(target, next);
@@ -2206,9 +2210,9 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
     await Parallel.ForEachAsync(toCheck, new ParallelOptions { MaxDegreeOfParallelism = cfg.StreamCheckConcurrency, CancellationToken = ct },
       async (s, c) =>
       {
-        // Backing off after a 429: the rest are written unchecked (unknown) and not recorded.
+        // A 403/429 and everything after it while backing off: written unchecked, not recorded.
         var r = await CheckAsync(s.Url, c);
-        if (r.Status is not null || !RateLimited) raw[s.Sha] = r;
+        if (!IsThrottle(r.Status) && (r.Status is not null || !RateLimited)) raw[s.Sha] = r;
         // Paced like the sweeper: the provider 429s bursts too (12 HEADs in 2.2 s, 2026-12-22),
         // not only above ~40 a minute. No wait once backing off: no request goes out then.
         if (!RateLimited) await Task.Delay(cfg.StreamCheckPauseMs, c);
@@ -2290,8 +2294,8 @@ sealed class StreamSweeper(StreamChecker checker, VodStore store, LibrarySync sy
             if (sync.Running) break; // a pass started: it gets the provider to itself
             var sha = LibraryWriter.Sha256(url);
             var r = await checker.CheckAsync(url, stoppingToken);
-            // A 429 says nothing about the title: not recorded, so it stays due, and the batch stops.
-            if (r.Status == 429 || checker.RateLimited) break;
+            // A 403/429 says nothing about the title: not recorded, so it stays due, and the batch stops.
+            if (StreamChecker.IsThrottle(r.Status) || checker.RateLimited) break;
             raw[sha] = r;
             if (prev is not null) previous[sha] = prev;
             await Task.Delay(cfg.StreamCheckPauseMs, stoppingToken);

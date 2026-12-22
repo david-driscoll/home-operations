@@ -560,9 +560,10 @@ sweeper, one request at a time with `STREAM_CHECK_PAUSE_MS` (3 s) between
 them, so a sweep of ~72k streams takes about 67 hours. ⚠️ The provider allows
 about **40 requests a minute** and answers 429 above that (found 2026-12-22 at
 a 250 ms pace: 40 answers, then 160 429s, every batch); playback and
-Jellyfin's own probes share that allowance. On a 429 every check (pass and
-sweeper) stops for 15 minutes, or the `Retry-After`, and the 429 is not
-recorded. Order: dead or unknown answers
+Jellyfin's own probes share that allowance. Past that it blocks us outright
+with 403 on every request (03:00 and 09:35 ET, 2026-12-22), so a 403 counts
+the same as a 429: every check (pass and sweeper) stops for 15 minutes, or the
+`Retry-After`, and the answer is not recorded. Order: dead or unknown answers
 are asked again an hour later, then never-checked URLs, then any that answered
 200 more than `STREAM_RECHECK_AFTER` (24 h) ago. It waits while a pass runs and
 only records answers; the next pass removes a file whose stream has been dead
