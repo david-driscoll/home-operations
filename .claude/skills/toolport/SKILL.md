@@ -1,166 +1,104 @@
 ---
 name: toolport
-description: Use when you need homelab tools through toolport -- the toolport-infrastructure, toolport-networking, toolport-home, toolport-media, toolport-postgres, toolport-research, toolport-browser or toolport-finance MCP servers (Kubernetes, Docker, UniFi, Tailscale, NetBird, homelable, Technitium, the network map's Neo4j, Cloudflare, GitHub, Forgejo, Pulumi, OpenBao, Home Assistant, the *arr stack, ECM, Teamarr, every Postgres database, docs search, the logged-in agent browser, Sure personal finance). Covers the search-then-call workflow toolport's lazy discovery requires; search a profile before concluding a capability is unavailable.
+description: Use when you need homelab tools through the toolport-* MCP servers -- toolport-infrastructure, toolport-networking, toolport-home, toolport-media, toolport-postgres, toolport-research, toolport-browser or toolport-finance (Kubernetes, Docker, UniFi, Tailscale, NetBird, homelable, Technitium, the network map's Neo4j, Cloudflare, GitHub, Forgejo, Pulumi, OpenBao, Home Assistant, the *arr stack, ECM, Teamarr, every Postgres database, docs search, the logged-in agent browser, Sure personal finance). Which server holds which tools, how tools are named, and how to script many calls at once; read it before concluding a capability is unavailable.
 ---
 
-<!--
-Vendored from upstream. Renovate bumps the version in the URL below together
-with the ghcr.io/btsouth/toolport-gateway image (the `toolport` group in
-.github/renovate.json5). A bump moves only the URL: run
-`mise run toolport-skill-sync` on that PR to replace everything between the
-BEGIN/END markers with the new version's text (`--check` reports staleness).
-Edit ONLY outside the markers: the frontmatter above and the estate section
-below are ours; the body in between is overwritten on every sync.
+# The toolport-* MCP servers
 
-agentboard mounts this same file user-wide, at
-~/.claude/skills/toolport/SKILL.md, via the `agentboard-skills` ConfigMap
-(kubernetes/apps/agents/agentboard/kustomization.yaml). Any edit here reaches
-every agentboard session on the next deploy.
+Eight MCP servers, one per profile. Each is a ToolHive VirtualMCPServer that
+lists its backends' tools **directly**: find one with your client's own tool
+search (`ToolSearch` in Claude Code) and call it by name.
 
-renovate: datasource=github-releases depName=btsouth/toolport
-source: https://raw.githubusercontent.com/btsouth/toolport/v2.4.8/packaging/agent-plugin/toolport/skills/toolport/SKILL.md
--->
+The gateway called toolport is gone (2026-12-22); only the server names
+survive. There is no `toolport_search_tools`, `toolport_call_tool`,
+`toolport_run_script`, `toolport_fetch_result` or `toolport_status`, and no
+`<server>__<tool>` names. A note or runbook that uses them predates this:
+translate with the naming rule below.
 
-<!-- BEGIN upstream -->
-# Working through Toolport
+## Which server, and what the tools are called
 
-Toolport is a local gateway that aggregates every MCP server the user has set
-up. Instead of hundreds of tool definitions, you see a few meta-tools and
-discover the real tools on demand.
+| Server | Backends | Tool names |
+| --- | --- | --- |
+| `toolport-infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` | `toolhive-<backend>_<tool>` |
+| `toolport-networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird`, `homelable`, `technitium`, `neo4j` | `toolhive-<backend>_<tool>` |
+| | `cloudflare`, `homelab-diagram` | `<backend>_<tool>` |
+| `toolport-media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex`, `silo` | `toolhive-<backend>_<tool>` |
+| | `arr-plex`, `arr-jellyfin`, `ecm`, `crosswatch` | `<backend>_<tool>` |
+| `toolport-research` | `context7`, `nuget`, `degoog` | `toolhive-<backend>_<tool>` |
+| | `microsoft-docs` | `microsoft-docs_<tool>` |
+| `toolport-home` | `ha-mcp` (admin), `home-assistant` (Assist) | the tool's own: `ha_*`, `<domain>__Hass*` |
+| `toolport-postgres` | every database in the estate | the tool's own: `execute_sql_<db>`, `search_objects_<db>` |
+| `toolport-browser` | the shared, human-logged-in Chromium | the tool's own: `browser_*` |
+| `toolport-finance` | `sure` | the tool's own: `get_accounts`, ... |
 
-## Core workflow
+So `kubernetes__list_resources` is now `toolhive-kubernetes_list_resources` on
+`toolport-infrastructure`. The backend's part keeps the server's own spelling,
+hyphens included (`toolhive-context7_resolve-library-id`).
 
-1. **Search first.** For any external action, call `toolport_search_tools` with
-   keywords describing the capability (`"list emails"`, `"create payment"`,
-   `"recent deployments"`). If the service is connected, its tool is here, so do
-   not tell the user a capability is unavailable until you have searched.
-2. **Call it.** The first matching result includes its exact name and full input
-   schema and is ready to use: call `toolport_call_tool` with that `name` and
-   all parameters inside the `arguments` object. Don't keep searching for a
-   better match, and never invent identifiers (teamId, projectId, and so on). Fetch
-   them with a list/get tool on the same server first.
-3. **Orient when needed.** `toolport_status` lists every connected server, its
-   tool count, and the tokens Toolport has saved. Pass `server` to
-   `toolport_search_tools` (with an empty `query`) to list one server's full
-   tool set.
+A capability missing from one server is usually just on another. If a whole
+backend's tools are missing from its server, the backend is unhealthy: vMCP
+drops an unhealthy backend's tools and adds them back when it recovers.
 
-## Search tips
+## Many calls at once: `execute_tool_script`
 
-- Tool names are namespaced per server: `stripe__create_refund`.
-- If the result says more tools matched than were shown, narrow with `server`
-  or raise `limit` before concluding anything is missing.
-- Many servers expose a generic API bridge (one write/create tool), so search
-  by capability, not exact operation names.
+Every server has `execute_tool_script`, which runs a **Starlark** (Python-like,
+not JavaScript) script server-side. Use it to loop, fan out, or cut a large
+result down before it reaches your context. Only what you `return` comes back.
 
-## Multi-step work: `toolport_run_script`
+```python
+pods = call_tool("toolhive-kubernetes_list_resources",
+    resource_type="namespaced", version="v1", resource="pods", namespace="agents")
+names = ["celestia", "luna"]
+ps = parallel([lambda n=n: call_tool("toolhive-docker-%s_list_containers" % n) for n in names])
+return {"pods": str(pods)[:2000], "containers": [str(p)[:500] for p in ps]}
+```
 
-When you already know the steps, run ONE JavaScript orchestration script
-server-side instead of many round-trips: `servers.stripe.create_refund({...})`
-(sync) or `.async({...})` with `Promise.all` to fan out. Intermediate results
-stay full-sized inside the script; only your returned value is shaped for
-context. Pass `validate: true` for a dry run that compiles the script and
-returns the plan without executing. If a script fails partway,
-`structuredContent.toolportScript.progress` lists which calls already ran
-(their side effects are committed), so resume by index, not tool name.
+- `call_tool("<name>", arg=value, ...)` works for every tool; names with a
+  hyphen cannot be called as plain functions. Tools are this server's only.
+- `parallel([...])` runs up to 10 at a time. Bind the loop variable
+  (`lambda n=n:`) or every call sees the last value.
+- Pass inputs in `data` and read them as the global `data`.
+- Limits: 5 minutes per inner call, 100,000 steps, 128 MiB, two scripts at a
+  time per server. No imports, no files, no network except through tools.
+- A failed script does not undo calls that already ran.
 
-## Results, approvals, and errors
+## Rules
 
-- **Truncated results:** a `[Toolport shaped this result]` marker means the
-  result was cut for context, not lost. Page the rest with
-  `toolport_fetch_result` using the marker's `cursor`/`offset`, or pass
-  `projection` (a dot path like `data.items.0.name`) to pull one field.
-- **Destructive calls:** at the Ask or Strict safety level, Toolport holds a
-  destructive call until a human approves it in the Toolport app. A denied call
-  is a decision, not an error, so don't retry it verbatim.
-- **Gateway not found:** if the Toolport server itself fails to start, the
-  desktop app isn't installed. The user can get it at https://toolport.app.
-<!-- END upstream -->
+- **There is no human approval step.** Destructive calls go straight through:
+  be as careful as you would calling the backend directly.
+- **Postgres** is read-write as the cluster superuser, so be deliberate with
+  anything but SELECT; `authentik` (the SSO database) is read-only. A `-` in a
+  database name is written `_` (`execute_sql_jellyfin_pg`).
+- **Read-only backends**: `netbird` (change NetBird in stacks/netbird),
+  `technitium`, `neo4j` (saved queries in docs/network-map/queries.md),
+  `cloudflare`, `crosswatch`.
+- **tdarr** has nothing that deletes media or touches users or plugin code.
+  **maintainerr**: load the `maintainerr` skill first; the tools that change
+  what gets deleted are hidden.
+- **homelab-diagram** edits the diagram open in a human's editor tab. With no
+  tab open every tool says so; ask them to open it.
+- **finance** is household financial data: read what the task needs.
+- **The agent browser**: load the `agent-browser` skill before the first call.
+  It holds the rules (read only, never type a credential, the deny list, your
+  own tab) and where its files land.
+- **An app that is shed 01:00-07:00 Eastern** (`ecm`, `arr-*`) fails in that
+  window; that is not a fault.
 
-## In this estate
+## Where it is configured
 
-Toolport here is **not** the desktop app. It is a headless gateway in the
-`agents` namespace (`kubernetes/apps/agents/toolport`) in front of the
-ToolHive-run MCP backends in `kubernetes/apps/agents/agent-tools-servers`. It is
-the only MCP front door: the old `agent-tools` aggregated server is retired. So:
+In git, `kubernetes/apps/agents`: the doors in `toolport-mcp/` (its
+`kustomization.yaml` explains the shape), most backends in
+`agent-tools-servers/`, remote ones in `toolport-mcp/server-entries.yaml`.
+A backend joins a door through its `groupRef`.
 
-- **Pick the MCP server for the domain.** There is one toolport entry per
-  _profile_, and each sees only its own servers -- `toolport_status` in one
-  profile will not list another's. A capability missing from one profile is
-  usually just in a different one:
-  - `toolport-infrastructure`: `kubernetes`,
-    `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao`
-  - `toolport-networking`: `unifi-{network,protect,access}`, `tailscale`,
-    `netbird` (read-only: an `auditor` PAT, so NetBird refuses writes; change
-    NetBird in stacks/netbird), `homelable` (network map, inventory, racks and
-    documentation), `technitium` (read-only: zones, records, cache, logs and
-    audits across all five DNS nodes), `neo4j` (read-only: the network map's
-    graph -- `read_neo4j_cypher` and `get_neo4j_schema`; saved queries in
-    docs/network-map/queries.md)
-  - `toolport-home`: `ha-mcp` (admin: integrations, registries, automations,
-    history, logs)
-  - `toolport-media`: `teamarr`, `tdarr`
-    (Tdarr's API; 65 of its 105 tools -- nothing that deletes media from
-    disk, writes the DB raw, or touches users or plugin code),
-    `maintainerr` (cleanup rule groups and collections; load the
-    `maintainerr` skill first)
-  - `toolport-postgres`: `postgres` -- every database in the estate, one
-    DBHub source each. Its tools are per database:
-    `postgres__execute_sql_<db>` and `postgres__search_objects_<db>`, with `-`
-    in a database name written `_` (e.g. `execute_sql_jellyfin_pg`). Search
-    `toolport_search_tools` with the database name. `authentik` (the SSO
-    database, on its own cluster) is read-only; the rest are read-write as
-    the cluster superuser, so be deliberate with anything but SELECT.
-  - `toolport-research`: `context7`, `nuget`, `degoog`
-  - `toolport-browser`: `agent-browser` -- one shared, human-logged-in
-    Chromium (Playwright over its loopback DevTools port), for sites that
-    refuse plain fetches. Load the `agent-browser` skill before the first
-    call.
-  - `toolport-finance`: `sure` -- Sure's own MCP server (accounts, balances,
-    transactions, income statement), acting as the household's Sure user.
-    NOT behind toolport: the door aggregates Sure directly
-    (`kubernetes/apps/agents/toolport-mcp/finance.yaml`), so there is no
-    `toolport_search_tools` here. Sure's tools are listed and called by their
-    own names. It is household financial data: read what the task needs.
+Every door has its own URL and no client holds a token. The entries in
+`.mcp.json` read `TOOLPORT_<PROFILE>_URL`:
 
-  Tool names are `<server id>__<tool>`, e.g. `kubernetes__list_resources`.
+- Off-cluster, `.config/mise.toml` sets each one to
+  `https://toolport-<profile>.agents.<root domain>/mcp`, an OAuth door (LAN or
+  Tailscale). Start the client from a shell where mise is active in the repo.
+- In paseo and kube-coder workspaces the pod's own variable points at the
+  in-cluster door, which needs no login. A `Needs authentication` there means
+  the variable is missing, not a login to do.
 
-- **Eight servers sit beside toolport, not inside it:** `cloudflare`
-  (networking; read-only token, the whole Cloudflare API through
-  `search`/`execute`), `homelab-diagram` (networking; edits the diagram open in
-  a human's editor tab -- with no tab open every tool says so; ask them to open
-  it), `home-assistant` (home; Assist), `arr-plex`, `arr-jellyfin`, `ecm`,
-  `crosswatch` (media; crosswatch is read-only) and `microsoft-docs`
-  (research). Each profile's server lists their tools directly beside
-  toolport's meta-tools, so call them by name, not through
-  `toolport_call_tool`. On toolport-media and toolport-networking everything
-  is prefixed (`arr-plex_get_indexers`, `cloudflare_dns_records`,
-  `homelab-diagram_get_overview`, `toolport-networking_toolport_search_tools`).
-  (kubernetes/apps/agents/toolport-mcp/server-entries.yaml)
-
-- **There is no human approval step.** The safety level is Off
-  (`"safetyLevel": "off"`), so ignore the "a human approves it in the Toolport
-  app" and "the desktop app isn't installed" lines above. Destructive calls go
-  straight through: be as careful as you would calling the backend directly.
-- **Servers and profiles are changed in git**, in
-  `kubernetes/apps/agents/toolport/resources/registry.json` (schema v3, rendered
-  by External Secrets). Toolport 2.x has no tool for turning servers on or off.
-- **Where it is reachable.** Every profile has its own URL, and no client
-  holds a token. The `toolport-<profile>` entries in `.mcp.json` read
-  `TOOLPORT_<PROFILE>_URL` and have no default, because a default would name
-  the domain.
-  - Off-cluster, `.config/mise.toml` sets each one to
-    `https://toolport-<profile>.agents.<root domain>/mcp`, an OAuth door (LAN
-    or Tailscale) with its own authentik login per profile. Start the client
-    from a shell where mise is active in the repo.
-  - In agentboard and kube-coder workspaces, the pod's own
-    `TOOLPORT_<PROFILE>_URL` points the same entry at that profile's
-    in-cluster remote proxy instead, which presents the bearer itself. So a
-    `Needs authentication` there means the env var is missing, not a login
-    to do.
-
-## Agent browser
-
-`toolport-browser` drives the shared, human-logged-in agent browser. **Load the
-`agent-browser` skill before the first call**: it holds the rules (read only,
-never type a credential, the deny list, your own tab) and where its files
-land.
+Troubleshooting: `docs/kubernetes/agentboard-mcp.md`.

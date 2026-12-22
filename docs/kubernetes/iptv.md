@@ -641,16 +641,15 @@ and the orphaned `xcproxy` database and role.
 
 ## Runbooks
 
-The MCP route (`toolport-media`'s `ecm` and `teamarr` servers — search with
-`toolport_search_tools`, call with `toolport_call_tool`) is the quickest; the UI
+The MCP route (`toolport-media`'s `ecm_*` and `toolhive-teamarr_*` tools) is the quickest; the UI
 does the same.
 
 **From a laptop** where the `toolport-media` OAuth door is not an option,
-port-forward that profile's in-cluster proxy. It asks the caller for nothing
-(it adds the profile's bearer itself) and needs only kubectl:
+port-forward that profile's in-cluster door. It asks the caller for nothing
+and needs only kubectl:
 
 ```bash
-kubectl -n agents port-forward svc/mcp-toolport-media-remote-proxy 18080:8080
+kubectl -n agents port-forward svc/vmcp-toolport-media-internal 18080:4483
 # then speak streamable-HTTP MCP to http://127.0.0.1:18080/mcp
 ```
 

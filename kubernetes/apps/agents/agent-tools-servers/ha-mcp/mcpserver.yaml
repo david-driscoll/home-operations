@@ -101,7 +101,7 @@ spec:
   proxyPort: 8086
   mcpPort: 8086
   groupRef:
-    name: agent-tools
+    name: toolport-home
 
   podTemplateSpec:
     # On the pod template, not the Secret: see ../pulumi.yaml for why that is

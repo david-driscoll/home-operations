@@ -70,7 +70,7 @@ spec:
   allowPrivateEndpoint: true
   transport: streamable-http
   groupRef:
-    name: agent-tools
+    name: toolport-browser
   toolConfigRef:
     name: toolhive-agent-browser
   # ToolHive's audit log: an event per MCP request on stdout, so in Loki. It is
@@ -103,6 +103,18 @@ spec:
     - Ingress
   ingress:
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [virtualmcpserver]
+              - key: toolhive-name
+                operator: In
+                values: [toolport-browser-mcp, toolport-browser-internal]
+        # The retired gateway. Goes with ../toolport.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: agents

@@ -32,7 +32,7 @@ spec:
   proxyPort: 8080
   proxyMode: streamable-http
   groupRef:
-    name: agent-tools
+    name: toolport-infrastructure
   args:
     - stdio
 

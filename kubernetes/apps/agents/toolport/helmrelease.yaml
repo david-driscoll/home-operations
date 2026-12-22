@@ -36,6 +36,13 @@ spec:
           # subPath mount, which never live-updates, so without this a git
           # change would sit unused until a reschedule.
           reloader.stakater.com/auto: "true"
+        # RETIRED 2026-12-22: ToolHive's vMCPs serve every profile themselves
+        # (../toolport-mcp). Kept at zero for one PR so rolling back is a
+        # revert; this directory is deleted next. It must not run beside the
+        # doors: a stdio server gives all its clients ONE session, and
+        # toolport's older protocol revision on it makes nuget's .NET SDK
+        # refuse the doors' (-32600).
+        replicas: 0
         strategy: Recreate
         pod:
           securityContext:

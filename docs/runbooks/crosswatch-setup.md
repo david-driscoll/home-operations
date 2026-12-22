@@ -72,18 +72,19 @@ Settings → UI Settings → Security → AI help → Assistant in CrossWatch:
 Run **Test model**, then **Save and turn on**. CrossWatch does not read the key
 from OpenBao, so a rotated key has to be pasted in again.
 
-## 5. MCP, through toolport
+## 5. MCP
 
 Agents reach CrossWatch's read-only MCP endpoint (`/api/mcp`) as the
-`crosswatch` server in toolport's `media` profile. It needs a token that
+`crosswatch` backend of the `toolport-media` door. It needs a token that
 CrossWatch mints and shows once: Settings → UI Settings → Security → AI help →
 Use your own AI app → Create token. Use the read-only (monitor) level; never
-give toolport an administrator token.
+give the door an administrator token.
 
 Record it in OpenBao at `clusters/equestria/apps/crosswatch/mcp-token`, field
-`token`, **before** toolport's `toolport-backends` ExternalSecret references
-that path. That ExternalSecret carries every directly-called backend, and one
-missing path stops all of them from refreshing.
+`token`. The `toolport-server-entries` ExternalSecret
+(`kubernetes/apps/agents/toolport-mcp/server-entries.yaml`) reads that path
+along with every other entry's credential, and one missing path stops all of
+them from refreshing.
 
 Resetting sign-in with `CW_RESET_AUTH_ONCE` deletes all API tokens, so mint and
 record a new one afterwards.

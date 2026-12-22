@@ -1,19 +1,17 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/kustomization-kustomize-v1.json
 #
-# The doors to ../toolport, one per profile. toolport itself only speaks
-# static bearer tokens and picks the profile from which one it is shown; these
-# turn that into one URL per profile, with the token held server-side:
+# The MCP doors, one per profile, straight onto the ToolHive backends in
+# ../agent-tools-servers:
 #
-#   laptop    --OAuth--> vmcp-toolport-<p>-mcp  (toolport-<p>.agents.<root domain>)
-#                          \
-#   agentboard ------------> MCPRemoteProxy toolport-<p> --Bearer <p>-->
-#                              toolport:8765 --> ToolHive backends
+#   laptop       --OAuth--> vmcp-toolport-<p>-mcp       --\
+#                           (toolport-<p>.agents.<root domain>)  --> backends
+#   paseo, ws-david ------> vmcp-toolport-<p>-internal  --/
 #
-# The vMCPs are on the internal gateway (LAN + Tailscale), each with its own
-# OAuth server federated to authentik. The remote proxies are anonymous and
+# The OAuth vMCPs are on the internal gateway (LAN + Tailscale), each with its
+# own OAuth server federated to authentik. The internal ones are anonymous and
 # ClusterIP-only, gated by ./networkpolicy.yaml. ./kustomization.yaml has the
-# per-profile shape.
+# per-profile shape, and why they are still called `toolport`.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -32,9 +30,6 @@ spec:
     # The shared auth-server keys and toolhive-oidc client secret.
     - name: toolhive
       namespace: *namespace
-    # The `toolport` Secret the MCPExternalAuthConfigs read.
-    - name: toolport
-      namespace: *namespace
   path: ./kubernetes/apps/agents/toolport-mcp
   prune: true
   wait: true
@@ -46,7 +41,7 @@ spec:
     kind: GitRepository
     name: flux-system
     namespace: flux-system
-  # `Degraded` (some profile unreachable) is a normal serving state for this
+  # `Degraded` (some backend unreachable) is a normal serving state for this
   # CRD; only `Failed` blocks. Without this, Flux's kstatus fallback reads
   # `Degraded` as InProgress and `wait: true` times out forever -- it wedged
   # the retired agent-tools vMCP, and everything depending on it, for hours.

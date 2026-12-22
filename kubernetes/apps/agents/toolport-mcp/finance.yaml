@@ -1,13 +1,11 @@
 ---
 # No `yaml-language-server: $schema=` line -- see ../agent-tools-servers/docs.yaml.
 #
-# The `finance` door, at https://toolport-finance.agents.${ROOT_DOMAIN}/mcp.
-# Cut from the same template as the seven profile files (./kustomization.yaml)
-# with ONE DIFFERENCE: it has no MCPRemoteProxy and no toolport profile behind
-# it. Its group holds a single MCPServerEntry, Sure's built-in MCP server
-# (./server-entries.yaml), so both doors call Sure directly. This is the shape
-# docs/plans/mcp-gateway-alternatives.md §6A moves every profile towards, so
-# finance has no bearer in the `toolport` Secret and nothing in ../toolport.
+# The `finance` door, at https://toolport-finance.agents.${ROOT_DOMAIN}/mcp. One of eight files
+# cut from the same template -- ./kustomization.yaml explains the shape.
+#
+# One backend, the `sure` entry (./server-entries.yaml): Sure's built-in MCP
+# server.
 #
 # The tools are Sure's own, unprefixed (get_accounts, get_transactions, ...),
 # and every call acts as the Sure user that MCP_USER_EMAIL names
@@ -86,8 +84,13 @@ spec:
   config:
     operational:
       timeouts:
-        # The same 5m as every other door; see ./home.yaml.
+        # Every door's cap on one backend call -- ./kustomization.yaml.
         default: 5m
+    codeMode:
+      # `execute_tool_script`: Starlark scripts over this door's tools, each inner
+      # call with the same 5m as a direct one (the default is 30s).
+      enabled: true
+      toolCallTimeout: 5m
     aggregation:
       conflictResolution: priority
       conflictResolutionConfig:
@@ -121,7 +124,7 @@ spec:
 ---
 # THE IN-CLUSTER DOOR (TOOLPORT_FINANCE_URL): the same group with no
 # authentication. ./networkpolicy.yaml is the only thing deciding who reaches
-# it, exactly as for the other profiles' -internal doors.
+# it, as for every -internal door.
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: VirtualMCPServer
 metadata:
@@ -138,6 +141,9 @@ spec:
     operational:
       timeouts:
         default: 5m
+    codeMode:
+      enabled: true
+      toolCallTimeout: 5m
     aggregation:
       conflictResolution: priority
       conflictResolutionConfig:

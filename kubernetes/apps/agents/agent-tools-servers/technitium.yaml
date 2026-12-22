@@ -74,7 +74,7 @@ spec:
   # Must match TECHNITIUM_LISTEN, which the image sets to :8080.
   mcpPort: 8080
   groupRef:
-    name: agent-tools
+    name: toolport-networking
   args: ["serve"]
   env:
     - name: HOME
@@ -137,6 +137,18 @@ spec:
     - Ingress
   ingress:
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [virtualmcpserver]
+              - key: toolhive-name
+                operator: In
+                values: [toolport-networking-mcp, toolport-networking-internal]
+        # The retired gateway. Goes with ../toolport.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: agents

@@ -1,50 +1,21 @@
 ---
 # No `yaml-language-server: $schema=` line -- see ../agent-tools-servers/docs.yaml.
 #
-# toolport's `networking` profile, behind its own OAuth door at
-# https://toolport-networking.agents.${ROOT_DOMAIN}/mcp. One of seven files cut from the
-# same template -- ./kustomization.yaml explains the shape; change all seven
-# together.
+# The `networking` door, at https://toolport-networking.agents.${ROOT_DOMAIN}/mcp. One of eight files
+# cut from the same template -- ./kustomization.yaml explains the shape.
+#
+# Eight servers from ../agent-tools-servers (unifi-{network,protect,access},
+# tailscale, netbird, homelable, technitium, neo4j) and two MCPServerEntry
+# backends from ./server-entries.yaml (cloudflare, homelab-diagram). `prefix`,
+# because several have generic tool names (`find`, `render`, `get_node`, ...)
+# and a collision under `priority` drops EVERY candidate outside
+# priorityOrder (pkg/vmcp/aggregator/priority_resolver.go).
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPGroup
 metadata:
   name: toolport-networking
 spec:
-  description: toolport's networking profile, for the toolport-networking OAuth door
----
-# ANONYMOUS, and holds the `networking` bearer. Every request through here reaches
-# toolport as the `networking` profile, whoever sent it -- ./networkpolicy.yaml is
-# what limits who that is.
-apiVersion: toolhive.stacklok.dev/v1beta1
-kind: MCPRemoteProxy
-metadata:
-  name: toolport-networking
-spec:
-  remoteUrl: http://toolport.${NAMESPACE}.svc.cluster.local:8765/mcp
-  allowPrivateEndpoint: true
-  transport: streamable-http
-  groupRef:
-    name: toolport-networking
-  headerForward:
-    addHeadersFromSecret:
-      - headerName: Authorization
-        valueSecretRef:
-          name: toolport
-          key: authorization-networking
-  resourceOverrides:
-    proxyDeployment:
-      annotations:
-        reloader.stakater.com/auto: "true"
-      podTemplateMetadataOverrides:
-        annotations:
-          # Change to roll this proxy -- see ./kustomization.yaml.
-          driscoll.dev/token-epoch: "2026-12-17"
-  resources:
-    requests:
-      cpu: 25m
-      memory: 32Mi
-    limits:
-      memory: 128Mi
+  description: UniFi x3, Tailscale, NetBird, homelable, Technitium, Neo4j, Cloudflare, homelab-diagram, for the toolport-networking doors
 ---
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPOIDCConfig
@@ -113,24 +84,14 @@ spec:
   config:
     operational:
       timeouts:
-        # Caps each call vMCP forwards to a backend -- for toolport that is a
-        # whole toolport_run_script. The CRD default is 30s, which cut
-        # multi-step scripts (Maintainerr collection edits, kubernetes exec)
-        # off partway through, with earlier side effects already committed.
-        # ToolHive merges defaults into the rest of `operational`, so health
-        # checks keep their defaults. Keep in step with the other door below
-        # and the other six profiles.
+        # Every door's cap on one backend call -- ./kustomization.yaml.
         default: 5m
+    codeMode:
+      # `execute_tool_script`: Starlark scripts over this door's tools, each inner
+      # call with the same 5m as a direct one (the default is 30s).
+      enabled: true
+      toolCallTimeout: 5m
     aggregation:
-      # `prefix`, not the template's `priority` -- the second door to differ,
-      # after media. This group holds two MCPServerEntry backends
-      # (./server-entries.yaml): cloudflare and homelab-diagram, whose tool
-      # names are generic (`find`, `render`, `get_node`, ...). Under `priority`
-      # a future collision with any backend outside priorityOrder would drop
-      # EVERY candidate silently (pkg/vmcp/aggregator/priority_resolver.go).
-      # The cost: every tool on this door is prefixed --
-      # `toolport-networking_toolport_search_tools`, `cloudflare_dns_records`,
-      # `homelab-diagram_find`.
       conflictResolution: prefix
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/gateway.networking.k8s.io/httproute_v1.json
@@ -158,11 +119,9 @@ spec:
             kind: Middleware
             name: local-api
 ---
-# THE IN-CLUSTER DOOR. The same MCPGroup as the OAuth vMCP above, with no
-# authentication: in-cluster callers (TOOLPORT_NETWORKING_URL) reach toolport
-# AND the group's MCPServerEntry backends without a token. No HTTPRoute.
-# ./networkpolicy.yaml is the only thing deciding who reaches it -- the same
-# trust the anonymous remote proxy above has always had.
+# THE IN-CLUSTER DOOR (TOOLPORT_NETWORKING_URL): the same group with no
+# authentication. ./networkpolicy.yaml is the only thing deciding who reaches
+# it, as for every -internal door.
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: VirtualMCPServer
 metadata:
@@ -178,8 +137,9 @@ spec:
   config:
     operational:
       timeouts:
-        # Same as the OAuth door above: the 30s default cuts long calls.
         default: 5m
+    codeMode:
+      enabled: true
+      toolCallTimeout: 5m
     aggregation:
-      # `prefix`, as on the OAuth door above.
       conflictResolution: prefix

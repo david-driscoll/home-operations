@@ -310,8 +310,6 @@ TOOLPORT_POSTGRES_URL = "{{ get_env(name='TOOLPORT_POSTGRES_URL', default='https
 TOOLPORT_RESEARCH_URL = "{{ get_env(name='TOOLPORT_RESEARCH_URL', default='https://toolport-research.agents.' ~ env.ROOT_DOMAIN ~ '/mcp') }}"
 TOOLPORT_BROWSER_URL = "{{ get_env(name='TOOLPORT_BROWSER_URL', default='https://toolport-browser.agents.' ~ env.ROOT_DOMAIN ~ '/mcp') }}"
 TOOLPORT_FINANCE_URL = "{{ get_env(name='TOOLPORT_FINANCE_URL', default='https://toolport-finance.agents.' ~ env.ROOT_DOMAIN ~ '/mcp') }}"
-# TEMPORARY: the toolport-retirement trial door (kubernetes/apps/agents/toolport-mcp/research-next.yaml).
-TOOLPORT_RESEARCH_NEXT_URL = "{{ get_env(name='TOOLPORT_RESEARCH_NEXT_URL', default='https://toolport-research-next.agents.' ~ env.ROOT_DOMAIN ~ '/mcp') }}"
 _.python.venv = { path = "{{config_root}}/.venv", create = true }
 
 # Where OpenBao is. fnox's openbao provider (.config/fnox/openbao.lua) reads

@@ -201,7 +201,7 @@ spec:
   proxyPort: 8080
   proxyMode: streamable-http
   groupRef:
-    name: agent-tools
+    name: toolport-media
   toolConfigRef:
     name: toolhive-tdarr
 

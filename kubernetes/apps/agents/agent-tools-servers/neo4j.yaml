@@ -76,7 +76,7 @@ spec:
   # Must match NEO4J_MCP_SERVER_PORT.
   mcpPort: 8000
   groupRef:
-    name: agent-tools
+    name: toolport-networking
   toolConfigRef:
     name: toolhive-neo4j
   # No `args`: the image starts with CMD `sh -c mcp-neo4j-cypher`, which args
@@ -173,6 +173,18 @@ spec:
     - Ingress
   ingress:
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [virtualmcpserver]
+              - key: toolhive-name
+                operator: In
+                values: [toolport-networking-mcp, toolport-networking-internal]
+        # The retired gateway. Goes with ../toolport.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: agents

@@ -27,6 +27,18 @@ spec:
             matchLabels:
               kubernetes.io/metadata.name: agents
           podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [virtualmcpserver]
+              - key: toolhive-name
+                operator: In
+                values: [toolport-home-mcp, toolport-home-internal]
+        # The retired gateway. Goes with ../toolport.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
             matchLabels:
               app.kubernetes.io/name: toolport
               app.kubernetes.io/controller: toolport
