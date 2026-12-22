@@ -5,7 +5,7 @@
 #:package NeoSmart.Caching.Sqlite.AspNetCore@9.0.3
 #:package ZiggyCreatures.FusionCache.Serialization.SystemTextJson@2.10.0
 #:package TMDbLib@4.0.0
-#:package Npgsql@10.0.4
+#:package Npgsql@11.0.0
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 
 // xcproxy: turns the IPTV provider's VOD M3U lists into an Xtream Codes API for
