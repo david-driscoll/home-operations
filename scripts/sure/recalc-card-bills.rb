@@ -20,11 +20,16 @@
 # before it. The Paseo schedule "Sure card bills recalculation" runs this every
 # other Friday and reports that line.
 #
+# Which bills, and how each one's payments are found, is NOT in this file: it
+# is the `sure-card-bills` Secret (kubernetes/apps/equestria/home/sure/
+# card-bills.sops.yaml), which the sure pods get as SURE_CARD_BILLS. The field
+# reference is at the top of that file.
+#
 # Bills are found by matcher_hints.managed_key, not by name, so renaming one
-# in Sure's UI does not orphan it. Account ids are used rather than names so
-# that no card number is written here.
+# in Sure's UI does not orphan it.
 
 require "json"
+require "yaml"
 
 MODE = ENV.fetch("MODE", "recalc")
 DRY_RUN = ENV["DRY_RUN"] == "1"
@@ -34,8 +39,15 @@ ENSURE_LOOKBACK_DAYS = 120
 TODAY = Time.current.in_time_zone("America/New_York").to_date
 MANAGED_BY = "scripts/sure/recalc-card-bills.rb"
 
-# Where every bill is paid from (Coastal Checking).
-CHECKING_ACCOUNT_ID = "aca36fd3-518c-4833-bbc8-974a1c1c9f70"
+CONFIG = begin
+  raw = ENV["SURE_CARD_BILLS"].to_s
+  abort "SURE_CARD_BILLS is not set: is the sure-card-bills Secret deployed, and has this pod restarted since?" if raw.strip.empty?
+
+  YAML.safe_load(raw)
+end
+
+# Where every bill is paid from.
+CHECKING_ACCOUNT_ID = CONFIG.fetch("checking_account_id")
 
 # What a payment looks like on a card's own feed. Cashback credits and
 # interest are negative too, hence the name filter.
@@ -44,29 +56,16 @@ CARD_PAYMENT_NAME = /AUTOPAY PYMT|MOBILE PYMT|PAYMENT - THANK YOU|AUTOMATIC PAYM
 # A card-feed payment and its debit in checking post up to a few days apart.
 CHECKING_MATCH_DAYS = (-1..3)
 
-# card:  the card account; payments are read from its own feed, and the bill's
-#        day is taken from the matching Coastal Checking debit when there is one.
-# debit: what that matching debit is called in checking. Without it, a $100
-#        payment to one issuer would pick up a $100 payment to another.
-# match: a pattern on Coastal Checking debit names, for payees with no feed.
-# min/max: an amount band, to split one payee into two bills.
-BILLS = [
-  { key: "capone-platinum-a", card: "f392d417-0e2a-421b-894f-46e5bdce6344", debit: /capital one/i, autopay: true },
-  { key: "capone-quicksilver-a", card: "dece3546-bc76-420a-8a05-da0f7c55a9ba", debit: /capital one/i, autopay: true },
-  { key: "capone-quicksilver-b", card: "36b4ccbf-8644-4603-801a-892b2626285e", debit: /capital one/i, autopay: true },
-  { key: "capone-quicksilver-c", card: "6b86f17d-bc96-4289-9fcd-b48bb7bf15c0", debit: /capital one/i, autopay: true },
-  { key: "capone-platinum-b", card: "fddb0c70-6357-4a8f-94dd-223731810f3b", debit: /capital one/i, autopay: true },
-  { key: "capone-quicksilver-d", card: "1b421182-716d-49ae-978e-2755cf5d4bd7", debit: /capital one/i, autopay: false },
-  { key: "synchrony-carecredit", card: "233b32b5-8ae3-4c97-b9f0-fbb5679bc098", name: "CareCredit", debit: /synchrony|carecredit/i, autopay: true },
-  { key: "synchrony-lowes", card: "cf04f7b9-dc01-44fe-bea1-463566b39521", name: "Lowe's Card", debit: /lowe's home|synchrony/i, autopay: true },
-  { key: "synchrony-amazon", card: "a5c3db1b-ed0f-4854-bf94-8831a92a9a03", name: "Amazon Store Card", debit: /amazon store card|amz_storecrd|synchrony/i, autopay: true },
-  { key: "synchrony-payboo", card: "8d5ec57d-e3cf-4526-9bfa-74aa7fd0b141", name: "Payboo Card", debit: /payboo|synchrony/i, autopay: true },
-  { key: "sunbit", match: /sunbit/i, name: "Sunbit", autopay: true },
-  { key: "klarna", match: /klarna/i, name: "Klarna", autopay: true, preset: "biweekly" },
-  { key: "affirm", match: /affirm/i, name: "Affirm", autopay: true },
-  { key: "paypal", match: /transfer to paypal/i, max: 50, name: "PayPal", autopay: false },
-  { key: "paypal-credit", match: /transfer to paypal/i, min: 50, name: "PayPal Credit", autopay: false }
-].freeze
+# One spec per bill, from the Secret. Patterns arrive as strings and are
+# compiled case-insensitive; a card bill without `debit` matches any debit name.
+BILLS = CONFIG.fetch("bills").map do |bill|
+  spec = bill.transform_keys(&:to_sym)
+  spec[:debit] = Regexp.new(spec[:debit] || ".", Regexp::IGNORECASE) if spec[:card]
+  spec[:match] = Regexp.new(spec[:match], Regexp::IGNORECASE) if spec[:match]
+  abort "bill #{spec[:key].inspect} needs either card or match" unless spec[:card] || spec[:match]
+
+  spec.freeze
+end.freeze
 
 Payment = Struct.new(:date, :amount, :checking_name, keyword_init: true)
 

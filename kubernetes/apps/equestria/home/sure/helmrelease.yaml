@@ -211,6 +211,17 @@ spec:
             secretKeyRef:
               name: ${APP}-garage-credentials
               key: endpoint
+        # Config for scripts/sure/recalc-card-bills.rb, which runs inside the
+        # web pod: which bills it manages and how their payments are found
+        # (./card-bills.sops.yaml). Sure itself never reads it. `optional` so a
+        # missing Secret can't keep Sure from starting; the script exits saying
+        # so instead.
+        - name: SURE_CARD_BILLS
+          valueFrom:
+            secretKeyRef:
+              name: ${APP}-card-bills
+              key: bills.yaml
+              optional: true
 
     migrations:
       strategy: job
