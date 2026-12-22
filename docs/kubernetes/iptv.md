@@ -554,8 +554,13 @@ hand (it redirects https to http, which .NET will not follow), so no video is
 downloaded. Every URL not on disk yet is checked in the pass, before it is
 written, unless it answered 200 in the last day; a dead one is not written.
 The URLs already on disk are re-checked **between passes** by the stream
-sweeper, one request at a time with `STREAM_CHECK_PAUSE_MS` (250 ms) between
-them, so a sweep of ~72k streams takes about 11 hours: dead or unknown answers
+sweeper, one request at a time with `STREAM_CHECK_PAUSE_MS` (3 s) between
+them, so a sweep of ~72k streams takes about 67 hours. ⚠️ The provider allows
+about **40 requests a minute** and answers 429 above that (found 2026-12-22 at
+a 250 ms pace: 40 answers, then 160 429s, every batch); playback and
+Jellyfin's own probes share that allowance. On a 429 every check (pass and
+sweeper) stops for 15 minutes, or the `Retry-After`, and the 429 is not
+recorded. Order: dead or unknown answers
 are asked again an hour later, then never-checked URLs, then any that answered
 200 more than `STREAM_RECHECK_AFTER` (24 h) ago. It waits while a pass runs and
 only records answers; the next pass removes a file whose stream has been dead
