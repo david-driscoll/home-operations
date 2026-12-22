@@ -18,9 +18,10 @@
 //   M3U list(s) --M3uReader/LibraryBuilder--> LibrarySnapshot (best variant per title + all variants)
 //   + TmdbMetadata (TMDb lookups, cached in Postgres: tmdb_cache) --MergeSeries--> one series per TMDb show
 //   + EpisodeResolver --> final season/episode numbers (dated talk shows placed by air date)
-//   --VodStore.PublishCatalog--> vod_catalog_movie / _series / _series_alias / _episode (for xcproxy)
 //   --LibraryPlanner--> desired files (relative path -> content)
 //   --StreamChecker--> minus .strm URLs the provider answers 404 for (HEAD only; vod_stream_check)
+//   --VodStore.PublishCatalog--> vod_catalog_movie / _series / _series_alias / _episode (for xcproxy),
+//                                without those dead streams
 //   + VodStore (Postgres: what was written last time) --LibraryWriter--> LIBRARY_DIR
 //   --VodStore--> vod_item / vod_file / vod_sync_run / vod_change
 //   --JellyfinNotifier--> POST /Library/Media/Updated for the folders that changed
@@ -2108,11 +2109,13 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
   /// An item folder left with no .strm loses its other files too, so the writer removes it.
   /// Unknown answers (timeouts, 403, 429, 5xx) never drop anything.
   /// </summary>
-  public async Task<(LibraryPlan Plan, IReadOnlyList<StreamCheckResult> Results, StreamCheckStats? Stats)> FilterAsync(
+  /// <returns>The plan without dead streams, this pass's checks to store, and the sha256 of every URL
+  /// judged dead this pass (by the same rules), which the catalog leaves out too.</returns>
+  public async Task<(LibraryPlan Plan, IReadOnlyList<StreamCheckResult> Results, StreamCheckStats? Stats, IReadOnlySet<string> DeadUrls)> FilterAsync(
     LibraryPlan plan, IReadOnlyDictionary<string, StoredFile> stored, IReadOnlyDictionary<string, StreamCheckRecord> previous,
     CancellationToken ct)
   {
-    if (!Enabled) return (plan, [], null);
+    if (!Enabled) return (plan, [], null, new HashSet<string>());
     var now = DateTimeOffset.UtcNow;
 
     // .strm path -> (url, sha, on disk with this URL already)
@@ -2160,12 +2163,13 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
     StreamState Latest(string sha) => results.TryGetValue(sha, out var r) ? r.State : previous.GetValueOrDefault(sha)?.State ?? StreamState.Unknown;
 
     var drop = new HashSet<string>(StringComparer.Ordinal);
+    var deadUrls = new HashSet<string>(StringComparer.Ordinal);
     int newHeldBack = 0;
     foreach (var s in strms)
     {
       if (suspect) break;
-      if (!s.OnDisk && Latest(s.Sha) == StreamState.Dead) { drop.Add(s.Path); newHeldBack++; }
-      else if (s.OnDisk && DeadStreak(s.Sha) >= DeadConfirmations) drop.Add(s.Path);
+      if (!s.OnDisk && Latest(s.Sha) == StreamState.Dead) { drop.Add(s.Path); deadUrls.Add(s.Sha); newHeldBack++; }
+      else if (s.OnDisk && DeadStreak(s.Sha) >= DeadConfirmations) { drop.Add(s.Path); deadUrls.Add(s.Sha); }
     }
 
     var files = plan.Files;
@@ -2188,8 +2192,67 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
       results.Count(r => r.Value.State == StreamState.Unknown), newHeldBack, drop.Count - newHeldBack, suspect);
     logger.LogInformation("Checked {Checked} streams ({New} new, {Recheck} re-checked) in {Elapsed}: {@Stats}",
       results.Count, newUrls.Count, recheck.Count, sw.Elapsed, stats);
-    return (plan with { Files = files }, results.Select(r => new StreamCheckResult(r.Key, r.Value.State, r.Value.Status)).ToList(), stats);
+    return (plan with { Files = files }, results.Select(r => new StreamCheckResult(r.Key, r.Value.State, r.Value.Status)).ToList(), stats, deadUrls);
   }
+}
+
+/// <summary>The catalog xcproxy serves, minus streams the stream check found dead.</summary>
+public static class CatalogStreams
+{
+  public sealed record Result(
+    IReadOnlyList<MovieItem> Movies, IReadOnlyList<SeriesItem> Series,
+    IReadOnlyDictionary<int, IReadOnlyList<ResolvedEpisode>> Episodes, FilterStats Stats);
+
+  public sealed record FilterStats(int MoviesSwitched, int MoviesDropped, int EpisodesSwitched, int EpisodesDropped, int SeriesDropped)
+  {
+    public bool Changed => MoviesSwitched + MoviesDropped + EpisodesSwitched + EpisodesDropped + SeriesDropped > 0;
+  }
+
+  /// <param name="resolved">A series' episodes in final numbering; null: unresolved, the provider's own numbering.</param>
+  public static Result Filter(IReadOnlyList<MovieItem> movies, IReadOnlyList<SeriesItem> series,
+    Func<SeriesItem, IReadOnlyList<ResolvedEpisode>?> resolved, Func<string, bool> isDead)
+  {
+    int moviesSwitched = 0, moviesDropped = 0, episodesSwitched = 0, episodesDropped = 0, seriesDropped = 0;
+
+    var liveMovies = new List<MovieItem>(movies.Count);
+    foreach (var m in movies)
+    {
+      if (!isDead(m.Url)) { liveMovies.Add(m); continue; }
+      if (Next(m.Files, isDead) is { } f)
+      {
+        liveMovies.Add(m with { Url = f.Url, Ext = f.Ext, Quality = f.Quality, Source = f.Source, ProviderId = f.ProviderId });
+        moviesSwitched++;
+      }
+      else moviesDropped++;
+    }
+
+    var liveSeries = new List<SeriesItem>(series.Count);
+    var episodes = new Dictionary<int, IReadOnlyList<ResolvedEpisode>>();
+    foreach (var s in series)
+    {
+      var all = resolved(s) ?? s.Episodes.Select(e => new ResolvedEpisode(e, e.Season, e.Episode, null)).ToList();
+      var kept = new List<ResolvedEpisode>(all.Count);
+      foreach (var r in all)
+      {
+        if (!isDead(r.Item.Url)) { kept.Add(r); continue; }
+        if (Next(r.Item.Files, isDead) is { } f)
+        {
+          kept.Add(r with { Item = r.Item with { Url = f.Url, Ext = f.Ext, Quality = f.Quality, Source = f.Source } });
+          episodesSwitched++;
+        }
+        else episodesDropped++;
+      }
+      // A show that had episodes and lost every one to dead streams; one that never had any stays as it was.
+      if (kept.Count == 0 && all.Count > 0) { seriesDropped++; continue; }
+      liveSeries.Add(s);
+      episodes[s.SeriesId] = kept;
+    }
+    return new Result(liveMovies, liveSeries, episodes,
+      new FilterStats(moviesSwitched, moviesDropped, episodesSwitched, episodesDropped, seriesDropped));
+  }
+
+  /// <summary>The best variant (Files is best first) whose stream is not dead.</summary>
+  static MediaFile? Next(IReadOnlyList<MediaFile> files, Func<string, bool> isDead) => files.FirstOrDefault(f => !isDead(f.Url));
 }
 
 // ============================================
@@ -2535,17 +2598,26 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
   /// Replaces the catalog xcproxy serves with this pass's: every movie and series TMDb did not
   /// rule out, with the episodes in their final numbering. A kind the lists had none of keeps
   /// the rows it had (a failed or empty list must not empty TiviMate).
+  /// A title whose stream is dead (<paramref name="isDead"/>, from the stream check) is served from
+  /// its next live variant, and left out when it has none; a series left with no episodes goes too.
   /// </summary>
-  public async Task<(int Movies, int Series, int Episodes)> PublishCatalogAsync(long? runId, CatalogView catalog, CancellationToken ct)
+  public async Task<(int Movies, int Series, int Episodes)> PublishCatalogAsync(long? runId, CatalogView catalog, Func<string, bool> isDead,
+    CancellationToken ct)
   {
     var lib = catalog.Library;
     // One row per id. StableId is 31 bits of an MD5, so ~60k movies give about one collision
     // (two titles, one stream id); like MoviesById, the first in list order wins.
     var served = lib.Movies.Where(m => !catalog.MovieMissing(m)).ToList();
     var movies = served.DistinctBy(m => m.StreamId).ToList();
-    var series = lib.Series.Where(s => !catalog.SeriesMissing(s)).DistinctBy(s => s.SeriesId).ToList();
     if (served.Count > movies.Count)
       logger.LogInformation("{Count} movies share a stream id (StableId collision) with another title; the catalog keeps the first", served.Count - movies.Count);
+    var live = CatalogStreams.Filter(movies,
+      lib.Series.Where(s => !catalog.SeriesMissing(s)).DistinctBy(s => s.SeriesId).ToList(),
+      s => catalog.Episodes.GetValueOrDefault(s.SeriesId), isDead);
+    if (live.Stats.Changed)
+      logger.LogInformation("Catalog without dead streams: {@Stats}", live.Stats);
+    movies = live.Movies.ToList();
+    var series = live.Series.ToList();
     await using var conn = await OpenAsync(ct);
     await using var tx = await conn.BeginTransactionAsync(ct);
     var episodeCount = 0;
@@ -2608,10 +2680,7 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
         var ids = new HashSet<int>();
         foreach (var s in series)
         {
-          // Unresolved this pass (TMDb season lookups failed): the provider's own numbering.
-          var resolved = catalog.Episodes.GetValueOrDefault(s.SeriesId)
-            ?? s.Episodes.Select(e => new ResolvedEpisode(e, e.Season, e.Episode, null)).ToList();
-          foreach (var r in resolved)
+          foreach (var r in live.Episodes[s.SeriesId])
           {
             if (!ids.Add(r.Item.Id)) continue;
             episodeCount++;
@@ -2761,18 +2830,19 @@ public sealed class LibrarySync(
         throw new InvalidOperationException("TMDB_API_KEY is not set; nothing can be matched");
       var catalog = await GatherAsync(ct);
 
-      var published = await store.PublishCatalogAsync(runId, catalog, ct);
-      logger.LogInformation("Published the catalog: {Movies} movies, {Series} series, {Episodes} episodes",
-        published.Movies, published.Series, published.Episodes);
-
       var (folders, stored) = await store.LoadAsync(ct);
       var plan = LibraryPlanner.Plan(cfg, catalog, folders);
       logger.LogInformation("Planned {Files} files: {@Stats}", plan.Files.Count, plan.Stats);
 
-      // Titles the lists still carry but the provider no longer serves: not written, or removed.
-      var (checkedPlan, checks, streamStats) = await streams.FilterAsync(plan, stored, await store.LoadStreamChecksAsync(ct), ct);
+      // Titles the lists still carry but the provider no longer serves: not written, or removed,
+      // and left out of the catalog (a dead best variant gives way to the next live one).
+      var (checkedPlan, checks, streamStats, deadUrls) = await streams.FilterAsync(plan, stored, await store.LoadStreamChecksAsync(ct), ct);
       await store.SaveStreamChecksAsync(checks, ct);
       plan = checkedPlan;
+
+      var published = await store.PublishCatalogAsync(runId, catalog, url => deadUrls.Contains(LibraryWriter.Sha256(url.Trim())), ct);
+      logger.LogInformation("Published the catalog: {Movies} movies, {Series} series, {Episodes} episodes",
+        published.Movies, published.Series, published.Episodes);
 
       var write = LibraryWriter.Apply(cfg, plan, stored,
         new Dictionary<string, int> { ["movies"] = catalog.Library.Movies.Count, ["series"] = catalog.Library.Series.Count }, logger);

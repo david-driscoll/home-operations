@@ -501,8 +501,8 @@ identical `.nfo`, with TMDb's title, plot, cast, ratings, artwork URLs and
 `uniqueid type="tmdb"`, so Jellyfin matches each item exactly.
 
 **A pass** (every `SYNC_INTERVAL`, 4 h, and `STARTUP_DELAY` after start):
-reload the lists, fill the TMDb cache, resolve episode numbers, publish the
-catalog, plan the files, check their streams, write what changed, delete what is gone, record it all
+reload the lists, fill the TMDb cache, resolve episode numbers, plan the
+files, check their streams, publish the catalog, write what changed, delete what is gone, record it all
 in Postgres, then ask Jellyfin to scan the changed folders
 (`POST /Library/Media/Updated`). `GET /status` shows the last pass. vodlib runs
 no pass without its database. It is shed nightly with the namespace: a pass
@@ -553,8 +553,12 @@ whole. Only 404/410 count as dead: a timeout, 403, 429 or 5xx (a connection
 limit, a ban, an outage) never removes anything, and a pass where over half of
 100+ checks come back dead is treated as a provider fault and drops nothing.
 `STREAM_CHECK_CONCURRENCY` (2) caps parallel requests; `0` turns the check
-off. A removed title comes back on its own once its stream answers again. The
-catalog xcproxy serves is not filtered, so TiviMate still lists dead titles.
+off. A removed title comes back on its own once its stream answers again.
+The catalog xcproxy serves is published after the check and leaves the same
+dead streams out: a title whose best variant is dead is served from its next
+live one, a title with none left is dropped, and so is a series left with no
+episodes (the `Catalog without dead streams` log line counts them). A title
+no `.strm` is planned for (TMDb not asked yet) is not checked, so stays in.
 
 **Safety.** Only `.strm`/`.nfo` files and item folders under `movies/` and
 `series/` are deleted. A title TMDb has not answered for yet keeps last pass's
