@@ -633,7 +633,7 @@ static class Page
   .state { text-align:center; max-width:340px; color:var(--muted); }
   .state h2 { color:var(--fg); }
   .state button { margin-top:1rem; background:var(--fg); color:var(--bg); border:0; border-radius:12px; padding:.7rem 1.1rem; font:inherit; font-weight:650; }
-  #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 6.2rem); transform:translate(-50%, 1rem); opacity:0; pointer-events:none; z-index:5; background:#f4f4f6; color:#111; border-radius:12px; padding:.6rem .6rem .6rem 1rem; display:flex; gap:1rem; align-items:center; transition:all .2s; max-width:92vw; box-shadow:0 8px 30px rgba(0,0,0,.4); }
+  #toast { position:fixed; left:50%; top:calc(env(safe-area-inset-top) + .6rem); transform:translate(-50%, -1rem); opacity:0; pointer-events:none; z-index:5; background:#f4f4f6; color:#111; border-radius:12px; padding:.6rem .6rem .6rem 1rem; display:flex; gap:1rem; align-items:center; transition:all .2s; max-width:92vw; box-shadow:0 8px 30px rgba(0,0,0,.4); }
   #toast.show { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
   #toast span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #toast button { background:#111; color:#fff; border:0; border-radius:8px; padding:.4rem .75rem; font:inherit; font-weight:650; }
