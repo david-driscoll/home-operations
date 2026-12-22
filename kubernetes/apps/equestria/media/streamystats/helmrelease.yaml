@@ -119,7 +119,10 @@ spec:
             # (packages/database/src/job-defaults.ts) and are edited in the UI
             # under Settings -> Jobs. Their defaults: activity, users and recent
             # items every 5 minutes, sessions polled every 5 seconds, full sync
-            # at 02:00.
+            # at 02:00. Changed here: recent-items-sync runs hourly (`0 * * * *`,
+            # 2026-12-22). Each page it asks Jellyfin for is a 37-120 s query, and
+            # its 60 s client timeout made it give up and ask again every minute
+            # while Jellyfin kept running the abandoned query.
             env:
               TZ: ${TIMEZONE}
               NODE_ENV: production
