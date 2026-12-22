@@ -482,12 +482,12 @@ deleted 30 days later unless it carries a decision. `GET /stats` and
 [`shared/volumes/vod-library.yaml`](../../kubernetes/apps/equestria/shared/volumes/vod-library.yaml)),
 mounted at `/media/vod` read-write in vodlib and read-only in Jellyfin and
 Silo. Plex is left out: it does not play `.strm` files. No Jellyfin or
-Dispatcharr plugin is involved. Every variant of a title is a Jellyfin
-*version*, one per quality (the best source wins within a quality), and the
-label is always there, so a name never changes when a second quality appears:
+Dispatcharr plugin is involved. A **movie gets one file**: its best variant
+(`PREF_QUALITY`, then `PREF_SOURCE`) whose stream is not confirmed dead. An
+episode's variants are each a file, one per quality. The quality label is
+always in the name:
 
 ```
-/media/vod/movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603] - 2160p.strm + .nfo
 /media/vod/movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603] - 1080p.strm + .nfo
 /media/vod/series/Show (Year) [tmdbid-1396]/tvshow.nfo
 /media/vod/series/Show (Year) [tmdbid-1396]/Season 01/Show (Year) S01E01 - 1080p.strm + .nfo
@@ -496,8 +496,16 @@ label is always there, so a name never changes when a second quality appears:
 A release with no resolution in its name is `SD`. A `.strm` holds the
 provider's own URL, so Jellyfin plays straight from the provider and nothing
 plays through vodlib. ⚠️ That URL carries the provider credentials: so do the
-files, `vod_file`, `vod_change` and the catalog tables. Each version has its own
-identical `.nfo`, with TMDb's title, plot, cast, ratings, artwork URLs and
+files, `vod_file`, `vod_change` and the catalog tables. Why one file per
+movie: Jellyfin groups `- <label>` files into versions, but stores every
+version after the first as a plain file (`IsShortcut` false, no
+`ShortcutPath`), so playing one hands ffmpeg the `.strm` text itself ("Invalid
+data found when processing input"; 3,997 movies on 2026-12-22). The kept file
+is the one Jellyfin already had as the primary version (always the best
+quality), so items kept their ids. A movie whose best stream is confirmed dead
+(see *Gone titles*) is written from its next variant; the dead one is asked
+about again once its `vod_stream_check` row expires (30 days). Each file has an
+`.nfo`, with TMDb's title, plot, cast, ratings, artwork URLs and
 `uniqueid type="tmdb"`, so Jellyfin matches each item exactly.
 
 **A pass** (every `SYNC_INTERVAL`, 4 h, and `STARTUP_DELAY` after start):
@@ -569,7 +577,7 @@ no `.strm` is planned for (TMDb not asked yet) is not checked, so stays in.
 `series/` are deleted. A title TMDb has not answered for yet keeps last pass's
 folder, and so does a show whose episodes failed to resolve. Deletes for a
 whole kind are held back, and logged in `held_back`, when they would remove
-more than `MAX_DELETE_FRACTION` (20%) of its `.strm` files, or when the lists
+more than `MAX_DELETE_FRACTION` (25%) of its `.strm` files, or when the lists
 had none of it; a kind the lists had none of also keeps its catalog rows.
 `DRY_RUN=true` records the would-be changes in `vod_change` and touches no
 file (the catalog is still published). A file whose hash matches `vod_file`

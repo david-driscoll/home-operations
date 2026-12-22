@@ -31,8 +31,9 @@
 // vod_unmatched review queue used to live in xcproxy; they live here now, and xcproxy keeps
 // only the Xtream wire format over the catalog tables.
 //
-// Layout (Jellyfin naming; the TMDb id in the folder makes the match exact). Every variant of a
-// title is a Jellyfin version, one per quality, always labelled so names never change:
+// Layout (Jellyfin naming; the TMDb id in the folder makes the match exact). A movie gets one
+// file, its best live variant; every variant of an episode is a Jellyfin version, one per
+// quality. Always labelled, so a file keeps its name while its quality does:
 //   movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603] - 1080p.strm + .nfo
 //   series/Show (Year) [tmdbid-1396]/tvshow.nfo
 //   series/Show (Year) [tmdbid-1396]/Season 01/Show (Year) S01E01 - 2160p.strm + .nfo
@@ -1591,8 +1592,12 @@ public sealed record LibraryPlan(
 
 public static class LibraryPlanner
 {
-  public static LibraryPlan Plan(VodLibConfiguration cfg, CatalogView catalog, IReadOnlyDictionary<string, string> previousFolders)
+  /// <param name="isDead">A stream the checks have found dead (DeadConfirmations in a row): a movie
+  /// gets its next variant instead. Null: none known.</param>
+  public static LibraryPlan Plan(VodLibConfiguration cfg, CatalogView catalog, IReadOnlyDictionary<string, string> previousFolders,
+    Func<string, bool>? isDead = null)
   {
+    isDead ??= _ => false;
     var files = new Dictionary<string, PlannedFile>(StringComparer.Ordinal);
     var keep = new HashSet<string>(StringComparer.Ordinal);
     var items = new List<PlannedItem>();
@@ -1628,14 +1633,15 @@ public static class LibraryPlanner
       var key = "movie:" + group[0].MatchKey;
       var nfo = Nfo.Movie(md, group[0], title, year);
       var nfoIdentity = Nfo.MovieIdentity(md, group[0], title, year);
-      var count = 0;
-      foreach (var (label, file) in Versions(cfg, group.SelectMany(m => m.Files)))
-      {
-        // Jellyfin's multiple versions: every file starts with the folder name exactly, then " - <label>".
-        files[$"{folder}/{name} - {label}.strm"] = new(key, StrmContent(file));
-        files[$"{folder}/{name} - {label}.nfo"] = new(key, nfo, nfoIdentity);
-        count++;
-      }
+      // One file per movie: Jellyfin treats every .strm version but the first as a local file and
+      // hands ffmpeg the .strm itself (IsShortcut false), so a second version never plays.
+      // The best variant whose stream is not known dead; if all are, the best (the check drops it).
+      var versions = Versions(cfg, group.SelectMany(m => m.Files)).ToList();
+      var (label, file) = versions.FirstOrDefault(v => !isDead(v.File.Url)) is { File: not null } live ? live : versions[0];
+      // Still " - <label>": the name it had as a version, so the item keeps its Jellyfin id.
+      files[$"{folder}/{name} - {label}.strm"] = new(key, StrmContent(file));
+      files[$"{folder}/{name} - {label}.nfo"] = new(key, nfo, nfoIdentity);
+      const int count = 1;
       movieCount++;
       movieVersions += count;
       foreach (var m in group)
@@ -2938,12 +2944,15 @@ public sealed class LibrarySync(
       var catalog = await GatherAsync(ct);
 
       var (folders, stored) = await store.LoadAsync(ct);
-      var plan = LibraryPlanner.Plan(cfg, catalog, folders);
+      var streamChecks = await store.LoadStreamChecksAsync(ct);
+      // A movie whose best stream is confirmed dead is planned with its next variant.
+      var plan = LibraryPlanner.Plan(cfg, catalog, folders, url =>
+        streamChecks.GetValueOrDefault(LibraryWriter.Sha256(url.Trim())) is { State: StreamState.Dead, DeadStreak: >= StreamChecker.DeadConfirmations });
       logger.LogInformation("Planned {Files} files: {@Stats}", plan.Files.Count, plan.Stats);
 
       // Titles the lists still carry but the provider no longer serves: not written, or removed,
       // and left out of the catalog (a dead best variant gives way to the next live one).
-      var (checkedPlan, checks, streamStats, deadUrls) = await streams.FilterAsync(plan, stored, await store.LoadStreamChecksAsync(ct), ct);
+      var (checkedPlan, checks, streamStats, deadUrls) = await streams.FilterAsync(plan, stored, streamChecks, ct);
       await store.SaveStreamChecksAsync(checks, ct);
       plan = checkedPlan;
 
