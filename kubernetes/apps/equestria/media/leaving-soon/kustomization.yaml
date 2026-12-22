@@ -10,6 +10,10 @@ resources:
 configMapGenerator:
   - files:
       - App.cs=./resources/App.cs
+      - icon.svg=./resources/icon.svg
+      # Base64, not the .png: Flux's source-controller leaves *.png out of the
+      # artifact by default, so a binary icon would never reach the cluster.
+      - apple-touch-icon.png.b64=./resources/apple-touch-icon.png.b64
     name: leaving-soon-script
     options:
       annotations:

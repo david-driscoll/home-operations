@@ -76,6 +76,31 @@ app.MapGet("/", (HttpContext ctx) =>
 
 app.MapGet("/manifest.webmanifest", () => Results.Content(Page.Manifest, "application/manifest+json"));
 
+// The app's icon, shipped beside this file in the same ConfigMap
+// (../kustomization.yaml). Routed around authentik in ../helmrelease.yaml, so
+// authentik's app list and Holm can show it to anyone.
+foreach (var (path, file, type) in new[]
+{
+  ("/icon.svg", "icon.svg", "image/svg+xml"),
+  // Square corners on purpose: iOS rounds home-screen icons itself, and
+  // transparent corners would show black. Stored base64: Flux leaves *.png
+  // out of its source artifact.
+  ("/apple-touch-icon.png", "apple-touch-icon.png.b64", "image/png"),
+})
+{
+  var full = Path.Combine(config.AssetsDir, file);
+  var bytes = new Lazy<byte[]?>(() =>
+    !File.Exists(full) ? null
+    : full.EndsWith(".b64") ? Convert.FromBase64String(File.ReadAllText(full))
+    : File.ReadAllBytes(full));
+  app.MapGet(path, (HttpContext ctx) =>
+  {
+    if (bytes.Value is not { } body) return Results.NotFound();
+    ctx.Response.Headers.CacheControl = "public, max-age=86400";
+    return Results.Bytes(body, type);
+  });
+}
+
 var api = app.MapGroup("/api");
 api.AddEndpointFilter(async (ctx, next) =>
 {
@@ -184,7 +209,8 @@ sealed record AppConfig(
   string CollectionPrefix,
   string IgnoredPlaylistName,
   string SsoPluginId,
-  string SsoProvider)
+  string SsoProvider,
+  string AssetsDir)
 {
   public static AppConfig FromEnvironment()
   {
@@ -204,7 +230,9 @@ sealed record AppConfig(
       // SSO-Auth (MaxRink/jellyfin-plugin-sso) and its provider name, as in
       // stacks/system/jellyfin-sso.ts.
       Env("SSO_PLUGIN_ID", "505ce9d1d91642fa86ca673ef241d7df"),
-      Env("SSO_PROVIDER", "authentik"));
+      Env("SSO_PROVIDER", "authentik"),
+      // icon.svg and apple-touch-icon.png.b64: next to App.cs in the ConfigMap.
+      Env("ASSETS_DIR", "/scripts"));
   }
 }
 
@@ -550,7 +578,7 @@ sealed class LeavingSoon(AppConfig config, Jellyfin jf, Maintainerr mt, Cache ca
 static class Page
 {
   public const string Manifest = """
-  {"name":"Leaving Soon","short_name":"Leaving Soon","start_url":"/","display":"standalone","background_color":"#0b0b10","theme_color":"#0b0b10"}
+  {"name":"Leaving Soon","short_name":"Leaving Soon","start_url":"/","display":"standalone","background_color":"#0b0b10","theme_color":"#0b0b10","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"},{"src":"/apple-touch-icon.png","sizes":"180x180","type":"image/png"}]}
   """;
 
   public const string Html = """
@@ -563,6 +591,8 @@ static class Page
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Leaving Soon</title>
 <style>
   :root { --bg:#0b0b10; --fg:#f4f4f6; --muted:#a8a8b3; --card:#17171f; --save:#22c55e; --ignore:#ef4444; --skip:#64748b; --warn:#f59e0b; }

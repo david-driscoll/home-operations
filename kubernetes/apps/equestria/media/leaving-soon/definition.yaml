@@ -9,7 +9,8 @@ spec:
   category: Applications
   description: "Review what Maintainerr is about to delete, one title at a time: skip, ignore or save it in Jellyfin"
   url: &url https://${APP}.${ROOT_DOMAIN}
-  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/maintainerr.svg
+  # Served by the app itself, outside authentik (./helmrelease.yaml).
+  icon: https://${APP}.${ROOT_DOMAIN}/icon.svg
   # Same audience as Jellyfin itself (../jellyfin/definition.yaml). The app
   # maps the caller to a Jellyfin account; anyone without one gets a
   # "not linked" page and can change nothing.

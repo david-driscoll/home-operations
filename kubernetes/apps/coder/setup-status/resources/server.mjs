@@ -91,6 +91,7 @@ const AUTHENTIK_APPS = {
   wiki: `outline.${ROOT_DOMAIN}`,
   tasks: `tududi.${ROOT_DOMAIN}`,
   "request-music": `aurral.${ROOT_DOMAIN}`,
+  "leaving-soon": `leaving-soon.${ROOT_DOMAIN}`,
 };
 
 // --- small helpers -----------------------------------------------------------

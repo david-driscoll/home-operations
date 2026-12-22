@@ -80,6 +80,14 @@ request through Traefik carries headers the outpost has overwritten.
 - The nightly downscaler scales it to 0 from 01:00 to 07:00. The Gatus check
   has a matching maintenance window.
 - A start takes about 30 s, because `dotnet run` compiles `App.cs`.
+- **Icon:** `resources/icon.svg` (an hourglass with a green "keep" heart) and a
+  square 180 px `apple-touch-icon.png`, stored as `.png.b64` because Flux's
+  source-controller drops `*.png` from its artifact. The app serves both at
+  `/icon.svg` and `/apple-touch-icon.png`, outside authentik. The
+  ApplicationDefinition's icon points at the first one. The setup guide keeps
+  its own copy in `public/logos/leaving-soon.svg` for its tile and Holm's.
+- The setup guide (Forgejo `docs/setup`) has a Leaving Soon page and Holm tile,
+  and setup-status lists it in `AUTHENTIK_APPS` for the "My apps" status.
 - Settings are env vars in `helmrelease.yaml`: `COLLECTION_PREFIX`,
   `IGNORED_PLAYLIST_NAME`, `JELLYFIN_URL` and `MAINTAINERR_URL`.
   `JELLYFIN_API_KEY` comes from OpenBao `clusters/equestria/apps/jellyfin/api-key`.

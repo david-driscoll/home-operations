@@ -135,10 +135,17 @@ spec:
         rules:
           # Gatus (./definition.yaml). Network gate only; /healthz says "ok"
           # and nothing else.
+          # The icon too, for authentik's app list and Holm's tile.
           - matches:
               - path:
                   type: Exact
                   value: /healthz
+              - path:
+                  type: Exact
+                  value: /icon.svg
+              - path:
+                  type: Exact
+                  value: /apple-touch-icon.png
             backendRefs:
               - identifier: *app
                 port: *port
@@ -170,11 +177,12 @@ spec:
         globalMounts:
           - path: /tmp
       script:
+        # The whole ConfigMap as a directory: App.cs plus the icon files it
+        # serves (ASSETS_DIR defaults to /scripts).
         type: configMap
         name: leaving-soon-script
         globalMounts:
-          - path: /scripts/App.cs
-            subPath: App.cs
+          - path: /scripts
             readOnly: true
       work:
         type: emptyDir
