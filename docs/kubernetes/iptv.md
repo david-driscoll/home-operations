@@ -482,10 +482,9 @@ deleted 30 days later unless it carries a decision. `GET /stats` and
 [`shared/volumes/vod-library.yaml`](../../kubernetes/apps/equestria/shared/volumes/vod-library.yaml)),
 mounted at `/media/vod` read-write in vodlib and read-only in Jellyfin and
 Silo. Plex is left out: it does not play `.strm` files. No Jellyfin or
-Dispatcharr plugin is involved. A **movie gets one file**: its best variant
-(`PREF_QUALITY`, then `PREF_SOURCE`) whose stream is not confirmed dead. An
-episode's variants are each a file, one per quality. The quality label is
-always in the name:
+Dispatcharr plugin is involved. A **movie or episode gets one file**: its best
+variant (`PREF_QUALITY`, then `PREF_SOURCE`) whose stream is not confirmed
+dead. The quality label is always in the name:
 
 ```
 /media/vod/movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603] - 1080p.strm + .nfo
@@ -497,12 +496,13 @@ A release with no resolution in its name is `SD`. A `.strm` holds the
 provider's own URL, so Jellyfin plays straight from the provider and nothing
 plays through vodlib. ⚠️ That URL carries the provider credentials: so do the
 files, `vod_file`, `vod_change` and the catalog tables. Why one file per
-movie: Jellyfin groups `- <label>` files into versions, but stores every
+title: Jellyfin groups `- <label>` files into versions, but stores every
 version after the first as a plain file (`IsShortcut` false, no
 `ShortcutPath`), so playing one hands ffmpeg the `.strm` text itself ("Invalid
-data found when processing input"; 3,997 movies on 2026-12-22). The kept file
-is the one Jellyfin already had as the primary version (always the best
-quality), so items kept their ids. A movie whose best stream is confirmed dead
+data found when processing input"; 3,997 movies on 2026-12-22). Episodes
+with two qualities (~930) showed up twice instead. The kept file is the one
+Jellyfin already had as the primary version (always the best quality), so
+items kept their ids. A title whose best stream is confirmed dead
 (see *Gone titles*) is written from its next variant; the dead one is asked
 about again once its `vod_stream_check` row expires (30 days). Each file has an
 `.nfo`, with TMDb's title, plot, cast, ratings, artwork URLs and

@@ -31,9 +31,9 @@
 // vod_unmatched review queue used to live in xcproxy; they live here now, and xcproxy keeps
 // only the Xtream wire format over the catalog tables.
 //
-// Layout (Jellyfin naming; the TMDb id in the folder makes the match exact). A movie gets one
-// file, its best live variant; every variant of an episode is a Jellyfin version, one per
-// quality. Always labelled, so a file keeps its name while its quality does:
+// Layout (Jellyfin naming; the TMDb id in the folder makes the match exact). A movie or episode
+// gets one file, its best live variant (Jellyfin cannot play a second .strm version). Always
+// labelled with its quality, so a file keeps its name while its quality does:
 //   movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603] - 1080p.strm + .nfo
 //   series/Show (Year) [tmdbid-1396]/tvshow.nfo
 //   series/Show (Year) [tmdbid-1396]/Season 01/Show (Year) S01E01 - 2160p.strm + .nfo
@@ -1633,11 +1633,7 @@ public static class LibraryPlanner
       var key = "movie:" + group[0].MatchKey;
       var nfo = Nfo.Movie(md, group[0], title, year);
       var nfoIdentity = Nfo.MovieIdentity(md, group[0], title, year);
-      // One file per movie: Jellyfin treats every .strm version but the first as a local file and
-      // hands ffmpeg the .strm itself (IsShortcut false), so a second version never plays.
-      // The best variant whose stream is not known dead; if all are, the best (the check drops it).
-      var versions = Versions(cfg, group.SelectMany(m => m.Files)).ToList();
-      var (label, file) = versions.FirstOrDefault(v => !isDead(v.File.Url)) is { File: not null } live ? live : versions[0];
+      var (label, file) = BestLive(cfg, group.SelectMany(m => m.Files), isDead);
       // Still " - <label>": the name it had as a version, so the item keeps its Jellyfin id.
       files[$"{folder}/{name} - {label}.strm"] = new(key, StrmContent(file));
       files[$"{folder}/{name} - {label}.nfo"] = new(key, nfo, nfoIdentity);
@@ -1676,7 +1672,8 @@ public static class LibraryPlanner
         continue;
       }
 
-      // One entry per (season, episode); a second file that resolved to the same number is another version.
+      // One file per (season, episode): a second file that resolved to the same number is another
+      // variant, and the best live one wins (BestLive).
       var fileBase = Paths.Name(title + ( year is { } y2 ? $" ({y2})" : "" ));
       var count = 0;
       foreach (var g in episodes.GroupBy(r => (r.Season, r.Episode)))
@@ -1685,13 +1682,11 @@ public static class LibraryPlanner
         var nfo = Nfo.Episode(r);
         var nfoIdentity = Nfo.EpisodeIdentity(r);
         var stem = $"{folder}/Season {r.Season:00}/{fileBase} S{r.Season:00}E{r.Episode:00}";
-        foreach (var (label, file) in Versions(cfg, g.SelectMany(x => x.Item.Files)))
-        {
-          files[$"{stem} - {label}.strm"] = new(key, StrmContent(file));
-          files[$"{stem} - {label}.nfo"] = new(key, nfo, nfoIdentity);
-          episodeVersions++;
-          count++;
-        }
+        var (label, file) = BestLive(cfg, g.SelectMany(x => x.Item.Files), isDead);
+        files[$"{stem} - {label}.strm"] = new(key, StrmContent(file));
+        files[$"{stem} - {label}.nfo"] = new(key, nfo, nfoIdentity);
+        episodeVersions++;
+        count++;
         episodeCount++;
       }
       if (count == 0) { seriesPending++; continue; }
@@ -1714,6 +1709,18 @@ public static class LibraryPlanner
       }
       items.Add(new PlannedItem(key, kind, old ?? "", title, year, null, "pending", 0));
     }
+  }
+
+  /// <summary>
+  /// The one file a movie or episode gets: the best variant (Versions order) whose stream is not
+  /// known dead, or the best if all are (the stream check then drops it). One file, not one per
+  /// quality: Jellyfin stores every .strm version after the first as a local file (IsShortcut
+  /// false) and hands ffmpeg the .strm text, so a second version never played.
+  /// </summary>
+  static (string Label, MediaFile File) BestLive(VodLibConfiguration cfg, IEnumerable<MediaFile> files, Func<string, bool> isDead)
+  {
+    var versions = Versions(cfg, files).ToList();
+    return versions.FirstOrDefault(v => !isDead(v.File.Url)) is { File: not null } live ? live : versions[0];
   }
 
   /// <summary>
