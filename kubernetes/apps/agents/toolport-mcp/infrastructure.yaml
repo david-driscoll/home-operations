@@ -111,6 +111,16 @@ spec:
     source: discovered
   serviceType: ClusterIP
   config:
+    operational:
+      timeouts:
+        # Caps each call vMCP forwards to a backend -- for toolport that is a
+        # whole toolport_run_script. The CRD default is 30s, which cut
+        # multi-step scripts (Maintainerr collection edits, kubernetes exec)
+        # off partway through, with earlier side effects already committed.
+        # ToolHive merges defaults into the rest of `operational`, so health
+        # checks keep their defaults. Keep in step with the other door below
+        # and the other six profiles.
+        default: 5m
     aggregation:
       conflictResolution: priority
       conflictResolutionConfig:
@@ -160,6 +170,10 @@ spec:
     source: discovered
   serviceType: ClusterIP
   config:
+    operational:
+      timeouts:
+        # Same as the OAuth door above: the 30s default cuts long calls.
+        default: 5m
     aggregation:
       conflictResolution: priority
       conflictResolutionConfig:
