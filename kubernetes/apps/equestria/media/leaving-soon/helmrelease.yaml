@@ -59,9 +59,12 @@ spec:
             # image runs the single-file app straight from the ConfigMap.
             # `dotnet run` compiles on every start (~30s), the price of not
             # having an image to build and publish.
+            # SDK 11, not the 10.0-noble the others pin: that digest carries a
+            # fixable HIGH (CVE-2026-128145, Microsoft.Bcl.Cryptography) that
+            # the PR security scan refuses, and MCR had no newer 10.0 build.
             image:
               repository: mcr.microsoft.com/dotnet/sdk
-              tag: 10.0-noble@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e
+              tag: 11.0-resolute@sha256:e055b3e9703d71563c3a189facf6cdd6f98eb41829fbaadebeed394cdae28545
               pullPolicy: IfNotPresent
             command: ["dotnet", "run", "/scripts/App.cs"]
             env:
