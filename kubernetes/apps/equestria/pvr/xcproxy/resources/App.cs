@@ -2,7 +2,7 @@
 #:sdk Microsoft.NET.Sdk.Web
 #:package System.Text.Json@11.0.1
 #:package Npgsql@11.0.0
-#:package Microsoft.Data.Sqlite@10.0.1
+#:package Microsoft.Data.Sqlite@10.0.16
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
 
