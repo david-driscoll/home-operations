@@ -19,8 +19,8 @@ after the 2026-09-24 clean-up, when all three had happened at once. Updated
 
 `equestria` is shed nightly 01:00-07:00 local
 ([power states](../cluster-consolidation/24-power-states.md)); ECM and its MCP
-are unreachable then, and so is vodlib (nothing plays through it). Dispatcharr,
-Teamarr, game-thumbs and xcproxy are excluded from the shed and stay up.
+are unreachable then. Dispatcharr,
+Teamarr, game-thumbs, xcproxy and vodlib are excluded from the shed and stay up.
 
 ## Inputs
 
@@ -513,8 +513,8 @@ reload the lists, fill the TMDb cache, resolve episode numbers, plan the
 files, check their streams, publish the catalog, write what changed, delete what is gone, record it all
 in Postgres, then ask Jellyfin to scan the changed folders
 (`POST /Library/Media/Updated`). `GET /status` shows the last pass. vodlib runs
-no pass without its database. It is shed nightly with the namespace: a pass
-due in the window runs when it comes back.
+no pass without its database. It is excluded from the nightly shed
+(`downscaler/exclude`), so passes and the stream sweeper run overnight too.
 
 **Tables** (the `vodlib` database, `toolport-postgres`):
 
