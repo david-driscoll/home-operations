@@ -41,9 +41,9 @@ spec:
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
-          # Every .strm redirects through this pod: Jellyfin cannot play the
-          # library while it is down.
-          downscaler/exclude: "true"
+          # No downscaler/exclude: nothing plays through this pod (a .strm holds
+          # the provider URL) and xcproxy reads the catalog from Postgres, so it
+          # is shed 01:00-07:00 with the rest.
         containers:
           main:
             image:
@@ -62,12 +62,15 @@ spec:
               LIBRARY_DIR: /media/vod
               MOVIES_FOLDER: movies
               SERIES_FOLDER: series
-              # What each .strm holds: this service, as Jellyfin's pod reaches it.
-              STRM_BASE_URL: http://vodlib.equestria.svc.cluster.local:8080
               SYNC_INTERVAL: "14400" # one pass every 4 hours (lists, TMDb, files)
               MAX_DELETE_FRACTION: "0.2" # hold back deletes above 20% of a kind's .strm files
               DRY_RUN: "false" # true: plan and log changes to vod_change, touch nothing
               JELLYFIN_URL: http://jellyfin.equestria.svc.cluster.local:8096
+              # Seconds before the first pass. The cutover leans on it: xcproxy
+              # copies its old SQLite TMDb cache into tmdb_cache when it starts
+              # (TmdbCacheSeeder), and that should land before this pass looks
+              # every title up again.
+              STARTUP_DELAY: "300"
 
               # --- Matching (same as xcproxy) ---
               # TMDb answers are cached in Postgres (tmdb_cache), not SQLite.
@@ -79,12 +82,13 @@ spec:
             envFrom:
               - secretRef:
                   name: ${APP}-env
-              # POSTGRES_* (postgres.yaml). Optional so the pod starts before the
-              # first credential sync of a new database; it then runs without
-              # change tracking until reloader restarts it.
+              # POSTGRES_* (postgres.yaml). Required: the catalog, the TMDb cache
+              # and the change tracking all live there, and an optional ref would
+              # start a pod that never runs a pass. Until the first credential
+              # sync of the new database the container waits in
+              # CreateContainerConfigError, and starts by itself once it exists.
               - secretRef:
                   name: ${APP}-postgres-env
-                  optional: true
             command:
               - /bin/sh
               - -c

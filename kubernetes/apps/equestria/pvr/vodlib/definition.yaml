@@ -7,7 +7,7 @@ metadata:
 spec:
   name: vodlib
   category: Media Management
-  description: Writes the IPTV VOD lists as a .strm/.nfo library for Jellyfin and Silo
+  description: The IPTV VOD catalog, matched on TMDb, as a .strm/.nfo library for Jellyfin and Silo and the catalog xcproxy serves
   # No `url`: vodlib has no browser UI (GET /status is JSON), so it gets no
   # launch URL in the authentik Library. access_policy keeps the tile admin-only.
   access_policy:
@@ -16,10 +16,16 @@ spec:
   gatus:
     # `/` answers 200 "OK" once `dotnet run` has compiled App.cs and Kestrel is
     # listening, so a package bump that breaks the build goes red here too.
-    # The Deployment is `downscaler/exclude` (the .strm files redirect through
-    # it), so no maintenance-windows block.
     - group: "Applications"
       url: https://${APP}.${CLUSTER_DOMAIN}/
       method: GET
       conditions:
         - "[STATUS] == 200"
+      # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
+      # Nothing plays through vodlib (a .strm holds the provider URL, and xcproxy
+      # reads the catalog from Postgres), so it is shed 01:00-07:00 like the rest;
+      # a failed check in that window is expected rather than an incident.
+      maintenance-windows:
+        - start: "01:00"
+          duration: 6h
+          timezone: ${TIMEZONE}

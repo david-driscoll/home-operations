@@ -5,7 +5,6 @@ kind: Kustomization
 resources:
   - ./helmrelease.yaml
   - ./definition.yaml
-  - ./externalsecret.yaml
   - ./postgres.yaml
   - ./playlists.sops.yaml
 configMapGenerator:

@@ -9,30 +9,32 @@
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
 
-// vodlib: turns the IPTV provider's VOD M3U lists into a Jellyfin library of .strm + .nfo
-// files, so no Jellyfin plugin (Xtream Library) or Dispatcharr plugin (VOD2MLIB) is needed.
+// vodlib: the VOD catalog for the estate. Reads the IPTV provider's VOD M3U lists, matches them
+// on TMDb, and publishes the result twice:
+//   - a Jellyfin library of .strm + .nfo files (no Jellyfin or Dispatcharr plugin needed), and
+//   - catalog tables in Postgres (vod_catalog_*) that xcproxy serves its Xtream API from.
 //
 // Flow (one pass every SYNC_INTERVAL, or POST /sync):
-//   M3U list(s) --M3uReader/LibraryBuilder--> LibrarySnapshot        (copied from xcproxy)
+//   M3U list(s) --M3uReader/LibraryBuilder--> LibrarySnapshot (best variant per title + all variants)
 //   + TmdbMetadata (TMDb lookups, cached in Postgres: tmdb_cache) --MergeSeries--> one series per TMDb show
 //   + EpisodeResolver --> final season/episode numbers (dated talk shows placed by air date)
+//   --VodStore.PublishCatalog--> vod_catalog_movie / _series / _series_alias / _episode (for xcproxy)
 //   --LibraryPlanner--> desired files (relative path -> content)
 //   + VodStore (Postgres: what was written last time) --LibraryWriter--> LIBRARY_DIR
 //   --VodStore--> vod_item / vod_file / vod_sync_run / vod_change
 //   --JellyfinNotifier--> POST /Library/Media/Updated for the folders that changed
 //
-// The M3U parsing, classification, de-duplication, TMDb matching, series merging and the
-// vod_unmatched review queue are xcproxy's (kubernetes/apps/equestria/pvr/xcproxy/resources/App.cs),
-// copied section for section: a fix in one belongs in the other. The sections marked
-// "FROM XCPROXY" differ only in the configuration type's name and in wording.
+// The parsing, classification, de-duplication, TMDb matching, series merging and the
+// vod_unmatched review queue used to live in xcproxy; they live here now, and xcproxy keeps
+// only the Xtream wire format over the catalog tables.
 //
-// Layout (Jellyfin naming; the TMDb id in the folder makes the match exact):
-//   movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603].strm + .nfo
+// Layout (Jellyfin naming; the TMDb id in the folder makes the match exact). Every variant of a
+// title is a Jellyfin version, one per quality, always labelled so names never change:
+//   movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603] - 1080p.strm + .nfo
 //   series/Show (Year) [tmdbid-1396]/tvshow.nfo
-//   series/Show (Year) [tmdbid-1396]/Season 01/Show (Year) S01E01.strm + .nfo
-// A .strm holds STRM_BASE_URL/movie/<id>.<ext> (or /series/), which this service redirects to
-// the provider's URL: no provider credentials on disk. Ids are hashes of the provider's file
-// ids, so they survive list reloads.
+//   series/Show (Year) [tmdbid-1396]/Season 01/Show (Year) S01E01 - 2160p.strm + .nfo
+// A .strm holds the provider's own URL, so Jellyfin plays straight from the provider. That URL
+// carries the provider credentials: the files (and vod_file, vod_change and the catalog) do too.
 //
 // Safety:
 //   - Only .strm and .nfo files, and item folders vodlib planned before, are ever deleted.
@@ -40,7 +42,10 @@
 //     had last pass (vod_item); a series whose episodes could not be resolved is left as is.
 //   - Deletes are skipped for a whole kind (movies or series) when they would remove more than
 //     MAX_DELETE_FRACTION of its .strm files, or when the lists had none of that kind.
-//   - DRY_RUN=true plans and logs the changes to vod_change without touching the disk.
+//   - DRY_RUN=true plans and logs the changes to vod_change without touching the disk. The catalog
+//     is published either way: it is what xcproxy serves, not the library.
+//   - A kind (movies or series) the lists had none of keeps its catalog rows from the last pass.
+//   - No pass runs without Postgres (POSTGRES_HOST): the catalog and the change tracking live there.
 //
 // NOTE: this file ships as a ConfigMap that Flux runs postBuild substitution over, so a
 // dollar sign directly followed by an opening brace is a substitution: never write one.
@@ -95,6 +100,8 @@ if (config.PostgresConnectionString.Length > 0)
     o.TableName = "tmdb_cache";
     o.CreateIfNotExists = true;
     o.ExpiredItemsDeletionInterval = TimeSpan.FromHours(1);
+    // The package defaults to an UNLOGGED table, which a CNPG failover or crash empties.
+    o.UseWAL = true;
   });
   fusion.WithRegisteredDistributedCache();
 }
@@ -137,18 +144,6 @@ app.MapGet("/stats", async (VodLibrary library, TmdbMetadata metadata, Cancellat
 // What the last pass could not match, as written to vod_unmatched.
 app.MapGet("/unmatched", (UnmatchedStore store) => Results.Ok(store.Last));
 
-// What the .strm files point at: a redirect to the provider's URL (which itself redirects to
-// a seekable MP4). HEAD answers without loading anything, as xcproxy's does.
-async Task<IResult> RedirectMovie(int streamId, VodLibrary library, CancellationToken ct) =>
-  ( await library.GetAsync(ct) ).MoviesById.GetValueOrDefault(streamId) is { } m ? Results.Redirect(m.Url) : Results.NotFound();
-async Task<IResult> RedirectEpisode(int episodeId, VodLibrary library, CancellationToken ct) =>
-  ( await library.GetAsync(ct) ).EpisodesById.GetValueOrDefault(episodeId) is { } e ? Results.Redirect(e.Url) : Results.NotFound();
-
-app.MapMethods("/movie/{stream_id:int}.{ext}", ["HEAD"], () => Results.Ok());
-app.MapGet("/movie/{stream_id:int}.{ext}", (int stream_id, VodLibrary library, CancellationToken ct) => RedirectMovie(stream_id, library, ct));
-app.MapMethods("/series/{episode_id:int}.{ext}", ["HEAD"], () => Results.Ok());
-app.MapGet("/series/{episode_id:int}.{ext}", (int episode_id, VodLibrary library, CancellationToken ct) => RedirectEpisode(episode_id, library, ct));
-
 await app.RunAsync();
 
 // ============================================
@@ -172,18 +167,13 @@ public sealed record VodLibConfiguration
   public required IReadOnlyList<string> PreferredSources { get; init; }
   /// <summary>Series groups that hold unrelated shows; the show name comes from the title there.</summary>
   public required IReadOnlySet<string> CatchAllGroups { get; init; }
-  /// <summary>
-  /// Empty when POSTGRES_HOST is unset: no change tracking, no review queue, the TMDb cache is
-  /// memory only, and every pass reads files back to compare.
-  /// </summary>
+  /// <summary>Empty when POSTGRES_HOST is unset: then no pass runs (the catalog and change tracking live there).</summary>
   public required string PostgresConnectionString { get; init; }
 
   // ---- the library ----
   public required string LibraryDirectory { get; init; }
   public required string MoviesFolder { get; init; }
   public required string SeriesFolder { get; init; }
-  /// <summary>What goes in each .strm: this service's URL as Jellyfin's server reaches it.</summary>
-  public required string StrmBaseUrl { get; init; }
   public required int SyncIntervalSeconds { get; init; }
   public required int StartupDelaySeconds { get; init; }
   public required double MaxDeleteFraction { get; init; }
@@ -224,9 +214,8 @@ public sealed record VodLibConfiguration
       LibraryDirectory = env["LIBRARY_DIR"] ?? "/media/vod",
       MoviesFolder = env["MOVIES_FOLDER"] ?? "movies",
       SeriesFolder = env["SERIES_FOLDER"] ?? "series",
-      StrmBaseUrl = ( env["STRM_BASE_URL"] ?? "http://vodlib.equestria.svc.cluster.local:8080" ).Trim().TrimEnd('/'),
       SyncIntervalSeconds = syncInterval,
-      StartupDelaySeconds = int.TryParse(env["STARTUP_DELAY"], out var d) && d >= 0 ? d : 30,
+      StartupDelaySeconds = int.TryParse(env["STARTUP_DELAY"], out var d) && d >= 0 ? d : 300,
       MaxDeleteFraction = double.TryParse(env["MAX_DELETE_FRACTION"], CultureInfo.InvariantCulture, out var f) && f is > 0 and <= 1 ? f : 0.2,
       DryRun = IsTruthy(env["DRY_RUN"]),
       JellyfinUrl = ( env["JELLYFIN_URL"] ?? "" ).Trim().TrimEnd('/'),
@@ -530,6 +519,9 @@ public static partial class Titles
 
 public enum IdSource { Provider, Borrowed, Search, Override }
 
+/// <summary>One provider file for a movie or episode: a variant (quality, source) of the same title.</summary>
+public sealed record MediaFile(int Id, string ProviderId, string Url, string Ext, string Quality, string Source);
+
 public sealed record MovieItem(
   int StreamId, string ProviderId, string Title, int? Year, string? ImdbId, int? TmdbId, IdSource IdSource,
   string? Logo, string Quality, string Source, string RawTitle, string Url, string Ext, int Variants, string TvgId)
@@ -538,6 +530,8 @@ public sealed record MovieItem(
   public string MatchKey => ImdbId ?? ( IdSource == IdSource.Provider && TmdbId is { } t ? $"tmdb{t}" : $"{Titles.Key(Title)}:{Year}" );
   /// <summary>Cache key: changes when an override supplies an id, so the next lookup goes by id.</summary>
   public string MetaKey => IdSource == IdSource.Override && TmdbId is { } o ? $"tmdb{o}" : MatchKey;
+  /// <summary>Every variant, best first (this item's own file is the first). The library writes one per quality.</summary>
+  public IReadOnlyList<MediaFile> Files { get; init; } = [];
 }
 
 /// <summary>A reviewer's decision from vod_unmatched, keyed by (kind, match_key).</summary>
@@ -555,6 +549,8 @@ public sealed record EpisodeItem(
   public string Label => Numbering == Numbering.Daily && AirDate is { } d
     ? $"{d:yyyy-MM-dd}"
     : $"S{Season:00}E{Episode:00}";
+  /// <summary>Every variant, best first (this item's own file is the first). The library writes one per quality.</summary>
+  public IReadOnlyList<MediaFile> Files { get; init; } = [];
 }
 
 public sealed record SeriesItem(
@@ -690,10 +686,16 @@ public static class LibraryBuilder
       .GroupBy(m => cfg.Dedupe ? m.MatchKey : m.StreamId.ToString(CultureInfo.InvariantCulture));
     foreach (var g in movieGroups)
     {
-      var best = g.OrderBy(m => Score(m.RawTitle)).ThenBy(m => m.StreamId).First();
-      var count = g.Count();
+      var ordered = g.OrderBy(m => Score(m.RawTitle)).ThenBy(m => m.StreamId).ToList();
+      var best = ordered[0];
+      var count = ordered.Count;
       movieVariantsDropped += count - 1;
-      best = best with { Variants = count, Logo = best.Logo ?? g.Select(m => m.Logo).FirstOrDefault(l => l is not null) };
+      best = best with
+      {
+        Variants = count,
+        Logo = best.Logo ?? g.Select(m => m.Logo).FirstOrDefault(l => l is not null),
+        Files = ordered.Select(m => new MediaFile(m.StreamId, m.ProviderId, m.Url, m.Ext, m.Quality, m.Source)).ToList(),
+      };
       switch (Override("movie", best.MatchKey))
       {
         case { Ignored: true }:
@@ -746,13 +748,16 @@ public static class LibraryBuilder
         var ordered = eg.OrderBy(d => Score(d.Entry.RawTitle)).ThenBy(d => d.Entry.ProviderId).ToList();
         var keep = cfg.Dedupe ? ordered.Take(1).ToList() : ordered;
         episodeVariantsDropped += ordered.Count - keep.Count;
+        var files = ordered.Select(d => new MediaFile(
+          Titles.StableId("ep:" + d.Entry.ProviderId), d.Entry.ProviderId, d.Entry.Url, Ext(d.Entry.Url),
+          Titles.Quality(d.Entry.RawTitle), Titles.Source(d.Entry.RawTitle))).ToList();
         foreach (var d in keep)
         {
           var p = d.Parsed;
           var (season, episode) = p.Numbering == Numbering.Daily
             ? (p.AirDate!.Value.Year, p.AirDate.Value.Month * 100 + p.AirDate.Value.Day) // replaced from TMDb air dates when known
             : (p.Season!.Value, p.Episode!.Value);
-          episodes.Add(NewEpisode(d, seriesId, season, episode));
+          episodes.Add(NewEpisode(d, seriesId, season, episode) with { Files = cfg.Dedupe ? files : [files[ordered.IndexOf(d)]] });
         }
       }
       if (episodes.Count == 0)
@@ -844,7 +849,12 @@ public static class LibraryBuilder
         // One file per episode: numbered by (season, episode), dated by air date; best quality wins.
         var episodes = members.SelectMany((s, rank) => s.Episodes.Select(e => (e, rank)))
           .GroupBy(x => x.e.Numbering == Numbering.Daily ? $"d:{x.e.AirDate:yyyyMMdd}" : $"e:{x.e.Season}:{x.e.Episode}")
-          .Select(eg => eg.OrderBy(x => Score(x.e)).ThenBy(x => x.rank).First().e with { SeriesId = primary.SeriesId })
+          .Select(eg => eg.OrderBy(x => Score(x.e)).ThenBy(x => x.rank).First().e with
+          {
+            SeriesId = primary.SeriesId,
+            Files = eg.OrderBy(x => Score(x.e)).ThenBy(x => x.rank).SelectMany(x => x.e.Files).DistinctBy(f => f.Id)
+              .OrderBy(f => Titles.Rank(f.Quality, cfg.PreferredQualities) * 100 + Titles.Rank(f.Source, cfg.PreferredSources)).ToList(),
+          })
           .OrderBy(e => e.Season).ThenBy(e => e.Episode).ToList();
         primary = primary with { Episodes = episodes, Logo = primary.Logo ?? members.Select(s => s.Logo).FirstOrDefault(l => l is not null) };
       }
@@ -1543,8 +1553,8 @@ public sealed record PlannedItem(string ItemKey, string Kind, string Folder, str
 public sealed record PlannedFile(string ItemKey, string Content);
 
 public sealed record PlanStats(
-  int Movies, int MoviesPending, int MovieDuplicates, int MoviesUnmatched,
-  int Series, int SeriesPending, int SeriesFailed, int SeriesUnmatched, int Episodes, int EpisodeDuplicates);
+  int Movies, int MovieVersions, int MoviesPending, int MoviesUnmatched,
+  int Series, int SeriesPending, int SeriesFailed, int SeriesUnmatched, int Episodes, int EpisodeVersions);
 
 /// <param name="Files">Relative path ('/' separators) -> file.</param>
 /// <param name="KeepFolders">Relative folders whose files stay as they are this pass.</param>
@@ -1564,8 +1574,10 @@ public static class LibraryPlanner
     var takenFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     int Score(MovieItem m) => Titles.Rank(m.Quality, cfg.PreferredQualities) * 100 + Titles.Rank(m.Source, cfg.PreferredSources);
 
-    // ---- movies: best variant first, so it wins a folder two catalog entries resolve to ----
-    int moviePending = 0, movieDupes = 0, movieUnmatched = 0, movieCount = 0;
+    // ---- movies: catalog entries that TMDb resolves to one movie share its folder, as versions ----
+    int moviePending = 0, movieUnmatched = 0, movieCount = 0, movieVersions = 0;
+    var movieFolders = new List<(string Folder, string Name, string Title, int? Year, int? Tmdb, MovieMeta Meta, List<MovieItem> Items)>();
+    var byFolder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
     foreach (var m in catalog.Library.Movies.OrderBy(Score).ThenBy(m => m.StreamId))
     {
       var key = "movie:" + m.MatchKey;
@@ -1581,15 +1593,31 @@ public static class LibraryPlanner
       int? tmdb = md.TmdbId > 0 ? md.TmdbId : null; // 0: an IMDb "movie" TMDb files as TV
       var name = Paths.Name(title + ( year is { } y ? $" ({y})" : "" ) + ( tmdb is { } t ? $" [tmdbid-{t}]" : "" ));
       var folder = $"{cfg.MoviesFolder}/{name}";
-      if (!takenFolders.Add(folder)) { movieDupes++; continue; }
+      if (byFolder.TryGetValue(folder, out var at)) { movieFolders[at].Items.Add(m); continue; }
+      if (!takenFolders.Add(folder)) continue; // kept for a pending title
+      byFolder[folder] = movieFolders.Count;
+      movieFolders.Add((folder, name, title, year, tmdb, md, [m]));
+    }
+    foreach (var (folder, name, title, year, tmdb, md, group) in movieFolders)
+    {
+      var key = "movie:" + group[0].MatchKey;
+      var nfo = Nfo.Movie(md, group[0], title, year);
+      var count = 0;
+      foreach (var (label, file) in Versions(cfg, group.SelectMany(m => m.Files)))
+      {
+        // Jellyfin's multiple versions: every file starts with the folder name exactly, then " - <label>".
+        files[$"{folder}/{name} - {label}.strm"] = new(key, StrmContent(file));
+        files[$"{folder}/{name} - {label}.nfo"] = new(key, nfo);
+        count++;
+      }
       movieCount++;
-      items.Add(new PlannedItem(key, "movie", folder, title, year, tmdb, "active", 2));
-      files[$"{folder}/{name}.strm"] = new(key, StrmUrl(cfg, "movie", m.StreamId, m.Ext));
-      files[$"{folder}/{name}.nfo"] = new(key, Nfo.Movie(md, m, title, year));
+      movieVersions += count;
+      foreach (var m in group)
+        items.Add(new PlannedItem("movie:" + m.MatchKey, "movie", folder, title, year, tmdb, "active", m == group[0] ? count * 2 : 0));
     }
 
     // ---- series ----
-    int seriesPending = 0, seriesFailed = 0, seriesUnmatched = 0, seriesCount = 0, episodeCount = 0, episodeDupes = 0;
+    int seriesPending = 0, seriesFailed = 0, seriesUnmatched = 0, seriesCount = 0, episodeCount = 0, episodeVersions = 0;
     foreach (var s in catalog.Library.Series.OrderBy(s => s.SeriesId))
     {
       var key = "series:" + s.Key;
@@ -1616,26 +1644,31 @@ public static class LibraryPlanner
         continue;
       }
 
-      var count = 0;
-      var seen = new HashSet<(int, int)>();
+      // One entry per (season, episode); a second file that resolved to the same number is another version.
       var fileBase = Paths.Name(title + ( year is { } y2 ? $" ({y2})" : "" ));
-      foreach (var r in episodes)
+      var count = 0;
+      foreach (var g in episodes.GroupBy(r => (r.Season, r.Episode)))
       {
-        if (!seen.Add((r.Season, r.Episode))) { episodeDupes++; continue; }
+        var r = g.First();
+        var nfo = Nfo.Episode(r);
         var stem = $"{folder}/Season {r.Season:00}/{fileBase} S{r.Season:00}E{r.Episode:00}";
-        files[stem + ".strm"] = new(key, StrmUrl(cfg, "series", r.Item.Id, r.Item.Ext));
-        files[stem + ".nfo"] = new(key, Nfo.Episode(r));
-        count++;
+        foreach (var (label, file) in Versions(cfg, g.SelectMany(x => x.Item.Files)))
+        {
+          files[$"{stem} - {label}.strm"] = new(key, StrmContent(file));
+          files[$"{stem} - {label}.nfo"] = new(key, nfo);
+          episodeVersions++;
+          count++;
+        }
+        episodeCount++;
       }
       if (count == 0) { seriesPending++; continue; }
       seriesCount++;
-      episodeCount += count;
       files[$"{folder}/tvshow.nfo"] = new(key, Nfo.Show(md, s, title, year));
       items.Add(new PlannedItem(key, "series", folder, title, year, md.TmdbId, "active", count * 2 + 1));
     }
 
     return new LibraryPlan(files, keep, items,
-      new PlanStats(movieCount, moviePending, movieDupes, movieUnmatched, seriesCount, seriesPending, seriesFailed, seriesUnmatched, episodeCount, episodeDupes));
+      new PlanStats(movieCount, movieVersions, moviePending, movieUnmatched, seriesCount, seriesPending, seriesFailed, seriesUnmatched, episodeCount, episodeVersions));
 
     // Not looked up yet: whatever it had last pass stays.
     void Pending(string key, string kind, string title, int? year)
@@ -1650,8 +1683,20 @@ public static class LibraryPlanner
     }
   }
 
-  static string StrmUrl(VodLibConfiguration cfg, string kind, int id, string ext) =>
-    $"{cfg.StrmBaseUrl}/{kind}/{id.ToString(CultureInfo.InvariantCulture)}.{( string.IsNullOrWhiteSpace(ext) ? "mp4" : ext.ToLowerInvariant() )}\n";
+  /// <summary>
+  /// One file per quality, the best source winning within it (PREF_SOURCE), labelled with the
+  /// quality alone: "2160p", "1080p", "720p", "480p", "SD" for a release that names none.
+  /// Always labelled, so a file keeps its name when another version comes or goes.
+  /// </summary>
+  public static IEnumerable<(string Label, MediaFile File)> Versions(VodLibConfiguration cfg, IEnumerable<MediaFile> files) =>
+    files.DistinctBy(f => f.Id)
+      .OrderBy(f => Titles.Rank(f.Quality, cfg.PreferredQualities) * 100 + Titles.Rank(f.Source, cfg.PreferredSources))
+      .ThenBy(f => f.Id)
+      .GroupBy(f => f.Quality)
+      .Select(g => (g.Key == "other" ? "SD" : g.Key, g.First()));
+
+  /// <summary>The provider's own URL: Jellyfin plays it directly, with no service in between.</summary>
+  static string StrmContent(MediaFile f) => f.Url.Trim() + "\n";
 
   public static int? YearOf(string? date) =>
     date is { Length: >= 4 } && int.TryParse(date.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var y) && y > 1800 ? y : null;
@@ -1980,13 +2025,54 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
     create index if not exists vod_change_run on vod_change (run_id);
     create index if not exists vod_change_path on vod_change (path);
     create index if not exists vod_change_item on vod_change (item_key);
+
+    -- The catalog xcproxy serves its Xtream API from, replaced whole each pass in one transaction.
+    -- item/meta hold vodlib's MovieItem/SeriesItem/EpisodeItem and TMDb records as JSON (CatalogJson).
+    create table if not exists vod_catalog_movie (
+      stream_id int   primary key,
+      title     text  not null,
+      year      int,
+      tmdb_id   int,
+      item      jsonb not null,
+      meta      jsonb
+    );
+    create table if not exists vod_catalog_series (
+      series_id   int   primary key,
+      name        text  not null,
+      name_suffix text  not null default '',
+      tmdb_id     int,
+      item        jsonb not null,
+      meta        jsonb
+    );
+    create table if not exists vod_catalog_series_alias (
+      alias_id  int primary key,
+      series_id int not null
+    );
+    create table if not exists vod_catalog_episode (
+      id        int   primary key,
+      series_id int   not null,
+      season    int   not null,
+      episode   int   not null,
+      item      jsonb not null,
+      meta      jsonb
+    );
+    create index if not exists vod_catalog_episode_series on vod_catalog_episode (series_id);
+    create table if not exists vod_catalog_state (
+      id           int         primary key default 1 check (id = 1),
+      published_at timestamptz not null,
+      run_id       bigint,
+      movies       int         not null,
+      series       int         not null,
+      episodes     int         not null
+    );
+    comment on table vod_catalog_movie is 'The VOD catalog xcproxy serves (best variant per title). Replaced by vodlib every pass.';
     """;
 
   public async Task EnsureSchemaAsync(CancellationToken ct)
   {
     if (!Enabled)
     {
-      logger.LogWarning("POSTGRES_HOST is not set; no change tracking, and every pass reads the library back to compare");
+      logger.LogWarning("POSTGRES_HOST is not set; no pass will run");
       return;
     }
     await using var conn = await OpenAsync(ct);
@@ -2146,6 +2232,132 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
     }
   }
 
+  /// <summary>
+  /// Replaces the catalog xcproxy serves with this pass's: every movie and series TMDb did not
+  /// rule out, with the episodes in their final numbering. A kind the lists had none of keeps
+  /// the rows it had (a failed or empty list must not empty TiviMate).
+  /// </summary>
+  public async Task<(int Movies, int Series, int Episodes)> PublishCatalogAsync(long? runId, CatalogView catalog, CancellationToken ct)
+  {
+    var lib = catalog.Library;
+    var movies = lib.Movies.Where(m => !catalog.MovieMissing(m)).ToList();
+    var series = lib.Series.Where(s => !catalog.SeriesMissing(s)).ToList();
+    await using var conn = await OpenAsync(ct);
+    await using var tx = await conn.BeginTransactionAsync(ct);
+    var episodeCount = 0;
+
+    if (movies.Count > 0)
+    {
+      await Exec("truncate vod_catalog_movie");
+      await using var copy = await conn.BeginBinaryImportAsync(
+        "copy vod_catalog_movie (stream_id, title, year, tmdb_id, item, meta) from stdin (format binary)", ct);
+      foreach (var m in movies)
+      {
+        var md = catalog.MovieMeta.GetValueOrDefault(m.StreamId);
+        await copy.StartRowAsync(ct);
+        await copy.WriteAsync(m.StreamId, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+        await copy.WriteAsync(m.Title, ct);
+        await WriteNullable(copy, m.Year, ct);
+        await WriteNullable(copy, md is { TmdbId: > 0 } ? md.TmdbId : m.TmdbId, ct);
+        await copy.WriteAsync(CatalogJson.Serialize(m with { Files = [] }), NpgsqlTypes.NpgsqlDbType.Jsonb, ct);
+        await WriteJson(copy, md, ct);
+      }
+      await copy.CompleteAsync(ct);
+    }
+    else logger.LogWarning("The lists had no movies; the catalog keeps last pass's");
+
+    if (series.Count > 0)
+    {
+      await Exec("truncate vod_catalog_series, vod_catalog_series_alias, vod_catalog_episode");
+      await using (var copy = await conn.BeginBinaryImportAsync(
+        "copy vod_catalog_series (series_id, name, name_suffix, tmdb_id, item, meta) from stdin (format binary)", ct))
+      {
+        foreach (var s in series)
+        {
+          var md = catalog.SeriesMeta.GetValueOrDefault(s.SeriesId);
+          await copy.StartRowAsync(ct);
+          await copy.WriteAsync(s.SeriesId, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+          await copy.WriteAsync(s.Name, ct);
+          await copy.WriteAsync(lib.SeriesNameSuffix.GetValueOrDefault(s.SeriesId, ""), ct);
+          await WriteNullable(copy, md?.TmdbId ?? s.TmdbId, ct);
+          await copy.WriteAsync(CatalogJson.Serialize(s with { Episodes = [] }), NpgsqlTypes.NpgsqlDbType.Jsonb, ct);
+          await WriteJson(copy, md, ct);
+        }
+        await copy.CompleteAsync(ct);
+      }
+      var served = series.Select(s => s.SeriesId).ToHashSet();
+      await using (var copy = await conn.BeginBinaryImportAsync(
+        "copy vod_catalog_series_alias (alias_id, series_id) from stdin (format binary)", ct))
+      {
+        foreach (var (alias, s) in lib.SeriesById)
+        {
+          if (alias == s.SeriesId || !served.Contains(s.SeriesId)) continue;
+          await copy.StartRowAsync(ct);
+          await copy.WriteAsync(alias, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+          await copy.WriteAsync(s.SeriesId, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+        }
+        await copy.CompleteAsync(ct);
+      }
+      await using (var copy = await conn.BeginBinaryImportAsync(
+        "copy vod_catalog_episode (id, series_id, season, episode, item, meta) from stdin (format binary)", ct))
+      {
+        var ids = new HashSet<int>();
+        foreach (var s in series)
+        {
+          // Unresolved this pass (TMDb season lookups failed): the provider's own numbering.
+          var resolved = catalog.Episodes.GetValueOrDefault(s.SeriesId)
+            ?? s.Episodes.Select(e => new ResolvedEpisode(e, e.Season, e.Episode, null)).ToList();
+          foreach (var r in resolved)
+          {
+            if (!ids.Add(r.Item.Id)) continue;
+            episodeCount++;
+            await copy.StartRowAsync(ct);
+            await copy.WriteAsync(r.Item.Id, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+            await copy.WriteAsync(s.SeriesId, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+            await copy.WriteAsync(r.Season, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+            await copy.WriteAsync(r.Episode, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+            await copy.WriteAsync(CatalogJson.Serialize(r.Item with { Files = [] }), NpgsqlTypes.NpgsqlDbType.Jsonb, ct);
+            await WriteJson(copy, r.Meta, ct);
+          }
+        }
+        await copy.CompleteAsync(ct);
+      }
+    }
+    else logger.LogWarning("The lists had no series; the catalog keeps last pass's");
+
+    await using (var cmd = new Npgsql.NpgsqlCommand("""
+      insert into vod_catalog_state (id, published_at, run_id, movies, series, episodes)
+      select 1, now(), @run, (select count(*) from vod_catalog_movie), (select count(*) from vod_catalog_series),
+             (select count(*) from vod_catalog_episode)
+      on conflict (id) do update set published_at = excluded.published_at, run_id = excluded.run_id,
+        movies = excluded.movies, series = excluded.series, episodes = excluded.episodes
+      """, conn, tx))
+    {
+      cmd.Parameters.Add(new Npgsql.NpgsqlParameter("run", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = (object?)runId ?? DBNull.Value });
+      await cmd.ExecuteNonQueryAsync(ct);
+    }
+    await tx.CommitAsync(ct);
+    return (movies.Count, series.Count, episodeCount);
+
+    async Task Exec(string sql)
+    {
+      await using var cmd = new Npgsql.NpgsqlCommand(sql, conn, tx);
+      await cmd.ExecuteNonQueryAsync(ct);
+    }
+  }
+
+  static async Task WriteNullable(Npgsql.NpgsqlBinaryImporter copy, int? value, CancellationToken ct)
+  {
+    if (value is { } v) await copy.WriteAsync(v, NpgsqlTypes.NpgsqlDbType.Integer, ct);
+    else await copy.WriteNullAsync(ct);
+  }
+
+  static async Task WriteJson<T>(Npgsql.NpgsqlBinaryImporter copy, T? value, CancellationToken ct) where T : class
+  {
+    if (value is null) await copy.WriteNullAsync(ct);
+    else await copy.WriteAsync(CatalogJson.Serialize(value), NpgsqlTypes.NpgsqlDbType.Jsonb, ct);
+  }
+
   static async Task WriteNullable(Npgsql.NpgsqlBinaryImporter copy, string? value, CancellationToken ct)
   {
     if (value is null) await copy.WriteNullAsync(ct);
@@ -2229,7 +2441,15 @@ public sealed class LibrarySync(
     try
     {
       runId = await store.StartRunAsync(cfg.DryRun, ct);
+      if (!store.Enabled)
+        throw new InvalidOperationException("POSTGRES_HOST is not set; vodlib needs its database");
+      if (!metadata.Enabled)
+        throw new InvalidOperationException("TMDB_API_KEY is not set; nothing can be matched");
       var catalog = await GatherAsync(ct);
+
+      var published = await store.PublishCatalogAsync(runId, catalog, ct);
+      logger.LogInformation("Published the catalog: {Movies} movies, {Series} series, {Episodes} episodes",
+        published.Movies, published.Series, published.Episodes);
 
       var (folders, stored) = await store.LoadAsync(ct);
       var plan = LibraryPlanner.Plan(cfg, catalog, folders);
@@ -2271,12 +2491,6 @@ public sealed class LibrarySync(
     var movieMeta = new ConcurrentDictionary<int, MovieMeta>();
     var seriesMeta = new ConcurrentDictionary<int, SeriesMeta>();
     var episodes = new ConcurrentDictionary<int, IReadOnlyList<ResolvedEpisode>?>();
-    if (!metadata.Enabled)
-    {
-      logger.LogWarning("TMDB_API_KEY is not set; nothing can be matched, so nothing is written");
-      return new CatalogView(lib, movieMeta, seriesMeta, episodes, _ => false, _ => false);
-    }
-
     var sw = System.Diagnostics.Stopwatch.StartNew();
     var options = new ParallelOptions { MaxDegreeOfParallelism = cfg.TmdbConcurrency, CancellationToken = ct };
     var allSeries = library.UnmergedSeries;
@@ -2308,9 +2522,10 @@ public sealed class LibrarySync(
     }
 
     var failures = 0;
-    await Parallel.ForEachAsync(lib.Series.Where(s => seriesMeta.ContainsKey(s.SeriesId)), options, async (s, c) =>
+    // Every series that is served, matched or not: the catalog needs its numbering too.
+    await Parallel.ForEachAsync(lib.Series.Where(s => !metadata.IsMissing(s)), options, async (s, c) =>
     {
-      try { episodes[s.SeriesId] = await EpisodeResolver.ResolveAsync(s, seriesMeta[s.SeriesId], metadata, 2, c); }
+      try { episodes[s.SeriesId] = await EpisodeResolver.ResolveAsync(s, seriesMeta.GetValueOrDefault(s.SeriesId), metadata, 2, c); }
       catch (Exception ex) when (ex is not OperationCanceledException)
       {
         if (Interlocked.Increment(ref failures) <= 5)
@@ -2332,6 +2547,11 @@ sealed class SyncScheduler(LibrarySync sync, VodStore store, UnmatchedStore unma
       cfg.LibraryDirectory, cfg.MoviesFolder, cfg.SeriesFolder, cfg.StartupDelaySeconds, cfg.SyncIntervalSeconds, cfg.DryRun ? " (DRY RUN)" : "");
     try
     {
+      if (!store.Enabled)
+      {
+        logger.LogError("POSTGRES_HOST is not set: vodlib needs its database (catalog, change tracking), so no pass will run");
+        return;
+      }
       await Task.Delay(TimeSpan.FromSeconds(cfg.StartupDelaySeconds), stoppingToken);
       await unmatchedStore.EnsureSchemaAsync(stoppingToken);
       while (!stoppingToken.IsCancellationRequested)
@@ -2349,4 +2569,19 @@ sealed class SyncScheduler(LibrarySync sync, VodStore store, UnmatchedStore unma
     }
     catch (OperationCanceledException) { }
   }
+}
+
+/// <summary>
+/// The JSON shape of the catalog's item/meta columns. xcproxy reads them with the same options
+/// and its own copies of these records, so renaming a property here is a breaking change there.
+/// </summary>
+public static class CatalogJson
+{
+  public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+  {
+    Converters = { new JsonStringEnumConverter() },
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+  };
+
+  public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
 }
