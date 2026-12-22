@@ -134,7 +134,7 @@ metadata:
   name: toolhive-postgres
 spec:
   # Pinned to the tag every claim in the header was checked against.
-  image: bytebase/dbhub:2.3.0@sha256:b5d4a5cea71ea5cba31133e294bb5041ef408a4be196c40d35dc6bf5c31278fd
+  image: bytebase/dbhub:2.4.0@sha256:c8a495805fe57989a484dc5de319c37a59a4de1321941268b2759582e7ebf36d
   transport: streamable-http
   proxyPort: 8080
   mcpPort: 8080
