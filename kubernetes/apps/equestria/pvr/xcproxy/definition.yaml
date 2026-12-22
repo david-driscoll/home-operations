@@ -7,7 +7,7 @@ metadata:
 spec:
   name: xcproxy
   category: Media Management
-  description: Xtream Codes API over static M3U playlists, enriched from TMDb
+  description: Xtream Codes API over vodlib's VOD catalog, plus static M3U playlists
   # No `url`: xcproxy is an API for IPTV clients and has no browser UI, so it
   # gets no launch URL in the authentik Library (see resolveLaunchUrl in
   # components/authentik.ts). access_policy keeps the tile admin-only.

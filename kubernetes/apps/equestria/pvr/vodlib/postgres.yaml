@@ -1,0 +1,42 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/refs/heads/main/external-secrets.io/externalsecret_v1.json
+#
+# vodlib's connection to the shared CNPG cluster: the catalog xcproxy serves
+# (vod_catalog_*), the TMDb cache (tmdb_cache), change tracking (vod_item,
+# vod_file, vod_sync_run, vod_change) and the vod_unmatched review queue
+# (App.cs: VodStore, UnmatchedStore). xcproxy/postgres.yaml reads the same key.
+#
+# The source is `${APP}-postgres`, rendered by components/postgres (see ks.yaml);
+# the password is OpenBao's and rotates every 30 days, and reloader restarts the
+# pod when it does. vodlib runs no pass without it.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ${APP}-postgres-env
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: database
+  refreshPolicy: Periodic
+  refreshInterval: 10m
+  target:
+    name: ${APP}-postgres-env
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      data:
+        POSTGRES_HOST: "{{ .postgres_hostname }}"
+        POSTGRES_PORT: "{{ .postgres_port }}"
+        POSTGRES_DB: "{{ .postgres_database }}"
+        POSTGRES_USER: "{{ .postgres_username }}"
+        POSTGRES_PASSWORD: "{{ .postgres_password }}"
+  dataFrom:
+    - extract:
+        key: "${APP}-postgres"
+      rewrite:
+        - regexp:
+            source: "[\\W]"
+            target: _
+        - regexp:
+            source: "(.*)"
+            target: "postgres_$1"

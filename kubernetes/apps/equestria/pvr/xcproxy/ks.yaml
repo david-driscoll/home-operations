@@ -20,6 +20,11 @@ spec:
       namespace: database
     - name: external-secrets
       namespace: kube-system
+    # xcproxy serves the catalog vodlib publishes, with vodlib's database
+    # credentials. Waiting for vodlib keeps the old xcproxy serving while
+    # vodlib's new database is still being created (components/postgres).
+    - name: vodlib
+      namespace: equestria
   prune: true
   wait: true
   force: false
@@ -33,10 +38,9 @@ spec:
     namespace: flux-system
   components:
     - ../../../../components/failover/fast-node-eviction
-    # The `xcproxy` database holds vod_unmatched, the review queue of VOD
-    # titles xcproxy does not serve (see App.cs). New app on this component:
-    # read the BRAND-NEW-APP note in components/postgres/ks.yaml.
-    - ../../../../components/postgres
+    # No components/postgres: xcproxy reads vodlib's database (postgres.yaml).
+    # Dropping the component leaves the old `xcproxy` database and its role in
+    # place (nothing it renders is pruned); drop them by hand once retired.
   postBuild:
     substitute:
       APP: *app

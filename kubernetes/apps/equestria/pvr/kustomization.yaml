@@ -15,4 +15,5 @@ resources:
   - ./teamarr/ks.yaml
   - ./kptv-fast/ks.yaml
   - ./xcproxy/ks.yaml
+  - ./vodlib/ks.yaml
   # - ./strmgen/ks.yaml

@@ -1,16 +1,20 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/refs/heads/main/external-secrets.io/externalsecret_v1.json
 #
-# xcproxy's connection to the shared CNPG cluster, for the vod_unmatched review
-# table (App.cs, UnmatchedStore). Same shape as dispatcharr/postgres.yaml.
+# xcproxy reads vodlib's database: the catalog tables vodlib publishes every
+# pass (vod_catalog_*), and, once, the tmdb_cache table it seeds from its old
+# SQLite cache (App.cs, VodCatalog and TmdbCacheSeeder). xcproxy has no
+# database of its own any more, so this extracts `vodlib-postgres`, the key
+# components/postgres renders for vodlib (pvr/vodlib/ks.yaml), with the same
+# rewrite as vodlib/postgres.yaml. The variables are VODLIB_POSTGRES_* so they
+# cannot be mistaken for a database of xcproxy's.
 #
-# The source is `${APP}-postgres`, rendered by components/postgres (see ks.yaml);
-# the password is OpenBao's and rotates every 30 days, and reloader restarts the
-# pod when it does. xcproxy keeps serving without it: the table is optional.
+# The password is OpenBao's and rotates every 30 days; reloader restarts the
+# pod when it does.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
-  name: ${APP}-postgres-env
+  name: ${APP}-vodlib-postgres-env
 spec:
   secretStoreRef:
     kind: ClusterSecretStore
@@ -18,19 +22,19 @@ spec:
   refreshPolicy: Periodic
   refreshInterval: 10m
   target:
-    name: ${APP}-postgres-env
+    name: ${APP}-vodlib-postgres-env
     creationPolicy: Owner
     deletionPolicy: Retain
     template:
       data:
-        POSTGRES_HOST: "{{ .postgres_hostname }}"
-        POSTGRES_PORT: "{{ .postgres_port }}"
-        POSTGRES_DB: "{{ .postgres_database }}"
-        POSTGRES_USER: "{{ .postgres_username }}"
-        POSTGRES_PASSWORD: "{{ .postgres_password }}"
+        VODLIB_POSTGRES_HOST: "{{ .postgres_hostname }}"
+        VODLIB_POSTGRES_PORT: "{{ .postgres_port }}"
+        VODLIB_POSTGRES_DB: "{{ .postgres_database }}"
+        VODLIB_POSTGRES_USER: "{{ .postgres_username }}"
+        VODLIB_POSTGRES_PASSWORD: "{{ .postgres_password }}"
   dataFrom:
     - extract:
-        key: "${APP}-postgres"
+        key: vodlib-postgres
       rewrite:
         - regexp:
             source: "[\\W]"

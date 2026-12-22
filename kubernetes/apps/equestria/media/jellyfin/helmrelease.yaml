@@ -394,3 +394,14 @@ spec:
 
       media:
         existingClaim: truenas-media
+
+      # The IPTV VOD library vodlib writes (.strm + .nfo):
+      # shared/volumes/vod-library.yaml. Nested inside the truenas-media mount;
+      # /mnt/stash/media/vod is its (empty) mount point on the share.
+      vod:
+        existingClaim: vod-library
+        advancedMounts:
+          jellyfin:
+            jellyfin:
+              - path: /media/vod
+                readOnly: true
