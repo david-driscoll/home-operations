@@ -509,6 +509,26 @@ public static partial class Titles
     return (m.Groups["name"].Value, cc == "UK" ? "GB" : cc);
   }
 
+  [GeneratedRegex(@"\band\b", RegexOptions.IgnoreCase)]
+  private static partial Regex AndRegex();
+
+  // A capitalised word ending in a lone "s" ("Decs", "Bradys"): possibly a possessive that lost its apostrophe.
+  [GeneratedRegex(@"\b([A-Z][a-z]*[^s\W])s\b")]
+  private static partial Regex PossessiveRegex();
+
+  /// <summary>
+  /// The provider's titles lose their punctuation ("Ant and Decs Limitless Win" for
+  /// "Ant &amp; Dec's Limitless Win"). Extra queries with "&amp;" and apostrophes put back;
+  /// Key() ignores both, so an exact match still compares equal to the original name.
+  /// </summary>
+  public static IEnumerable<string> PunctuationVariants(string name)
+  {
+    var amp = AndRegex().Replace(name, "&");
+    var apos = PossessiveRegex().Replace(name, "$1's");
+    var both = PossessiveRegex().Replace(amp, "$1's");
+    return new[] { amp, apos, both }.Where(v => v != name).Distinct();
+  }
+
   public static string Quality(string raw)
   {
     var t = raw.ToLowerInvariant();
@@ -1088,9 +1108,10 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
   /// <summary>
   /// Bump when a change to the lookup or search could now find something TMDb was asked
   /// for before: misses cached by older logic are retried on the next warm-up pass instead
-  /// of waiting out their TTL. (2: country markers, year in the name, dead-id fallback, TV-filed movies.)
+  /// of waiting out their TTL. (2: country markers, year in the name, dead-id fallback, TV-filed movies;
+  /// 3: "&" and apostrophes put back.)
   /// </summary>
-  const int MatchLogic = 2;
+  const int MatchLogic = 3;
 
   /// <summary>
   /// One lookup, searches and retries included. Without it a single TMDb call that never
@@ -1197,9 +1218,13 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
     if (results.Count == 0 && year is not null)
       results = ( await Call(() => client.SearchMovieAsync(title, cancellationToken: ct), ct) )?.Results ?? [];
     bool YearOk(DateTime? d) => year is null || d is null || Math.Abs(d.Value.Year - year.Value) <= 1;
-    var pick = results.FirstOrDefault(r => YearOk(r.ReleaseDate) && ( Titles.Key(r.Title ?? "") == key || Titles.Key(r.OriginalTitle ?? "") == key ))
-      ?? results.FirstOrDefault(r => year is not null && YearOk(r.ReleaseDate));
-    return pick?.Id;
+    bool Exact(TMDbLib.Objects.Search.SearchMovie r) => YearOk(r.ReleaseDate) && ( Titles.Key(r.Title ?? "") == key || Titles.Key(r.OriginalTitle ?? "") == key );
+    if (results.FirstOrDefault(Exact) is { } exact) return exact.Id;
+    // Punctuation put back ("&", apostrophes): only an exact match counts from these.
+    foreach (var v in Titles.PunctuationVariants(title))
+      if (( await Call(() => client.SearchMovieAsync(v, cancellationToken: ct), ct) )?.Results?.FirstOrDefault(Exact) is { } found)
+        return found.Id;
+    return results.FirstOrDefault(r => year is not null && YearOk(r.ReleaseDate))?.Id;
   }
 
   static MovieMeta ToMeta(Movie m) => new(
@@ -1249,6 +1274,8 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
       queries.Add((name, null, true));
       if (country is not null) queries.Add((baseName, null, true));
     }
+    foreach (var v in Titles.PunctuationVariants(baseName))
+      queries.Add((v, null, year is not null));
 
     TMDbLib.Objects.Search.SearchTv? fallback = null;
     foreach (var (query, qYear, nearYear) in queries)
