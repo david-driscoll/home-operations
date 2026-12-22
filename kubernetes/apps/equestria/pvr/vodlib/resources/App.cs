@@ -1750,7 +1750,7 @@ public static class Nfo
       Many("genre", md.Genres.Select(g => g.Name)),
       Many("director", Split(md.Director)),
       Actors(md.Cast),
-      El("trailer", md.Trailer.Length > 0 ? "plugin://plugin.video.youtube/?action=play_video&videoid=" + md.Trailer : null),
+      El("trailer", md.Trailer.Length > 0 ? "plugin://plugin.video.youtube/play/?video_id=" + md.Trailer : null),
       Thumb(Image("w780", md.PosterPath) ?? Http(m.Logo), "poster"),
       Fanart(Image("original", md.BackdropPath)));
     if (md.TmdbId > 0)
@@ -1786,8 +1786,10 @@ public static class Nfo
 
   // What Jellyfin identifies an item by. An .nfo is rewritten when this changes; TMDb's rating,
   // plot, cast and artwork drift on their own and are left as they were first written.
+  // Bump a *NfoLayout when that .nfo's layout changes, so every existing file is rewritten once.
+  const int MovieNfoLayout = 2; // 2: Jellyfin's play/?video_id= trailer form
   public static string MovieIdentity(MovieMeta md, MovieItem m, string title, int? year) =>
-    Identity("movie", title, year, md.TmdbId > 0 ? md.TmdbId : null, md.ImdbId ?? m.ImdbId);
+    Identity("movie", MovieNfoLayout, title, year, md.TmdbId > 0 ? md.TmdbId : null, md.ImdbId ?? m.ImdbId);
   public static string ShowIdentity(SeriesMeta md, SeriesItem s, string title, int? year) =>
     Identity("tvshow", title, year, md.TmdbId, s.ImdbId);
   public static string EpisodeIdentity(ResolvedEpisode r) =>

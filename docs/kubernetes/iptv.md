@@ -547,15 +547,21 @@ so a lost database never rewrites the library.
 changes. An `.nfo` is rewritten only when what Jellyfin identifies the item by
 changes (title, year, TMDb/IMDb id, season/episode, air date), not when
 TMDb's rating, plot, cast or artwork drift (`identity_sha` in `vod_file`). So
-a TMDb cache refresh rewrites nothing. Jellyfin is then asked to re-read just
+a TMDb cache refresh rewrites nothing. A change to what vodlib puts in an
+`.nfo` therefore reaches existing files only through the layout number in the
+identity (`MovieNfoLayout` in `App.cs`): bump it and the next pass rewrites
+every movie `.nfo` once. Jellyfin is then asked to re-read just
 the folders that changed, 200 per request; only above 5,000 (a first fill)
 does it get the two roots instead. A file that fails on the NFS share is
 retried, then skipped and left for the next pass.
 
-**Jellyfin libraries:** a *Movies* library on `/media/vod/movies` and a
-*Shows* library on `/media/vod/series`, with the *Nfo* metadata reader
-enabled. They replace the Xtream Library plugin, which wrote its own tree
-from Dispatcharr.
+**Jellyfin library:** one mixed *On-Demand* library on both
+`/media/vod/movies` and `/media/vod/series`, with the *Nfo* metadata reader
+enabled. It replaces the Xtream Library plugin, which wrote its own tree
+from Dispatcharr into an earlier library of the same name. Jellyfin keys a
+library by its name, so recreating it under a used name inherits the old
+library's items; the per-library refresh did not pick up new paths, the full
+*Scan Media Library* task did.
 
 ### Serving (xcproxy)
 
