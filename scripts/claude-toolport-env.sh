@@ -22,14 +22,16 @@
 set -euo pipefail
 
 SETTINGS="${CLAUDE_SETTINGS_FILE:-$HOME/.claude/settings.json}"
-PROFILES=(INFRASTRUCTURE NETWORKING HOME MEDIA POSTGRES RESEARCH BROWSER FINANCE)
+# RESEARCH_NEXT is TEMPORARY: the toolport-retirement trial door.
+PROFILES=(INFRASTRUCTURE NETWORKING HOME MEDIA POSTGRES RESEARCH BROWSER FINANCE RESEARCH_NEXT)
 
 env_json='{}'
 for profile in "${PROFILES[@]}"; do
   var="TOOLPORT_${profile}_URL"
   url="${!var:-}"
-  # tr, not ${profile,,}: macOS's /bin/bash is 3.2.
-  door="^https://toolport-$(tr '[:upper:]' '[:lower:]' <<<"$profile")\.agents\.[^/]+/mcp$"
+  # tr, not ${profile,,}: macOS's /bin/bash is 3.2. `_` becomes `-`, so
+  # RESEARCH_NEXT is the toolport-research-next door.
+  door="^https://toolport-$(tr '[:upper:]_' '[:lower:]-' <<<"$profile")\.agents\.[^/]+/mcp$"
   if [[ ! "$url" =~ $door ]]; then
     echo "error: $var is not a toolport OAuth door (unset, or an in-cluster proxy)." >&2
     echo "       Run this through mise from the repo, with the age key present: mise run claude:toolport-env" >&2

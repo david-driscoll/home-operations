@@ -61,6 +61,8 @@ spec:
         - url: https://toolport-browser.agents.${ROOT_DOMAIN}/oauth/callback
         # Not a toolport profile, but the same kind of door (../toolport-mcp/finance.yaml).
         - url: https://toolport-finance.agents.${ROOT_DOMAIN}/oauth/callback
+        # TEMPORARY: the toolport-retirement trial door (../toolport-mcp/research-next.yaml).
+        - url: https://toolport-research-next.agents.${ROOT_DOMAIN}/oauth/callback
       propertyMappings:
         - email
         - openid

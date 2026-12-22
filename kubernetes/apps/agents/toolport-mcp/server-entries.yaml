@@ -405,3 +405,15 @@ spec:
   transport: streamable-http
   groupRef:
     name: toolport-research
+---
+# The same server for the toolport-retirement trial door (./research-next.yaml).
+# A second entry because an entry has exactly one groupRef. Deleted with the trial.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: microsoft-docs-next
+spec:
+  remoteUrl: https://learn.microsoft.com/api/mcp
+  transport: streamable-http
+  groupRef:
+    name: toolport-research-next

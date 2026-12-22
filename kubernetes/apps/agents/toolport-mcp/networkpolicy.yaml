@@ -124,6 +124,8 @@ spec:
           # No proxy behind it, only Sure (./finance.yaml), but the same grant:
           # anonymous in, Sure's MCP_API_TOKEN out.
           - toolport-finance-internal
+          # TEMPORARY: the toolport-retirement trial (./research-next.yaml).
+          - toolport-research-next-internal
   policyTypes:
     - Ingress
   ingress:

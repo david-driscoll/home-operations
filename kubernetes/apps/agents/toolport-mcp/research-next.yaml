@@ -1,0 +1,159 @@
+---
+# No `yaml-language-server: $schema=` line -- see ../agent-tools-servers/docs.yaml.
+#
+# TEMPORARY: the toolport-retirement trial (docs/plans/mcp-gateway-alternatives.md
+# §6A, step 5). The research profile's backends served by ToolHive ALONE, beside
+# the toolport-research door they still reach through toolport:
+#
+#   toolport-research-next.agents.${ROOT_DOMAIN}/mcp  -- OAuth door (this file)
+#   TOOLPORT_RESEARCH_NEXT_URL                        -- anonymous in-cluster door
+#
+# The group holds the three research MCPServers directly (context7, nuget,
+# degoog: their groupRef moved here from `agent-tools`) plus a
+# `microsoft-docs-next` MCPServerEntry (./server-entries.yaml). There is no
+# MCPRemoteProxy and no toolport bearer. Toolport is unaffected: it calls each
+# server's proxy Service by URL (../toolport/resources/registry.json), not
+# through any group, so toolport-research keeps working throughout.
+#
+# What the trial checks, and the outcome, is recorded in the plan doc. When it
+# ends, research's backends move into the `toolport-research` group (keeping its
+# hostname and every client config), its MCPRemoteProxy goes, and this file is
+# deleted with its route, Gatus checks, policy line, paseo env var and
+# .mcp.json entry.
+#
+# Differences from the profile template (./kustomization.yaml):
+#   * `prefix` conflict resolution: four backends and no toolport meta-tools,
+#     so names are `<workload>_<tool>`. Finding out what <workload> resolves to
+#     for an MCPServer is part of the trial.
+#   * `codeMode`: vMCP's server-side Starlark scripting (`execute_tool_script`),
+#     the candidate replacement for toolport_run_script. Each call made from a
+#     script gets the same 5m as a direct call, not the 30s default.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPGroup
+metadata:
+  name: toolport-research-next
+spec:
+  description: Toolport-retirement trial - research backends via ToolHive alone
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPOIDCConfig
+metadata:
+  name: toolport-research-next
+spec:
+  type: inline
+  inline:
+    issuer: https://toolport-research-next.agents.${ROOT_DOMAIN}
+    jwksAllowPrivateIP: true
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: VirtualMCPServer
+metadata:
+  name: toolport-research-next-mcp
+spec:
+  groupRef:
+    name: toolport-research-next
+  incomingAuth:
+    type: oidc
+    oidcConfigRef:
+      name: toolport-research-next
+      audience: https://toolport-research-next.agents.${ROOT_DOMAIN}/mcp
+      resourceUrl: https://toolport-research-next.agents.${ROOT_DOMAIN}/mcp
+  authServerConfig:
+    issuer: https://toolport-research-next.agents.${ROOT_DOMAIN}
+    upstreamProviders:
+      - name: authentik
+        type: oauth2
+        oauth2Config:
+          allowPrivateIPs: true
+          authorizationEndpoint: https://authentik.${ROOT_DOMAIN}/application/o/authorize/
+          tokenEndpoint: https://authentik.${ROOT_DOMAIN}/application/o/token/
+          userInfo:
+            endpointUrl: https://authentik.${ROOT_DOMAIN}/application/o/userinfo/
+          clientId: toolhive
+          clientSecretRef:
+            name: toolhive-oidc
+            key: client-secret
+          redirectUri: https://toolport-research-next.agents.${ROOT_DOMAIN}/oauth/callback
+          scopes:
+            - openid
+            - profile
+            - email
+            - offline_access
+    baselineClientScopes:
+      - openid
+      - offline_access
+    storage:
+      type: redis
+      redis:
+        addr: toolhive-valkey.${NAMESPACE}.svc.cluster.local:6379
+        aclUserConfig:
+          passwordSecretRef:
+            name: toolhive-valkey
+            key: password
+    signingKeySecretRefs:
+      - name: toolhive-authserver-keys
+        key: signing.pem
+    hmacSecretRefs:
+      - name: toolhive-authserver-keys
+        key: hmac
+  outgoingAuth:
+    source: discovered
+  serviceType: ClusterIP
+  config:
+    operational:
+      timeouts:
+        default: 5m
+    codeMode:
+      enabled: true
+      toolCallTimeout: 5m
+    aggregation:
+      conflictResolution: prefix
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: toolport-research-next-mcp
+  annotations:
+    external-dns.kubernetes.io/target: "${INTERNAL_DOMAIN}"
+spec:
+  parentRefs:
+    - name: internal
+      namespace: network
+      kind: Gateway
+  hostnames:
+    - "toolport-research-next.agents.${ROOT_DOMAIN}"
+  rules:
+    - backendRefs:
+        - name: vmcp-toolport-research-next-mcp
+          port: 4483
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: local-api
+---
+# The in-cluster door (TOOLPORT_RESEARCH_NEXT_URL): same group, no authentication.
+# ./networkpolicy.yaml admits paseo and ws-david, as for every -internal door.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: VirtualMCPServer
+metadata:
+  name: toolport-research-next-internal
+spec:
+  groupRef:
+    name: toolport-research-next
+  incomingAuth:
+    type: anonymous
+  outgoingAuth:
+    source: discovered
+  serviceType: ClusterIP
+  config:
+    operational:
+      timeouts:
+        default: 5m
+    codeMode:
+      enabled: true
+      toolCallTimeout: 5m
+    aggregation:
+      conflictResolution: prefix
