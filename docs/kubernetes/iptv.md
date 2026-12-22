@@ -543,17 +543,22 @@ guards below. A title it still lists but no longer serves (the stream answers
 404; Adventure Boyz, 2026-12-22) is caught by the **stream check**: a `HEAD`
 request per `.strm` URL, following the provider's 302 to its stream server by
 hand (it redirects https to http, which .NET will not follow), so no video is
-downloaded. Every URL not on disk yet is checked before it is written, unless
-it answered 200 in the last day; a dead one is not written. Of the URLs
-already on disk, `STREAM_RECHECK_PER_PASS` (3,000) are re-checked each pass,
-last pass's dead ones first and then the least recently checked, about a
-five-day cycle over ~72k streams; one is removed after two dead answers in a
-row, so at least one pass apart. A folder left with no `.strm` is removed
-whole. Only 404/410 count as dead: a timeout, 403, 429 or 5xx (a connection
-limit, a ban, an outage) never removes anything, and a pass where over half of
-100+ checks come back dead is treated as a provider fault and drops nothing.
-`STREAM_CHECK_CONCURRENCY` (2) caps parallel requests; `0` turns the check
-off. A removed title comes back on its own once its stream answers again.
+downloaded. Every URL not on disk yet is checked in the pass, before it is
+written, unless it answered 200 in the last day; a dead one is not written.
+The URLs already on disk are re-checked **between passes** by the stream
+sweeper, one request at a time with `STREAM_CHECK_PAUSE_MS` (250 ms) between
+them, so a sweep of ~72k streams takes about 11 hours: dead or unknown answers
+are asked again an hour later, then never-checked URLs, then any that answered
+200 more than `STREAM_RECHECK_AFTER` (24 h) ago. It waits while a pass runs and
+only records answers; the next pass removes a file whose stream has been dead
+twice in a row (so at least an hour apart). A folder left with no `.strm` is
+removed whole. Only 404/410 count as dead: a timeout, 403, 429 or 5xx (a
+connection limit, a ban, an outage) never removes anything, and when over half
+of 100+ fresh checks come back dead (re-confirmations of known-dead streams
+not counted) they are stored as unknown, and the sweeper backs off 30 minutes.
+`STREAM_CHECK_CONCURRENCY` (1) caps HEAD requests in flight across the pass and
+the sweeper; `0` turns both off. A removed title comes back on its own once
+its stream answers again.
 The catalog xcproxy serves is published after the check and leaves the same
 dead streams out: a title whose best variant is dead is served from its next
 live one, a title with none left is dropped, and so is a series left with no
