@@ -59,6 +59,8 @@ spec:
         - url: https://toolport-media.agents.${ROOT_DOMAIN}/oauth/callback
         - url: https://toolport-research.agents.${ROOT_DOMAIN}/oauth/callback
         - url: https://toolport-browser.agents.${ROOT_DOMAIN}/oauth/callback
+        # Not a toolport profile, but the same kind of door (../toolport-mcp/finance.yaml).
+        - url: https://toolport-finance.agents.${ROOT_DOMAIN}/oauth/callback
       propertyMappings:
         - email
         - openid

@@ -121,6 +121,9 @@ spec:
           - toolport-media-internal
           - toolport-research-internal
           - toolport-browser-internal
+          # No proxy behind it, only Sure (./finance.yaml), but the same grant:
+          # anonymous in, Sure's MCP_API_TOKEN out.
+          - toolport-finance-internal
   policyTypes:
     - Ingress
   ingress:

@@ -13,7 +13,7 @@ metadata:
 spec:
   name: toolport MCP
   category: AI
-  description: OAuth-protected doors to the toolport profiles, one hostname each (postgres, infrastructure, networking, home, media, research, browser)
+  description: OAuth-protected doors to the toolport profiles, one hostname each (postgres, infrastructure, networking, home, media, research, browser), plus finance (Sure)
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/toolhive.svg
   access_policy:
     groups:
@@ -194,3 +194,28 @@ spec:
         - "[STATUS] == 200"
         - "[BODY].issuer == https://toolport-browser.agents.${ROOT_DOMAIN}"
         - "[BODY].registration_endpoint == https://toolport-browser.agents.${ROOT_DOMAIN}/oauth/register"
+    - name: toolport-finance MCP rejects unauthenticated
+      group: "Applications"
+      url: https://toolport-finance.agents.${ROOT_DOMAIN}/mcp
+      method: POST
+      headers:
+        Content-Type: application/json
+      body: '{}'
+      conditions:
+        - "[STATUS] == 401"
+    - name: toolport-finance MCP protected-resource metadata
+      group: "Applications"
+      url: https://toolport-finance.agents.${ROOT_DOMAIN}/.well-known/oauth-protected-resource/mcp
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
+        - "[BODY].resource == https://toolport-finance.agents.${ROOT_DOMAIN}/mcp"
+        - "[BODY].authorization_servers[0] == https://toolport-finance.agents.${ROOT_DOMAIN}"
+    - name: toolport-finance MCP authorization server
+      group: "Applications"
+      url: https://toolport-finance.agents.${ROOT_DOMAIN}/.well-known/oauth-authorization-server
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
+        - "[BODY].issuer == https://toolport-finance.agents.${ROOT_DOMAIN}"
+        - "[BODY].registration_endpoint == https://toolport-finance.agents.${ROOT_DOMAIN}/oauth/register"

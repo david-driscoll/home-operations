@@ -18,6 +18,11 @@
 #
 #   homelab-diagram  toolport-networking  homelab-diagram.equestria:8080
 #
+# And Sure, the one backend of a door that has no toolport profile at all
+# (./finance.yaml):
+#
+#   sure             toolport-finance     sure.equestria:80
+#
 # BOTH DOORS. An MCPServerEntry makes no pod and no Service -- only a
 # VirtualMCPServer can call it. So each profile has two vMCPs over its group:
 # the OAuth door (toolport-<p>-mcp) and the anonymous in-cluster door
@@ -326,6 +331,69 @@ spec:
     name: toolport-networking
   externalAuthConfigRef:
     name: homelab-diagram
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/external-secrets.io/externalsecret_v1.json
+#
+# Sure's MCP_API_TOKEN, copied from the Secret its Password generator made in
+# `equestria` (kubernetes/apps/equestria/home/sure/mcp.yaml) through the
+# in-cluster `cluster` store. Its own ExternalSecret for the same reason as
+# toolport-homelab-diagram above: the source does not exist until Sure's
+# Kustomization has run, and bundled it would fail every other entry.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: toolport-sure
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: cluster
+  refreshPolicy: Periodic
+  refreshInterval: 1h
+  target:
+    name: toolport-sure
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        authorization: "Bearer {{ .token }}"
+  data:
+    - secretKey: token
+      remoteRef:
+        key: sure-mcp
+        property: MCP_API_TOKEN
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: sure
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: Authorization
+    valueSecretRef:
+      name: toolport-sure
+      key: authorization
+---
+# Sure's built-in MCP server (JSON-RPC over POST /mcp). The bearer is Sure's
+# server-wide MCP_API_TOKEN, so every call acts as the one user MCP_USER_EMAIL
+# names, with that user's family's data. Its tools are the same set Sure's own
+# AI assistant uses (Assistant.function_classes).
+#
+# The plain-HTTP Service, not the public hostname: the route's network gate and
+# TLS add nothing to a pod-to-pod call, and Sure's host check already admits the
+# cluster name.
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: sure
+spec:
+  remoteUrl: http://sure.equestria.svc.cluster.local/mcp
+  allowPrivateEndpoint: true
+  transport: streamable-http
+  groupRef:
+    name: toolport-finance
+  externalAuthConfigRef:
+    name: sure
 ---
 # Public and anonymous: no credential.
 apiVersion: toolhive.stacklok.dev/v1beta1

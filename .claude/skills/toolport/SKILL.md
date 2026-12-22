@@ -1,6 +1,6 @@
 ---
 name: toolport
-description: Use when you need homelab tools through toolport -- the toolport-infrastructure, toolport-networking, toolport-home, toolport-media, toolport-postgres, toolport-research or toolport-browser MCP servers (Kubernetes, Docker, UniFi, Tailscale, NetBird, homelable, Technitium, the network map's Neo4j, Cloudflare, GitHub, Forgejo, Pulumi, OpenBao, Home Assistant, the *arr stack, ECM, Teamarr, every Postgres database, docs search, the logged-in agent browser). Covers the search-then-call workflow toolport's lazy discovery requires; search a profile before concluding a capability is unavailable.
+description: Use when you need homelab tools through toolport -- the toolport-infrastructure, toolport-networking, toolport-home, toolport-media, toolport-postgres, toolport-research, toolport-browser or toolport-finance MCP servers (Kubernetes, Docker, UniFi, Tailscale, NetBird, homelable, Technitium, the network map's Neo4j, Cloudflare, GitHub, Forgejo, Pulumi, OpenBao, Home Assistant, the *arr stack, ECM, Teamarr, every Postgres database, docs search, the logged-in agent browser, Sure personal finance). Covers the search-then-call workflow toolport's lazy discovery requires; search a profile before concluding a capability is unavailable.
 ---
 
 <!--
@@ -115,6 +115,12 @@ the only MCP front door: the old `agent-tools` aggregated server is retired. So:
     Chromium (Playwright over its loopback DevTools port), for sites that
     refuse plain fetches. Load the `agent-browser` skill before the first
     call.
+  - `toolport-finance`: `sure` -- Sure's own MCP server (accounts, balances,
+    transactions, income statement), acting as the household's Sure user.
+    NOT behind toolport: the door aggregates Sure directly
+    (`kubernetes/apps/agents/toolport-mcp/finance.yaml`), so there is no
+    `toolport_search_tools` here. Sure's tools are listed and called by their
+    own names. It is household financial data: read what the task needs.
 
   Tool names are `<server id>__<tool>`, e.g. `kubernetes__list_resources`.
 

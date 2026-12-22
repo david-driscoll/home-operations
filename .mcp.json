@@ -28,6 +28,10 @@
       "type": "http",
       "url": "${TOOLPORT_BROWSER_URL}"
     },
+    "toolport-finance": {
+      "type": "http",
+      "url": "${TOOLPORT_FINANCE_URL}"
+    },
     "mise": {
       "args": ["mcp"],
       "command": "mise",

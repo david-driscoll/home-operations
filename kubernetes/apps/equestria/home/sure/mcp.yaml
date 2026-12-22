@@ -1,0 +1,53 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/refs/heads/main/generators.external-secrets.io/password_v1alpha1.json
+#
+# MCP_API_TOKEN, Sure's server-wide MCP bearer (app/controllers/mcp_controller.rb
+# `authenticate_via_env_token`). Every /mcp request carrying it acts as the user
+# MCP_USER_EMAIL names (./mcp-user.sops.yaml). Its one consumer is the
+# toolport-finance doors, which copy it from this namespace through the
+# `cluster` ClusterSecretStore (kubernetes/apps/agents/toolport-mcp/
+# server-entries.yaml). Same arrangement as ../homelab-diagram.
+#
+# Minted in-cluster rather than kept in OpenBao: ESO's `eso-equestria` policy
+# is read-only there, and nothing outside the cluster needs the value.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: ${APP}-mcp-token
+spec:
+  length: 48
+  digits: 12
+  symbols: 0
+  noUpper: false
+  allowRepeat: true
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/external-secrets.io/externalsecret_v1.json
+#
+# ⚠️ `refreshPolicy: CreatedOnce` IS LOAD-BEARING. A Password generator mints a
+# new value on every call, so `Periodic` would rotate the token on a schedule.
+#
+# ROTATE by deleting the `${APP}-mcp` Secret. ESO mints a new one and Reloader
+# restarts Sure. The agents-namespace copy follows within its refresh interval,
+# and after that the toolport-finance vMCP pods must be restarted, because they
+# read the header at pod start.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ${APP}-mcp
+spec:
+  refreshPolicy: CreatedOnce
+  refreshInterval: "0"
+  target:
+    name: ${APP}-mcp
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      data:
+        MCP_API_TOKEN: "{{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: ${APP}-mcp-token
