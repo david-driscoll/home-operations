@@ -1,0 +1,165 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# Posteryard (https://github.com/SandObserver/Posteryard): textless posters,
+# backgrounds and episode thumbnails for Jellyfin, uploaded through its API.
+# Replaced Posterizarr. No web UI and no login -- it is driven by env vars here
+# and by `kubectl exec deploy/posteryard -- posteryard <cmd>` (`why`,
+# `art next`, `art set`, `restore --all`, `test-alert`). Hence no HTTPRoute:
+# the only caller is Jellyfin's Webhook plugin, over the ClusterIP Service.
+#
+# Before removing it, run `posteryard restore --all`: it hands Jellyfin back
+# the images Posteryard replaced.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app posteryard
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 1h
+  driftDetection:
+    mode: enabled
+  timeout: 10m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: -1
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: -1
+      strategy: rollback
+  rollback:
+    force: true
+    cleanupOnFail: true
+    recreate: true
+  uninstall:
+    keepHistory: false
+  values:
+    fullnameOverride: *app
+
+    defaultPodOptions:
+      securityContext:
+        # Upstream runs as 1000 and writes only /data and /tmp.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+
+    controllers:
+      *app :
+        annotations:
+          reloader.stakater.com/auto: "true"
+          # DAILY_AT (04:20) falls inside the nightly 01:00-07:00 shed; without
+          # this the full pass would never run. Jellyfin and Maintainerr, the
+          # two things it calls, are excluded too.
+          downscaler/exclude: "true"
+        # One writer on state.db; the PVC is ReadWriteOnce anyway.
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/sandobserver/posteryard
+              tag: 0.12.0@sha256:99e3da764268e7a3d86af01bcf38c93bd4c1dfae8d4845cd91606d8c6e6ee72b
+            env:
+              TZ: ${TIMEZONE}
+              LISTEN_PORT: &port 8000
+              JELLYFIN_URL: http://jellyfin.equestria.svc.cluster.local:8096
+              # Exactly as Jellyfin names them. Leaves out DVR, On-Demand
+              # (the xcproxy .strm library) and Recordings.
+              LIBRARIES: Movies,TV Shows
+              DRY_RUN: "false"
+              # Quality badges: none for picture or sound, only the
+              # accessibility marks on movies.
+              QUALITY_MIN_VIDEO: "off"
+              QUALITY_MIN_HDR: "off"
+              QUALITY_MIN_AUDIO: "off"
+              QUALITY_ACCESSIBILITY: sdh,cc,ad
+              # "LEAVING IN N DAYS" from Maintainerr's collections; no API key.
+              MAINTAINERR_URL: http://maintainerr.equestria.svc.cluster.local:6246
+              STREAMING_REGIONS: US
+              APPLE_ART: "true"
+              EPISODE_THUMBNAILS: titled
+              COLLECTION_POSTERS: "true"
+              # A poster per Live TV airing for the next 4 days, ~60 KB each.
+              LIVE_TV: "true"
+              SWEEP_MINUTES: "15"
+              DAILY_AT: "04:20"
+            envFrom:
+              # TMDB_API_KEY, FANART_API_KEY, JELLYFIN_API_KEY
+              - secretRef:
+                  name: posteryard-secret
+              # WEBHOOK_SECRET
+              - secretRef:
+                  name: posteryard-webhook
+            probes:
+              # /healthz is 503 when a thread died, one title has held the
+              # worker 10 minutes, or no sweep ran in 3 intervals. It also exits
+              # on its own after 30 minutes stuck.
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: *port
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 30
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: *port
+                  periodSeconds: 60
+                  timeoutSeconds: 10
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: *port
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 25m
+                memory: 512Mi
+              limits:
+                # Upstream's compose mem_limit; TEXT_CHECK's model is ~350 MB.
+                memory: 1536Mi
+
+    service:
+      *app :
+        controller: *app
+        type: ClusterIP
+        ports:
+          http:
+            port: *port
+
+    persistence:
+      # The volsync PVC (components/volsync).
+      data:
+        existingClaim: *app
+        globalMounts:
+          - path: /data
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

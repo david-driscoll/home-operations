@@ -1,0 +1,47 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app posteryard
+  namespace: &namespace equestria
+  labels:
+    app.kubernetes.io/name: *app
+    driscoll.dev/name: *app
+spec:
+  targetNamespace: *namespace
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+      driscoll.dev/name: *app
+  dependsOn:
+    - name: external-secrets
+      namespace: kube-system
+    - name: volsync
+      namespace: volsync-system
+  path: ./kubernetes/apps/equestria/media/posteryard
+  prune: true
+  wait: true
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  components:
+    - ../../../../components/failover/fast-node-eviction
+    - ../../../../components/volsync
+  postBuild:
+    substitute:
+      APP: *app
+      NAMESPACE: *namespace
+      # Posterizarr's old slot.
+      VOLSYNC_SCHEDULE: "2 18 * * *"
+      # /data holds state.db (the art picked per title and what was uploaded),
+      # custom/ (art set by hand) and previews/ (disposable). The generated
+      # artwork itself lives in Jellyfin, not here.
+      VOLSYNC_CAPACITY: 5Gi
+      # The image runs as 1000; the mover must write restored files as it.
+      VOLSYNC_PUID: "1000"
+      VOLSYNC_PGID: "1000"
