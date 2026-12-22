@@ -63,6 +63,15 @@ spec:
           downscaler/exclude: "true"
         # One writer on state.db; the PVC is ReadWriteOnce anyway.
         strategy: Recreate
+        # PAUSED 2026-12-22, part-way through its first full pass. Scaled to 0
+        # rather than removed, so the PVC (state.db: what it uploaded and what
+        # it replaced) and the webhook Secret survive and volsync keeps backing
+        # them up. The Jellyfin Webhook plugin's "Posteryard" destination is
+        # disabled to match. To resume: drop this line, then re-enable that
+        # destination. Open question when resuming: titles whose background is
+        # a file in the media folder (e.g. The Office) fail with
+        # media_folder_file unless "Save artwork into media folders" is on.
+        replicas: 0
         containers:
           app:
             image:
