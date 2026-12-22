@@ -543,6 +543,15 @@ file (the catalog is still published). A file whose hash matches `vod_file`
 costs one stat; a file the database does not know is read back and compared,
 so a lost database never rewrites the library.
 
+**Only what changed is written.** A `.strm` is rewritten when its provider URL
+changes. An `.nfo` is rewritten only when what Jellyfin identifies the item by
+changes (title, year, TMDb/IMDb id, season/episode, air date), not when
+TMDb's rating, plot, cast or artwork drift (`identity_sha` in `vod_file`). So
+a TMDb cache refresh rewrites nothing. Jellyfin is then asked to re-read just
+the folders that changed, 200 per request; only above 5,000 (a first fill)
+does it get the two roots instead. A file that fails on the NFS share is
+retried, then skipped and left for the next pass.
+
 **Jellyfin libraries:** a *Movies* library on `/media/vod/movies` and a
 *Shows* library on `/media/vod/series`, with the *Nfo* metadata reader
 enabled. They replace the Xtream Library plugin, which wrote its own tree

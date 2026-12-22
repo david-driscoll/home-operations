@@ -1550,7 +1550,12 @@ public sealed record CatalogView(
 /// <summary>active: on disk as planned. pending: TMDb not asked yet (or failed). failed: episodes unresolved.</summary>
 public sealed record PlannedItem(string ItemKey, string Kind, string Folder, string Title, int? Year, int? TmdbId, string Status, int Files);
 
-public sealed record PlannedFile(string ItemKey, string Content);
+/// <param name="Identity">
+/// For an .nfo: what Jellyfin identifies the item by (title, year, ids, season/episode, air date).
+/// The file is rewritten only when this changes, not when TMDb's rating, plot or cast drift.
+/// Null for a .strm, which is rewritten whenever its content (the provider URL) changes.
+/// </param>
+public sealed record PlannedFile(string ItemKey, string Content, string? Identity = null);
 
 public sealed record PlanStats(
   int Movies, int MovieVersions, int MoviesPending, int MoviesUnmatched,
@@ -1602,12 +1607,13 @@ public static class LibraryPlanner
     {
       var key = "movie:" + group[0].MatchKey;
       var nfo = Nfo.Movie(md, group[0], title, year);
+      var nfoIdentity = Nfo.MovieIdentity(md, group[0], title, year);
       var count = 0;
       foreach (var (label, file) in Versions(cfg, group.SelectMany(m => m.Files)))
       {
         // Jellyfin's multiple versions: every file starts with the folder name exactly, then " - <label>".
         files[$"{folder}/{name} - {label}.strm"] = new(key, StrmContent(file));
-        files[$"{folder}/{name} - {label}.nfo"] = new(key, nfo);
+        files[$"{folder}/{name} - {label}.nfo"] = new(key, nfo, nfoIdentity);
         count++;
       }
       movieCount++;
@@ -1651,11 +1657,12 @@ public static class LibraryPlanner
       {
         var r = g.First();
         var nfo = Nfo.Episode(r);
+        var nfoIdentity = Nfo.EpisodeIdentity(r);
         var stem = $"{folder}/Season {r.Season:00}/{fileBase} S{r.Season:00}E{r.Episode:00}";
         foreach (var (label, file) in Versions(cfg, g.SelectMany(x => x.Item.Files)))
         {
           files[$"{stem} - {label}.strm"] = new(key, StrmContent(file));
-          files[$"{stem} - {label}.nfo"] = new(key, nfo);
+          files[$"{stem} - {label}.nfo"] = new(key, nfo, nfoIdentity);
           episodeVersions++;
           count++;
         }
@@ -1663,7 +1670,7 @@ public static class LibraryPlanner
       }
       if (count == 0) { seriesPending++; continue; }
       seriesCount++;
-      files[$"{folder}/tvshow.nfo"] = new(key, Nfo.Show(md, s, title, year));
+      files[$"{folder}/tvshow.nfo"] = new(key, Nfo.Show(md, s, title, year), Nfo.ShowIdentity(md, s, title, year));
       items.Add(new PlannedItem(key, "series", folder, title, year, md.TmdbId, "active", count * 2 + 1));
     }
 
@@ -1777,18 +1784,34 @@ public static class Nfo
     Id("tmdb", md.TmdbId.ToString(CultureInfo.InvariantCulture), isDefault: true),
     s.ImdbId is { Length: > 0 } imdb ? Id("imdb", imdb, isDefault: false) : null));
 
+  // What Jellyfin identifies an item by. An .nfo is rewritten when this changes; TMDb's rating,
+  // plot, cast and artwork drift on their own and are left as they were first written.
+  public static string MovieIdentity(MovieMeta md, MovieItem m, string title, int? year) =>
+    Identity("movie", title, year, md.TmdbId > 0 ? md.TmdbId : null, md.ImdbId ?? m.ImdbId);
+  public static string ShowIdentity(SeriesMeta md, SeriesItem s, string title, int? year) =>
+    Identity("tvshow", title, year, md.TmdbId, s.ImdbId);
+  public static string EpisodeIdentity(ResolvedEpisode r) =>
+    Identity("episode", EpisodeTitle(r), r.Season, r.Episode, AiredOf(r));
+
+  static string Identity(params object?[] parts) =>
+    string.Join('\u001f', parts.Select(p => Convert.ToString(p, CultureInfo.InvariantCulture) ?? ""));
+
+  // TMDb's placeholder names ("Episode 4") lose to the release's own episode title.
+  static string EpisodeTitle(ResolvedEpisode r) =>
+    r.Meta?.Name is { Length: > 0 } n && !n.StartsWith("Episode ", StringComparison.Ordinal) ? n
+      : r.Item.Title.Length > 0 ? r.Item.Title
+      : r.Meta?.Name ?? "";
+
+  static string? AiredOf(ResolvedEpisode r) => r.Meta?.AirDate ?? r.Item.AirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
   public static string Episode(ResolvedEpisode r)
   {
     var em = r.Meta;
-    // TMDb's placeholder names ("Episode 4") lose to the release's own episode title.
-    var title = em?.Name is { Length: > 0 } n && !n.StartsWith("Episode ", StringComparison.Ordinal) ? n
-      : r.Item.Title.Length > 0 ? r.Item.Title
-      : em?.Name ?? "";
     return Render(new XElement("episodedetails",
-      El("title", title),
+      El("title", EpisodeTitle(r)),
       El("season", r.Season.ToString(CultureInfo.InvariantCulture)),
       El("episode", r.Episode.ToString(CultureInfo.InvariantCulture)),
-      El("aired", em?.AirDate ?? r.Item.AirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+      El("aired", AiredOf(r)),
       El("plot", em?.Overview),
       El("rating", Rating(em?.Rating)),
       El("runtime", em?.Runtime is > 0 ? em.Runtime.Value.ToString(CultureInfo.InvariantCulture) : null),
@@ -1824,7 +1847,7 @@ public static class Nfo
 // ============================================
 
 /// <summary>What the database says was written last time; absent rows are compared against the disk instead.</summary>
-public sealed record StoredFile(string ItemKey, string Sha256, string? StrmUrl);
+public sealed record StoredFile(string ItemKey, string Sha256, string? StrmUrl, string? IdentitySha = null);
 
 /// <param name="Change">created | updated | deleted</param>
 public sealed record FileChange(string Path, string? ItemKey, string Change, string? OldUrl, string? NewUrl);
@@ -1832,7 +1855,9 @@ public sealed record FileChange(string Path, string? ItemKey, string Change, str
 public sealed record WriteResult(
   int Written, int Unchanged, int Deleted, int FoldersRemoved,
   IReadOnlyList<string> DeletesHeldBack, IReadOnlyList<FileChange> Changes, IReadOnlyCollection<string> ChangedFolders,
-  IReadOnlyCollection<string> DeletedPaths, IReadOnlyCollection<string> FailedPaths);
+  IReadOnlyCollection<string> DeletedPaths, IReadOnlyCollection<string> FailedPaths,
+  /// <summary>.nfo files left as they are because only TMDb drift changed: path -> the sha256 still on disk.</summary>
+  IReadOnlyDictionary<string, string> KeptAsIs);
 
 public static class LibraryWriter
 {
@@ -1860,6 +1885,7 @@ public static class LibraryWriter
     var deletedPaths = new List<string>();
     var heldBack = new List<string>();
     var failed = new List<string>();
+    var keptAsIs = new Dictionary<string, string>(StringComparer.Ordinal);
 
     // The library is on Longhorn's NFS share: an operation can stall and then fail on its own
     // (a rename came back ENOENT after ~74 s on the first live pass). Retry it, then skip that
@@ -1888,9 +1914,17 @@ public static class LibraryWriter
       var bytes = Encoding.UTF8.GetBytes(file.Content);
       var exists = File.Exists(path);
       var known = stored.GetValueOrDefault(rel);
-      if (exists && ( known is not null ? known.Sha256 == Sha256(file.Content) : File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes) ))
+      var sha = Sha256(file.Content);
+      if (exists && ( known is not null ? known.Sha256 == sha : File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes) ))
       {
         unchanged++;
+        continue;
+      }
+      // An .nfo whose identity is what it was when written: only TMDb details moved. Leave it.
+      if (exists && known?.IdentitySha is { } knownIdentity && file.Identity is { } identity && knownIdentity == Sha256(identity))
+      {
+        unchanged++;
+        keptAsIs[rel] = known.Sha256;
         continue;
       }
       // Written in place: a .strm/.nfo is a few hundred bytes, and Jellyfin is only asked to scan
@@ -1961,7 +1995,7 @@ public static class LibraryWriter
       if (!cfg.DryRun) TryIo(kindFolder, () => RemoveEmptyDirectories(kindRoot));
     }
 
-    return new WriteResult(written, unchanged, deletedPaths.Count, foldersRemoved, heldBack, changes, changedFolders, deletedPaths, failed);
+    return new WriteResult(written, unchanged, deletedPaths.Count, foldersRemoved, heldBack, changes, changedFolders, deletedPaths, failed, keptAsIs);
   }
 
   /// <summary>"movies/X/X.strm" -> "movies/X"; "series/Y/Season 01/…" -> "series/Y".</summary>
@@ -2026,6 +2060,8 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
       last_seen     timestamptz not null default now()
     );
     create index if not exists vod_file_item on vod_file (item_key);
+    -- sha256 of an .nfo's identity (title, year, ids, season/episode, air date): rewritten only when it changes.
+    alter table vod_file add column if not exists identity_sha text;
     comment on table vod_file is 'Every .strm/.nfo vodlib wrote under LIBRARY_DIR (path relative to it). Written by vodlib only.';
 
     create table if not exists vod_sync_run (
@@ -2120,10 +2156,11 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
     await using (var reader = await cmd.ExecuteReaderAsync(ct))
       while (await reader.ReadAsync(ct))
         folders[reader.GetString(0)] = reader.GetString(1);
-    await using (var cmd = new Npgsql.NpgsqlCommand("select path, item_key, sha256, strm_url from vod_file", conn))
+    await using (var cmd = new Npgsql.NpgsqlCommand("select path, item_key, sha256, strm_url, identity_sha from vod_file", conn))
     await using (var reader = await cmd.ExecuteReaderAsync(ct))
       while (await reader.ReadAsync(ct))
-        files[reader.GetString(0)] = new StoredFile(reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3));
+        files[reader.GetString(0)] = new StoredFile(reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
+          reader.IsDBNull(4) ? null : reader.GetString(4));
     return (folders, files);
   }
 
@@ -2200,7 +2237,7 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
       // A file that could not be written keeps no row, so the next pass checks it again.
       var failedPaths = write.FailedPaths.ToHashSet(StringComparer.Ordinal);
       await using (var copy = await conn.BeginBinaryImportAsync(
-        "copy in_file (path, item_key, sha256, strm_url, written) from stdin (format binary)", ct))
+        "copy in_file (path, item_key, sha256, strm_url, identity_sha, written) from stdin (format binary)", ct))
       {
         foreach (var (path, file) in plan.Files)
         {
@@ -2208,8 +2245,10 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
           await copy.StartRowAsync(ct);
           await copy.WriteAsync(path, ct);
           await copy.WriteAsync(file.ItemKey, ct);
-          await copy.WriteAsync(LibraryWriter.Sha256(file.Content), ct);
+          // A kept .nfo still holds what was written before; record that, not the new content.
+          await copy.WriteAsync(write.KeptAsIs.GetValueOrDefault(path) ?? LibraryWriter.Sha256(file.Content), ct);
           await WriteNullable(copy, path.EndsWith(".strm", StringComparison.Ordinal) ? file.Content.Trim() : null, ct);
+          await WriteNullable(copy, file.Identity is { } identity ? LibraryWriter.Sha256(identity) : null, ct);
           await copy.WriteAsync(writtenPaths.Contains(path), ct);
         }
         await copy.CompleteAsync(ct);
@@ -2227,10 +2266,11 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
         update vod_item v set status = 'removed', removed_at = now(), changed_at = now()
          where status <> 'removed' and not exists (select 1 from in_item i where i.item_key = v.item_key);
 
-        insert into vod_file as f (path, item_key, sha256, strm_url)
-        select path, item_key, sha256, strm_url from in_file
+        insert into vod_file as f (path, item_key, sha256, strm_url, identity_sha)
+        select path, item_key, sha256, strm_url, identity_sha from in_file
         on conflict (path) do update set
-          item_key = excluded.item_key, sha256 = excluded.sha256, strm_url = excluded.strm_url, last_seen = now();
+          item_key = excluded.item_key, sha256 = excluded.sha256, strm_url = excluded.strm_url,
+          identity_sha = excluded.identity_sha, last_seen = now();
 
         update vod_file f set last_written = now() from in_file i where i.path = f.path and i.written;
         """);
@@ -2417,7 +2457,8 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
 public sealed class JellyfinNotifier(IHttpClientFactory http, VodLibConfiguration cfg, ILogger<JellyfinNotifier> logger)
 {
   public const string Name = "jellyfin";
-  const int MaxPaths = 200; // above this, the two library roots are scanned instead
+  const int BatchSize = 200; // paths per /Library/Media/Updated request
+  const int MaxPaths = 5000; // above this (a first fill), the two library roots are scanned instead
 
   public bool Enabled => cfg.JellyfinUrl.Length > 0 && cfg.JellyfinApiKey.Length > 0;
 
@@ -2428,22 +2469,31 @@ public sealed class JellyfinNotifier(IHttpClientFactory http, VodLibConfiguratio
     List<string> paths = changedFolders.Count > MaxPaths
       ? [cfg.MoviesRoot, cfg.SeriesRoot]
       : changedFolders.Select(f => Path.Combine(cfg.LibraryDirectory, f)).ToList();
-    var body = new { Updates = paths.Select(p => new { Path = p, UpdateType = Directory.Exists(p) ? "Modified" : "Deleted" }) };
-    using var request = new HttpRequestMessage(HttpMethod.Post, cfg.JellyfinUrl + "/Library/Media/Updated") { Content = JsonContent.Create(body) };
-    // X-Emby-Token is answered with 401 here; the MediaBrowser scheme works.
-    request.Headers.TryAddWithoutValidation("Authorization", $"MediaBrowser Token=\"{cfg.JellyfinApiKey}\"");
-    try
+    // Only the folders that changed: Jellyfin re-reads those items and nothing else.
+    var sent = 0;
+    foreach (var batch in paths.Chunk(BatchSize))
     {
-      using var response = await http.CreateClient(Name).SendAsync(request, ct);
-      if (response.IsSuccessStatusCode)
-        logger.LogInformation("Asked Jellyfin to scan {Count} path(s)", paths.Count);
-      else
-        logger.LogWarning("Jellyfin scan request answered {Status}", (int)response.StatusCode);
+      var body = new { Updates = batch.Select(p => new { Path = p, UpdateType = Directory.Exists(p) ? "Modified" : "Deleted" }) };
+      using var request = new HttpRequestMessage(HttpMethod.Post, cfg.JellyfinUrl + "/Library/Media/Updated") { Content = JsonContent.Create(body) };
+      // X-Emby-Token is answered with 401 here; the MediaBrowser scheme works.
+      request.Headers.TryAddWithoutValidation("Authorization", $"MediaBrowser Token=\"{cfg.JellyfinApiKey}\"");
+      try
+      {
+        using var response = await http.CreateClient(Name).SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+          logger.LogWarning("Jellyfin scan request answered {Status}", (int)response.StatusCode);
+          return;
+        }
+        sent += batch.Length;
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException)
+      {
+        logger.LogWarning("Jellyfin scan request failed: {Error}", ex.Message);
+        return;
+      }
     }
-    catch (Exception ex) when (ex is not OperationCanceledException)
-    {
-      logger.LogWarning("Jellyfin scan request failed: {Error}", ex.Message);
-    }
+    logger.LogInformation("Asked Jellyfin to scan {Count} path(s)", sent);
   }
 }
 
