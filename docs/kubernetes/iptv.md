@@ -401,7 +401,8 @@ How App.cs uses them: classification by `tvg-type`; movies looked up on TMDb by
 IMDb id, series by TMDb id; untagged `TV VOD` episodes borrow the id of a
 tagged group with the same name, else TMDb search by name (and year), retried
 without a country marker (`Riverdale US`), with the year put back into the name
-(`Sealab 2021`) and with the year ±1; a provider TMDb id that TMDb does not know
+(`Sealab 2021`), with the year ±1 and with `&` and apostrophes put back
+(`Ant and Decs` → `Ant & Dec's`; movies too, exact matches only); a provider TMDb id that TMDb does not know
 falls back to an exact-name search; a `Title (Year)` with no episode number in
 `TV VOD` is a movie and is moved there; one variant per movie/episode
 (`PREF_QUALITY`, `PREF_SOURCE`). Series that TMDb resolves to the same show are
