@@ -482,12 +482,11 @@ deleted 30 days later unless it carries a decision. `GET /stats` and
 [`shared/volumes/vod-library.yaml`](../../kubernetes/apps/equestria/shared/volumes/vod-library.yaml)),
 mounted at `/media/vod` read-write in vodlib and read-only in Jellyfin and
 Silo. Plex is left out: it does not play `.strm` files. No Jellyfin or
-Dispatcharr plugin is involved. Every variant of a title is a Jellyfin
-*version*, one per quality (the best source wins within a quality), and the
-label is always there, so a name never changes when a second quality appears:
+Dispatcharr plugin is involved. A **movie or episode gets one file**: its best
+variant (`PREF_QUALITY`, then `PREF_SOURCE`) whose stream is not confirmed
+dead. The quality label is always in the name:
 
 ```
-/media/vod/movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603] - 2160p.strm + .nfo
 /media/vod/movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603] - 1080p.strm + .nfo
 /media/vod/series/Show (Year) [tmdbid-1396]/tvshow.nfo
 /media/vod/series/Show (Year) [tmdbid-1396]/Season 01/Show (Year) S01E01 - 1080p.strm + .nfo
@@ -496,13 +495,22 @@ label is always there, so a name never changes when a second quality appears:
 A release with no resolution in its name is `SD`. A `.strm` holds the
 provider's own URL, so Jellyfin plays straight from the provider and nothing
 plays through vodlib. ⚠️ That URL carries the provider credentials: so do the
-files, `vod_file`, `vod_change` and the catalog tables. Each version has its own
-identical `.nfo`, with TMDb's title, plot, cast, ratings, artwork URLs and
+files, `vod_file`, `vod_change` and the catalog tables. Why one file per
+title: Jellyfin groups `- <label>` files into versions, but stores every
+version after the first as a plain file (`IsShortcut` false, no
+`ShortcutPath`), so playing one hands ffmpeg the `.strm` text itself ("Invalid
+data found when processing input"; 3,997 movies on 2026-12-22). Episodes
+with two qualities (~930) showed up twice instead. The kept file is the one
+Jellyfin already had as the primary version (always the best quality), so
+items kept their ids. A title whose best stream is confirmed dead
+(see *Gone titles*) is written from its next variant; the dead one is asked
+about again once its `vod_stream_check` row expires (30 days). Each file has an
+`.nfo`, with TMDb's title, plot, cast, ratings, artwork URLs and
 `uniqueid type="tmdb"`, so Jellyfin matches each item exactly.
 
 **A pass** (every `SYNC_INTERVAL`, 4 h, and `STARTUP_DELAY` after start):
-reload the lists, fill the TMDb cache, resolve episode numbers, publish the
-catalog, plan the files, write what changed, delete what is gone, record it all
+reload the lists, fill the TMDb cache, resolve episode numbers, plan the
+files, check their streams, publish the catalog, write what changed, delete what is gone, record it all
 in Postgres, then ask Jellyfin to scan the changed folders
 (`POST /Library/Media/Updated`). `GET /status` shows the last pass. vodlib runs
 no pass without its database. It is shed nightly with the namespace: a pass
@@ -518,6 +526,7 @@ due in the window runs when it comes back.
 | `vod_file` | file written: sha256 of its content and, for a `.strm`, the URL |
 | `vod_sync_run` | pass: written/unchanged/deleted, deletes held back, error |
 | `vod_change` | file a pass created, updated or deleted, with the old and new `.strm` URL |
+| `vod_stream_check` | `.strm` URL (by sha256): last HEAD answer (`alive`, `dead`, `unknown`), HTTP status, dead streak |
 | `tmdb_cache` | TMDb answer |
 | `vod_unmatched` | title left out, for review |
 
@@ -530,13 +539,45 @@ select at, path, item_key from vod_change where change = 'updated' and path like
 select kind, status, title, folder from vod_item where status in ('pending', 'failed');
 -- how fresh xcproxy's catalog is
 select * from vod_catalog_state;
+-- streams the provider lists but no longer serves, with their files
+select f.path, c.status, c.dead_streak, c.first_dead_at from vod_stream_check c
+  join vod_file f on encode(sha256(convert_to(f.strm_url, 'UTF8')), 'hex') = c.url_sha
+ where c.state = 'dead' order by c.first_dead_at;
 ```
+
+**Gone titles.** A title the provider stops listing drops out of the next
+pass's plan, and its files (or whole folder) are deleted then, under the
+guards below. A title it still lists but no longer serves (the stream answers
+404; Adventure Boyz, 2026-12-22) is caught by the **stream check**: a `HEAD`
+request per `.strm` URL, following the provider's 302 to its stream server by
+hand (it redirects https to http, which .NET will not follow), so no video is
+downloaded. Every URL not on disk yet is checked in the pass, before it is
+written, unless it answered 200 in the last day; a dead one is not written.
+The URLs already on disk are re-checked **between passes** by the stream
+sweeper, one request at a time with `STREAM_CHECK_PAUSE_MS` (250 ms) between
+them, so a sweep of ~72k streams takes about 11 hours: dead or unknown answers
+are asked again an hour later, then never-checked URLs, then any that answered
+200 more than `STREAM_RECHECK_AFTER` (24 h) ago. It waits while a pass runs and
+only records answers; the next pass removes a file whose stream has been dead
+twice in a row (so at least an hour apart). A folder left with no `.strm` is
+removed whole. Only 404/410 count as dead: a timeout, 403, 429 or 5xx (a
+connection limit, a ban, an outage) never removes anything, and when over half
+of 100+ fresh checks come back dead (re-confirmations of known-dead streams
+not counted) they are stored as unknown, and the sweeper backs off 30 minutes.
+`STREAM_CHECK_CONCURRENCY` (1) caps HEAD requests in flight across the pass and
+the sweeper; `0` turns both off. A removed title comes back on its own once
+its stream answers again.
+The catalog xcproxy serves is published after the check and leaves the same
+dead streams out: a title whose best variant is dead is served from its next
+live one, a title with none left is dropped, and so is a series left with no
+episodes (the `Catalog without dead streams` log line counts them). A title
+no `.strm` is planned for (TMDb not asked yet) is not checked, so stays in.
 
 **Safety.** Only `.strm`/`.nfo` files and item folders under `movies/` and
 `series/` are deleted. A title TMDb has not answered for yet keeps last pass's
 folder, and so does a show whose episodes failed to resolve. Deletes for a
 whole kind are held back, and logged in `held_back`, when they would remove
-more than `MAX_DELETE_FRACTION` (20%) of its `.strm` files, or when the lists
+more than `MAX_DELETE_FRACTION` (25%) of its `.strm` files, or when the lists
 had none of it; a kind the lists had none of also keeps its catalog rows.
 `DRY_RUN=true` records the would-be changes in `vod_change` and touches no
 file (the catalog is still published). A file whose hash matches `vod_file`
