@@ -14,11 +14,12 @@ after the 2026-09-24 clean-up, when all three had happened at once. Updated
 | Teamarr | [`kubernetes/apps/equestria/pvr/teamarr/`](../../kubernetes/apps/equestria/pvr/teamarr/) — `teamarr.<root domain>` | Sports: builds per-game event channels (1000+) and per-team channels (409-422) in Dispatcharr, plus their XMLTV. Its MCP is `toolhive-teamarr_*`. |
 | game-thumbs | [`kubernetes/apps/equestria/pvr/game-thumbs/`](../../kubernetes/apps/equestria/pvr/game-thumbs/) — `dispatcharr-thumbs.<root domain>` | Renders matchup/team logos. Teamarr's `epg.art_base_url` points here. |
 | xcproxy | [`kubernetes/apps/equestria/pvr/xcproxy/`](../../kubernetes/apps/equestria/pvr/xcproxy/) | The VOD proxy: an Xtream Codes API over the provider's VOD M3U lists, enriched from TMDb (see *VOD (xcproxy)* below). Also serves static M3Us from [`playlists.sops.yaml`](../../kubernetes/apps/equestria/pvr/xcproxy/playlists.sops.yaml) at `/playlists/<key>`, one file per Secret key. Dispatcharr's USNewsON account reads `http://xcproxy.equestria.svc.cluster.local:8080/playlists/usnewson.m3u`. |
+| vodlib | [`kubernetes/apps/equestria/pvr/vodlib/`](../../kubernetes/apps/equestria/pvr/vodlib/) | The VOD library: writes the same lists as a `.strm` + `.nfo` library on the `vod-library` volume (`/media/vod`) for Jellyfin and Silo, and serves the redirects the `.strm` files point at (see *VOD library (vodlib)* below). Replaces the Jellyfin Xtream Library plugin. |
 | Teamarr MCP | [`kubernetes/apps/agents/agent-tools-servers/teamarr.yaml`](../../kubernetes/apps/agents/agent-tools-servers/teamarr.yaml) | `ghcr.io/lukeeexd/teamarr-mcp`; writes allowed, destructive tools off. |
 
 `equestria` is shed nightly 01:00-07:00 local
 ([power states](../cluster-consolidation/24-power-states.md)); ECM and its MCP
-are unreachable then. Dispatcharr, Teamarr, game-thumbs and xcproxy are excluded
+are unreachable then. Dispatcharr, Teamarr, game-thumbs, xcproxy and vodlib are excluded
 from the shed and stay up.
 
 ## Inputs
@@ -446,6 +447,78 @@ update vod_unmatched set ignored = true, note = 'snooker, not wanted'
 A row gets `resolved_at` once its title matches (or leaves the lists), and is
 deleted 30 days later unless it carries a decision. `GET /stats` and
 `GET /unmatched` on the pod show the same numbers without the database.
+
+## VOD library (vodlib)
+
+vodlib reads the same provider lists as xcproxy and writes them as a Jellyfin
+library: `.strm` + `.nfo` files on the `vod-library` volume (Longhorn RWX,
+[`shared/volumes/vod-library.yaml`](../../kubernetes/apps/equestria/shared/volumes/vod-library.yaml)),
+mounted at `/media/vod` read-write in vodlib and read-only in Jellyfin and
+Silo. Plex is left out: it does not play `.strm` files. No Jellyfin or
+Dispatcharr plugin is involved.
+
+```
+/media/vod/movies/Title (Year) [tmdbid-603]/Title (Year) [tmdbid-603].strm + .nfo
+/media/vod/series/Show (Year) [tmdbid-1396]/tvshow.nfo
+/media/vod/series/Show (Year) [tmdbid-1396]/Season 01/Show (Year) S01E01.strm + .nfo
+```
+
+A `.strm` holds `http://vodlib.equestria.svc.cluster.local:8080/movie/<id>.<ext>`
+(or `/series/`), which vodlib redirects to the provider. The provider's
+credentials never reach the disk, and the ids are hashes of the provider's
+file ids, so they survive list reloads. The NFOs carry TMDb's title, plot,
+cast, ratings, artwork URLs and `uniqueid type="tmdb"`, so Jellyfin matches
+each item exactly.
+
+**Same matching as xcproxy.** The M3U reading, classification,
+de-duplication, TMDb lookups, series merging, the dated talk-show numbering
+and the `vod_unmatched` review queue are copied from xcproxy's App.cs, section
+for section. **A matching fix in one belongs in the other.** Every rule in
+*VOD (xcproxy)* above applies, including what is not served. vodlib's review
+queue is its own `vod_unmatched`, in the `vodlib` database, and works the same
+way (`override_tmdb_id`, `ignored`). It takes effect on the next pass, or at
+once with `POST /sync`.
+
+**A pass** (every `SYNC_INTERVAL`, 4 h, and at start): reload the lists, fill
+the TMDb cache, resolve episode numbers, plan the files, write what changed,
+delete what is gone, record it all in Postgres, then ask Jellyfin to scan the
+changed folders (`POST /Library/Media/Updated`). `GET /status` shows the last
+pass, `GET /stats` the list classification, `GET /unmatched` the review queue.
+
+**Change tracking** (the `vodlib` database, `toolport-postgres`):
+
+| Table | One row per |
+| --- | --- |
+| `vod_item` | movie or series: folder, TMDb id, `status` (active, pending, failed or removed) |
+| `vod_file` | file written: sha256 of its content and, for a `.strm`, the URL |
+| `vod_sync_run` | pass: written/unchanged/deleted, deletes held back, error |
+| `vod_change` | file a pass created, updated or deleted, with the old and new `.strm` URL |
+| `tmdb_cache` | TMDb answer (FusionCache's distributed layer; no SQLite file, no cache volume) |
+| `vod_unmatched` | title left out, for review (as xcproxy's) |
+
+```sql
+-- what the last passes did
+select id, started_at, status, written, unchanged, deleted, held_back from vod_sync_run order by id desc limit 10;
+-- .strm files whose stream moved (provider re-upload, better variant)
+select at, path, old_url, new_url from vod_change where change = 'updated' and path like '%.strm' order by id desc limit 50;
+-- titles waiting on TMDb, or whose episodes could not be resolved
+select kind, status, title, folder from vod_item where status in ('pending', 'failed');
+```
+
+**Safety.** Only `.strm`/`.nfo` files and item folders under `movies/` and
+`series/` are deleted. A title TMDb has not answered for yet keeps last pass's
+folder, and so does a show whose episodes failed to resolve. Deletes for a
+whole kind are held back, and logged in `held_back`, when they would remove
+more than `MAX_DELETE_FRACTION` (20%) of its `.strm` files, or when the lists
+had none of it. `DRY_RUN=true` records the would-be changes in `vod_change`
+and touches nothing. A file whose hash matches `vod_file` costs one stat; a
+file the database does not know is read back and compared, so a lost
+database never rewrites the library.
+
+**Jellyfin libraries** (one-time, in the dashboard): a *Movies* library on
+`/media/vod/movies` and a *Shows* library on `/media/vod/series`, with the
+*Nfo* metadata reader enabled. Once they are populated, disable the Xtream
+Library plugin, which writes its own tree from Dispatcharr.
 
 ## Runbooks
 

@@ -611,6 +611,15 @@ spec:
         existingClaim: truenas-media
         globalMounts:
           - path: /media
+      # The IPTV VOD library vodlib writes (.strm + .nfo):
+      # shared/volumes/vod-library.yaml. Under MEDIA_CONTAINER_ROOT like every
+      # library, nested inside the truenas-media mount, on every controller
+      # that mounts /media.
+      vod:
+        existingClaim: vod-library
+        globalMounts:
+          - path: /media/vod
+            readOnly: true
       provisioning:
         type: secret
         name: ${APP}-provisioning

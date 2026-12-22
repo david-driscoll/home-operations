@@ -1,0 +1,38 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/master-standalone-strict/persistentvolumeclaim-v1.json
+#
+# The IPTV VOD library: .strm + .nfo files that vodlib
+# (kubernetes/apps/equestria/pvr/vodlib) writes from the provider's M3U lists.
+# Longhorn RWX (share-manager, NFSv4) because several pods mount it, all at
+# /media/vod so a path means the same thing everywhere:
+#
+#   - vodlib, read-write: the only writer (movies/, series/);
+#   - jellyfin, read-only: the "VOD Movies" / "VOD Series" libraries;
+#   - silo (server and transcode workers), read-only.
+#
+# Plex is left out on purpose: it does not play .strm files.
+#
+# /media is the truenas-media NFS share in jellyfin and silo, so /media/vod is
+# a mount nested inside it; the empty directory /mnt/stash/media/vod exists on
+# the share as its mount point (created 2026-12-21, owned 568:568).
+#
+# Not volsync'd: every file is regenerated from the lists and TMDb, and the
+# vodlib database records what was written. Owner 568:568 comes from vodlib's
+# fsGroup; silo's fsGroup is the same, so neither mount re-chowns it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vod-library
+  annotations:
+    # Losing the claim loses Jellyfin's view of the library until vodlib's next
+    # pass; never let a pruned manifest take it.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: longhorn
+  resources:
+    requests:
+      # ~150k small files (a 4 KiB block each, about 600 MiB); the size is for
+      # inodes as much as bytes.
+      storage: 10Gi

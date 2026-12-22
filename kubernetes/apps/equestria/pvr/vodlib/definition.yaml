@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/david-driscoll/home-operations/refs/heads/main/schemas/definition.schema.json
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: vodlib
+  category: Media Management
+  description: Writes the IPTV VOD lists as a .strm/.nfo library for Jellyfin and Silo
+  # No `url`: vodlib has no browser UI (GET /status is JSON), so it gets no
+  # launch URL in the authentik Library. access_policy keeps the tile admin-only.
+  access_policy:
+    groups:
+      - admins
+  gatus:
+    # `/` answers 200 "OK" once `dotnet run` has compiled App.cs and Kestrel is
+    # listening, so a package bump that breaks the build goes red here too.
+    # The Deployment is `downscaler/exclude` (the .strm files redirect through
+    # it), so no maintenance-windows block.
+    - group: "Applications"
+      url: https://${APP}.${CLUSTER_DOMAIN}/
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
