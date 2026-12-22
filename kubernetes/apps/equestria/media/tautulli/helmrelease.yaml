@@ -31,7 +31,12 @@ spec:
   uninstall:
     keepHistory: false
   dependsOn:
+    # Namespace spelled out: flate's affected-only render (CI, FLATE_BASE)
+    # renders this HelmRelease without its Kustomization's targetNamespace,
+    # so a bare `name: plex` resolved to no namespace and blocked every PR
+    # that touched plex. Same object either way.
     - name: plex
+      namespace: equestria
   values:
     controllers:
       *app :
