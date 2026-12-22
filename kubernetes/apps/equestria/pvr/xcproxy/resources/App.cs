@@ -1093,6 +1093,12 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
   const int MatchLogic = 2;
 
   /// <summary>
+  /// One lookup, searches and retries included. Without it a single TMDb call that never
+  /// returns stalls the whole warm-up pass (seen 2026-12-21: 2 of 3,971 series hung for 45+ min).
+  /// </summary>
+  static readonly TimeSpan LookupTimeout = TimeSpan.FromMinutes(3);
+
+  /// <summary>
   /// A cached entry the warmer should refetch: a miss from older matching logic, or a TV
   /// record from before OriginCountry was stored (needed to tell same-name, same-year shows apart).
   /// Readers that do not fetch still use it.
@@ -1119,17 +1125,20 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, XcProxyC
     Interlocked.Increment(ref misses);
     if (!fetch) return null;
 
+    using var lookup = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    lookup.CancelAfter(LookupTimeout);
     try
     {
-      var value = await factory(ct);
+      // WaitAsync as well as the token: a call that ignores cancellation still cannot hold up the pass.
+      var value = await factory(lookup.Token).WaitAsync(LookupTimeout, ct);
       Interlocked.Increment(ref fetched);
       Track(key, value);
       await cache.SetAsync(key, new Cached<T>(value, MatchLogic), value is null ? MissTtl : ttl, token: ct);
       return value;
     }
-    catch (Exception ex) when (ex is not OperationCanceledException)
+    catch (Exception ex) when (!ct.IsCancellationRequested)
     {
-      // Rate limits and network errors are not cached, so the next pass retries.
+      // Rate limits, network errors and timeouts are not cached, so the next pass retries.
       Interlocked.Increment(ref failures);
       logger.LogWarning("TMDb lookup {Key} failed: {Error}", key, ex.Message);
       return null;
