@@ -34,6 +34,15 @@ patches:
   # runaway query is cancelled instead of holding a slot. pg_dump clears it for
   # itself. A Jellyfin version bump whose migration runs longer than a minute
   # will need it lifted for that start.
+  #
+  # Also by hand, for the same reason: `work_mem = 64MB` (2026-12-22). Jellyfin's
+  # /Items count for libraries runs a DISTINCT over every column of ~300k rows
+  # three times; at the server's 4MB each pass spilled to disk in 128
+  # partitions. 64MB (x2 hash_mem_multiplier) is ~400MB per such query, inside
+  # the cluster's 8Gi. Takes effect on new connections, so restart Jellyfin.
+  # The same night MediaSegments got `IX_MediaSegments_ItemId` (CREATE INDEX
+  # CONCURRENTLY): Jellyfin's per-item "has segments?" check had no index and
+  # scanned all ~540k rows each time.
   - target: {group: kustomize.toolkit.fluxcd.io, kind: Kustomization, name: .*-postgres$}
     patch: |-
       - op: add
