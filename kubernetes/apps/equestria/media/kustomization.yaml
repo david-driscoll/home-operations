@@ -48,7 +48,6 @@ resources:
   - ./maintainerr/ks.yaml
   # Household review page for Maintainerr's Leaving Soon collections.
   - ./leaving-soon/ks.yaml
-  - ./pulsarr/ks.yaml
   - ./seerr/ks.yaml
   # Trial beside jellyfin and plex -- see ./silo/ks.yaml.
   - ./silo/ks.yaml

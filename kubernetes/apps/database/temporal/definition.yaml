@@ -9,8 +9,8 @@ spec:
   category: ${CLUSTER_TITLE}
   description: "Durable workflow engine — backs Postiz's scheduled publishing"
   # dashboard-icons has no Temporal entry (checked against its full tree), so
-  # this points at the project's own logo -- the same fallback outline,
-  # karakeep and pulsarr use.
+  # this points at the project's own logo -- the same fallback outline
+  # and karakeep use.
   icon: https://raw.githubusercontent.com/temporalio/documentation/main/static/img/assets/temporal-logo.svg
   access_policy:
     groups:
