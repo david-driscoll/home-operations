@@ -38,7 +38,12 @@ resources:
   - ./mylar/ks.yaml
   - ./crosswatch/ks.yaml
   - ./tdarr/ks.yaml
-  - ./posterizarr/ks.yaml
+  # DISABLED, replaced by Posteryard. Flux prunes the app, its PVC and the
+  # volsync objects; the restic repository in Garage keeps its backups, so
+  # re-enabling restores config + generated assets from the last snapshot.
+  # The art it already pushed to Plex and Silo stays there untouched.
+  # - ./posterizarr/ks.yaml
+  - ./posteryard/ks.yaml
   - ./kapowarr/ks.yaml
   - ./maintainerr/ks.yaml
   - ./pulsarr/ks.yaml
