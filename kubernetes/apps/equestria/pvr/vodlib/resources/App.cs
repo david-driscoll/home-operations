@@ -1832,11 +1832,15 @@ public sealed record FileChange(string Path, string? ItemKey, string Change, str
 public sealed record WriteResult(
   int Written, int Unchanged, int Deleted, int FoldersRemoved,
   IReadOnlyList<string> DeletesHeldBack, IReadOnlyList<FileChange> Changes, IReadOnlyCollection<string> ChangedFolders,
-  IReadOnlyCollection<string> DeletedPaths);
+  IReadOnlyCollection<string> DeletedPaths, IReadOnlyCollection<string> FailedPaths);
 
 public static class LibraryWriter
 {
   static readonly string[] OwnedExtensions = [".strm", ".nfo"];
+
+  /// <summary>A pass gives up once this many files could not be written or deleted: the mount is broken, not a file.</summary>
+  const int MaxFileFailures = 50;
+  static readonly TimeSpan[] IoRetryDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)];
 
   public static string Sha256(string content) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
@@ -1855,6 +1859,28 @@ public static class LibraryWriter
     var changedFolders = new HashSet<string>(StringComparer.Ordinal);
     var deletedPaths = new List<string>();
     var heldBack = new List<string>();
+    var failed = new List<string>();
+
+    // The library is on Longhorn's NFS share: an operation can stall and then fail on its own
+    // (a rename came back ENOENT after ~74 s on the first live pass). Retry it, then skip that
+    // file and carry on; it is not recorded in vod_file, so the next pass tries it again.
+    bool TryIo(string rel, Action op)
+    {
+      for (var attempt = 0; ; attempt++)
+      {
+        try { op(); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+          if (attempt < IoRetryDelays.Length) { Thread.Sleep(IoRetryDelays[attempt]); continue; }
+          failed.Add(rel);
+          if (failed.Count <= 10)
+            logger.LogWarning("Skipping {Path} this pass: {Error}", rel, ex.Message);
+          if (failed.Count > MaxFileFailures)
+            throw new IOException($"{failed.Count} files under {root} failed; giving up on this pass", ex);
+          return false;
+        }
+      }
+    }
 
     foreach (var (rel, file) in plan.Files)
     {
@@ -1867,16 +1893,19 @@ public static class LibraryWriter
         unchanged++;
         continue;
       }
+      // Written in place: a .strm/.nfo is a few hundred bytes, and Jellyfin is only asked to scan
+      // once the pass is done. (A temp file plus rename doubled the NFS round trips.)
+      if (!cfg.DryRun && !TryIo(rel, () =>
+          {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, bytes);
+          }))
+        continue;
       written++;
       var isStrm = rel.EndsWith(".strm", StringComparison.Ordinal);
       changes.Add(new FileChange(rel, file.ItemKey, exists ? "updated" : "created",
         isStrm ? known?.StrmUrl : null, isStrm ? file.Content.Trim() : null));
       changedFolders.Add(ItemFolder(rel));
-      if (cfg.DryRun) continue;
-      Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-      var tmp = path + ".vodlib-tmp";
-      File.WriteAllBytes(tmp, bytes);
-      File.Move(tmp, path, overwrite: true);
     }
 
     foreach (var (kind, kindFolder) in new[] { ("movies", cfg.MoviesFolder), ("series", cfg.SeriesFolder) })
@@ -1916,22 +1945,23 @@ public static class LibraryWriter
 
       foreach (var rel in orphans)
       {
+        if (!cfg.DryRun && !TryIo(rel, () => File.Delete(Path.Combine(root, rel)))) continue;
         var known = stored.GetValueOrDefault(rel);
         changes.Add(new FileChange(rel, known?.ItemKey, "deleted", rel.EndsWith(".strm", StringComparison.Ordinal) ? known?.StrmUrl : null, null));
         changedFolders.Add(ItemFolder(rel));
         deletedPaths.Add(rel);
-        if (!cfg.DryRun) File.Delete(Path.Combine(root, rel));
       }
       foreach (var rel in orphanItems)
       {
+        var dir = Path.Combine(root, rel);
+        if (!cfg.DryRun && !TryIo(rel, () => { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); })) continue;
         foldersRemoved++;
         changedFolders.Add(rel);
-        if (!cfg.DryRun && Directory.Exists(Path.Combine(root, rel))) Directory.Delete(Path.Combine(root, rel), recursive: true);
       }
-      if (!cfg.DryRun) RemoveEmptyDirectories(kindRoot);
+      if (!cfg.DryRun) TryIo(kindFolder, () => RemoveEmptyDirectories(kindRoot));
     }
 
-    return new WriteResult(written, unchanged, deletedPaths.Count, foldersRemoved, heldBack, changes, changedFolders, deletedPaths);
+    return new WriteResult(written, unchanged, deletedPaths.Count, foldersRemoved, heldBack, changes, changedFolders, deletedPaths, failed);
   }
 
   /// <summary>"movies/X/X.strm" -> "movies/X"; "series/Y/Season 01/…" -> "series/Y".</summary>
@@ -2167,11 +2197,14 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
         await copy.CompleteAsync(ct);
       }
       var writtenPaths = write.Changes.Where(c => c.Change != "deleted").Select(c => c.Path).ToHashSet(StringComparer.Ordinal);
+      // A file that could not be written keeps no row, so the next pass checks it again.
+      var failedPaths = write.FailedPaths.ToHashSet(StringComparer.Ordinal);
       await using (var copy = await conn.BeginBinaryImportAsync(
         "copy in_file (path, item_key, sha256, strm_url, written) from stdin (format binary)", ct))
       {
         foreach (var (path, file) in plan.Files)
         {
+          if (failedPaths.Contains(path)) continue;
           await copy.StartRowAsync(ct);
           await copy.WriteAsync(path, ct);
           await copy.WriteAsync(file.ItemKey, ct);
@@ -2463,14 +2496,15 @@ public sealed class LibrarySync(
       var write = LibraryWriter.Apply(cfg, plan, stored,
         new Dictionary<string, int> { ["movies"] = catalog.Library.Movies.Count, ["series"] = catalog.Library.Series.Count }, logger);
       logger.LogInformation(
-        "{Mode}: {Written} written, {Unchanged} unchanged, {Deleted} deleted, {Folders} folders removed in {Elapsed}",
-        cfg.DryRun ? "Dry run" : "Synced", write.Written, write.Unchanged, write.Deleted, write.FoldersRemoved, sw.Elapsed);
+        "{Mode}: {Written} written, {Unchanged} unchanged, {Deleted} deleted, {Folders} folders removed, {Failed} skipped after errors in {Elapsed}",
+        cfg.DryRun ? "Dry run" : "Synced", write.Written, write.Unchanged, write.Deleted, write.FoldersRemoved, write.FailedPaths.Count, sw.Elapsed);
 
       await store.FinishRunAsync(runId, plan, write, ct);
       await jellyfin.NotifyAsync(write.ChangedFolders, ct);
       Last = new SyncReport(started, sw.Elapsed, cfg.DryRun, runId, plan.Stats, new
       {
         write.Written, write.Unchanged, write.Deleted, write.FoldersRemoved, write.DeletesHeldBack,
+        failed = write.FailedPaths.Take(20).ToList(), failedCount = write.FailedPaths.Count,
         changes = write.Changes.GroupBy(c => c.Change).ToDictionary(g => g.Key, g => g.Count()),
         changedFolders = write.ChangedFolders.Count,
       }, null);
