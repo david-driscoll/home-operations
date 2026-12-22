@@ -379,7 +379,7 @@ sealed class Jellyfin(HttpClient http)
   public async Task<JsonObject?> Item(string userId, string itemId)
   {
     var body = await http.GetFromJsonAsync<JsonObject>(
-      $"Items?ids={itemId}&userId={userId}&fields=Overview,Genres,ChildCount,RecursiveItemCount&enableUserData=true&enableImageTypes=Primary,Backdrop,Logo");
+      $"Items?ids={itemId}&userId={userId}&fields=Overview,Genres,People,ChildCount,RecursiveItemCount&enableUserData=true&enableImageTypes=Primary,Backdrop,Logo");
     return body?["Items"]?.AsArray().FirstOrDefault()?.AsObject();
   }
 
@@ -516,6 +516,12 @@ sealed class LeavingSoon(AppConfig config, Jellyfin jf, Maintainerr mt, Cache ca
       officialRating = (string?)item["OfficialRating"],
       genres = item["Genres"]?.AsArray().Select(g => (string?)g).Where(g => g is not null).Take(4).ToArray() ?? [],
       overview = (string?)item["Overview"],
+      // The first two billed actors, in Jellyfin's order.
+      cast = item["People"]?.AsArray()
+        .Where(p => (string?)p?["Type"] == "Actor")
+        .Select(p => (string?)p!["Name"])
+        .Where(n => !string.IsNullOrWhiteSpace(n))
+        .Take(2).ToArray() ?? [],
       played = (bool?)userData?["Played"] ?? false,
       playedPercentage = (double?)userData?["PlayedPercentage"],
       lastPlayed = (string?)userData?["LastPlayedDate"],
@@ -623,6 +629,8 @@ static class Page
   .badge.soon { background:rgba(245,158,11,.18); color:#fbbf24; }
   .badge.urgent { background:rgba(239,68,68,.2); color:#fca5a5; }
   .badge.watched { background:rgba(34,197,94,.16); color:#86efac; }
+  .cast { color:#d4d4dc; font-size:.85rem; margin:0 0 .3rem; }
+  .cast b { color:var(--fg); font-weight:600; }
   .overview { color:#d4d4dc; font-size:.9rem; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; cursor:pointer; margin:0; }
   .overview.open { -webkit-line-clamp:unset; }
   footer { display:grid; grid-template-columns:1fr 1fr 1fr; gap:.6rem; padding:.6rem 1rem calc(env(safe-area-inset-bottom) + .8rem); }
@@ -633,7 +641,7 @@ static class Page
   .state { text-align:center; max-width:340px; color:var(--muted); }
   .state h2 { color:var(--fg); }
   .state button { margin-top:1rem; background:var(--fg); color:var(--bg); border:0; border-radius:12px; padding:.7rem 1.1rem; font:inherit; font-weight:650; }
-  #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 6.2rem); transform:translate(-50%, 1rem); opacity:0; pointer-events:none; z-index:5; background:#f4f4f6; color:#111; border-radius:12px; padding:.6rem .6rem .6rem 1rem; display:flex; gap:1rem; align-items:center; transition:all .2s; max-width:92vw; box-shadow:0 8px 30px rgba(0,0,0,.4); }
+  #toast { position:fixed; left:50%; top:calc(env(safe-area-inset-top) + .6rem); transform:translate(-50%, -1rem); opacity:0; pointer-events:none; z-index:5; background:#f4f4f6; color:#111; border-radius:12px; padding:.6rem .6rem .6rem 1rem; display:flex; gap:1rem; align-items:center; transition:all .2s; max-width:92vw; box-shadow:0 8px 30px rgba(0,0,0,.4); }
   #toast.show { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
   #toast span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #toast button { background:#111; color:#fff; border:0; border-radius:8px; padding:.4rem .75rem; font:inherit; font-weight:650; }
@@ -760,6 +768,7 @@ function render(q, d) {
         <h2>${esc(d.title || q.title)}</h2>
         <div class="meta">${meta.map(m => `<span>${esc(m)}</span>`).join("")}<span>${d.type === "show" ? "TV" : "Movie"}</span></div>
         <div class="badges">${leaves ? `<span class="badge ${dl <= 7 ? "urgent" : dl <= 30 ? "soon" : ""}">${leavesText(leaves)}</span>` : ""}${watched}</div>
+        ${d.cast?.length ? `<p class="cast">Starring ${d.cast.map(n => `<b>${esc(n)}</b>`).join(" and ")}</p>` : ""}
         ${d.overview ? `<p class="overview" id="overview">${esc(d.overview)}</p>` : ""}
       </div>
     </article>`;
