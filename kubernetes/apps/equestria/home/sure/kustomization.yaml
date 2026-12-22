@@ -7,6 +7,7 @@ resources:
   - ./httproute.yaml
   - ./definition.yaml
   - ./externalsecret.yaml
+  - ./card-bills.sops.yaml
   - ./bucket.yaml
   - ./simplefin-health.yaml
   - ./loki-rules.yaml

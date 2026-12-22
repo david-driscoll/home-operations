@@ -7,8 +7,15 @@ so they go through Sure's own models rather than raw SQL.
 
 Keeps the credit-card and pay-over-time bills paid from Coastal Checking in step with
 what was actually paid. Each bill is a manual `RecurringTransaction` tagged with
-`matcher_hints.managed_key`. The list, and how each one's payments are found, is the
-`BILLS` table at the top of the script.
+`matcher_hints.managed_key`.
+
+The list of bills, and how each one's payments are found, is not in the script. It's
+the SOPS-encrypted Secret `sure-card-bills`
+([`kubernetes/apps/equestria/home/sure/card-bills.sops.yaml`](../../kubernetes/apps/equestria/home/sure/card-bills.sops.yaml)),
+which the Sure pods receive as the `SURE_CARD_BILLS` env var. Its field reference is
+at the top of that file. To add a bill, run `sops` on the file, add an entry, merge,
+and once the pods have restarted run `MODE=ensure`. Never change an existing `key`:
+the bill it names would be orphaned and a duplicate created.
 
 | Mode | What it does |
 | --- | --- |
