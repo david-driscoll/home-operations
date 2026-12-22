@@ -1,64 +1,55 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
 #
-# One file per toolport profile, all cut from one template. Each holds the
-# same six objects, named after its profile <p>:
+# The MCP doors: one file per profile, all cut from one template. Each holds
+# the same five objects, named after its profile <p>:
 #
-#   MCPGroup        toolport-<p>      the one-backend group the vMCP aggregates
-#   MCPRemoteProxy  toolport-<p>      ANONYMOUS; injects the <p> bearer
-#                                     (headerForward, from Secret `toolport`
-#                                     key authorization-<p>) and forwards to
-#                                     the single toolport gateway
-#   MCPOIDCConfig   toolport-<p>      validates tokens from the vMCP below
-#   VirtualMCPServer toolport-<p>-mcp OAuth door, its own embedded auth server
-#   HTTPRoute       toolport-<p>-mcp  toolport-<p>.agents.<root domain>
+#   MCPGroup         toolport-<p>      the backends this door serves. Members
+#                                      name it in their own `groupRef`:
+#                                      MCPServers and MCPRemoteProxies in
+#                                      ../agent-tools-servers, MCPServerEntry
+#                                      objects in ./server-entries.yaml
+#   MCPOIDCConfig    toolport-<p>      validates tokens from the vMCP below
+#   VirtualMCPServer toolport-<p>-mcp  OAuth door, its own embedded auth server
+#   HTTPRoute        toolport-<p>-mcp  toolport-<p>.agents.<root domain>
 #   VirtualMCPServer toolport-<p>-internal  in-cluster door: same group,
-#                                     `incomingAuth: anonymous`, no route;
-#                                     ./networkpolicy.yaml admits its callers
+#                                      `incomingAuth: anonymous`, no route;
+#                                      ./networkpolicy.yaml admits its callers
 #
-# WHY A DOOR PER PROFILE. toolport serves one /mcp and picks the profile from
-# the bearer, so a client that does not carry the right token cannot even say
-# which profile it wants. One hostname per profile makes the URL do the
-# routing: .mcp.json names seven URLs and carries no tokens at all. Off the
-# cluster each is an OAuth login; in-cluster, TOOLPORT_<PROFILE>_URL points the
-# same entry at that profile's internal vMCP, so both doors serve the same
-# group (toolport plus any MCPServerEntry) and differ only in who may knock.
+# THE NAME IS HISTORY. Until 2026-12-22 these stood in front of toolport, a
+# separate gateway. ToolHive now serves every backend itself; the doors kept
+# their names, hostnames and URLs so no client had to be reconfigured
+# (docs/plans/mcp-gateway-alternatives.md).
 #
-# WHY SEVEN AUTH SERVERS. An embedded ToolHive auth server registers exactly one
-# audience, derived from its host's resourceUrl -- one hostname, one auth
+# ADDING A BACKEND is one `groupRef` naming a door's group. A backend is in
+# exactly one group. If its own NetworkPolicy restricts callers, admit that
+# door's two vMCPs there.
+#
+# A DOOR PER PROFILE keeps each client's tool list to what it asked for.
+# .mcp.json names the URLs and carries no tokens: off the cluster each is an
+# OAuth login; in-cluster, TOOLPORT_<PROFILE>_URL points the same entry at the
+# profile's internal vMCP. Both serve the same group.
+#
+# AN AUTH SERVER PER DOOR. An embedded ToolHive auth server registers exactly
+# one audience, derived from its host's resourceUrl -- one hostname, one auth
 # server, one MCPOIDCConfig whose issuer matches it. Valkey, the signing/HMAC
 # keys and the authentik client are safely shared; each server needs its own
 # redirect URI in ../toolhive/definition.yaml, and a door's login fails at
 # authentik until an `applications` stack run lands it.
 #
+# TOOL NAMES. `conflictResolution: prefix` names a tool `<workload>_<tool>`,
+# where <workload> is the backend's metadata.name (`toolhive-github_get_me`,
+# `arr-plex_get_queue`). Doors whose backends cannot collide (postgres, home,
+# browser, finance) use `priority` instead and keep the tools' own names.
+# Renaming a backend object therefore renames its tools.
+#
+# TIMEOUTS. `operational.timeouts.default: 5m` caps each call a vMCP forwards
+# to a backend. The CRD default is 30s, which cut long calls (Maintainerr
+# collection edits, kubernetes exec) off partway, with earlier side effects
+# already committed. codeMode's own per-call limit is raised to match.
+#
 # NAMING IS LOAD-BEARING. The operator names each workload's Deployment after
-# its resource, so no two ToolHive objects here may share a name, and none may
-# be `toolport` (the gateway's own Deployment, ../toolport) -- that collision
-# once had the operator trying to turn the gateway into a vMCP. Hence the
-# `-mcp` on the vMCPs.
-#
-# `conflictResolution: priority` with the group's one backend keeps toolport's
-# meta-tools under their own names (`toolport_search_tools`, ...) instead of
-# the `toolport-<p>_` prefix `prefix` would add. The exceptions are media,
-# whose group also holds colliding MCPServerEntry backends (see ./media.yaml),
-# and networking, whose entries have generic tool names (./networking.yaml).
-#
-# ./server-entries.yaml adds eight MCPServerEntry backends (no pods) to the
-# networking, home, media and research groups -- seven remote servers toolport
-# used to call itself, plus homelab-diagram. Both doors reach them; toolport no longer lists them.
-#
-# TOKENS ARE READ AT POD START. Each proxy holds its bearer in an env var, so
-# re-minting the `toolport` Secret needs every proxy restarted or it answers
-# 401 with the old one. Reloader does that (its `annotations` strategy,
-# ../../kube-system/reloader -- the operator reverts the env-var one). By hand:
-# bump `driscoll.dev/token-epoch` in all seven files.
-#
-# ../toolport/networkpolicy.yaml admits ONLY these seven proxies to the gateway,
-# and ./networkpolicy.yaml decides who may reach the proxies.
-#
-# ./finance.yaml is an EIGHTH door but not an eighth profile: it is the same
-# template without the MCPRemoteProxy, because its group's only backend is
-# Sure's own MCP server (an MCPServerEntry), and toolport plays no part.
+# its resource, so no two ToolHive objects here may share a name.
 resources:
   - ./postgres.yaml
   - ./infrastructure.yaml
@@ -68,8 +59,6 @@ resources:
   - ./research.yaml
   - ./browser.yaml
   - ./finance.yaml
-  # TEMPORARY: the toolport-retirement trial door.
-  - ./research-next.yaml
   - ./server-entries.yaml
   - ./networkpolicy.yaml
   - ./definition.yaml

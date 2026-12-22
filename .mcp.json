@@ -32,10 +32,6 @@
       "type": "http",
       "url": "${TOOLPORT_FINANCE_URL}"
     },
-    "toolport-research-next": {
-      "type": "http",
-      "url": "${TOOLPORT_RESEARCH_NEXT_URL}"
-    },
     "mise": {
       "args": ["mcp"],
       "command": "mise",

@@ -1,6 +1,6 @@
 ---
 name: agent-browser
-description: "Read pages, PDFs and exports from websites a human has logged in to (utility bills, account statements, sites that 403 plain fetches) through the shared agent browser: toolport-browser's agent_browser__* tools plus the downloads share. Load before the first toolport-browser call."
+description: "Read pages, PDFs and exports from websites a human has logged in to (utility bills, account statements, sites that 403 plain fetches) through the shared agent browser: toolport-browser's browser_* tools plus the downloads share. Load before the first toolport-browser call."
 ---
 
 # Agent browser

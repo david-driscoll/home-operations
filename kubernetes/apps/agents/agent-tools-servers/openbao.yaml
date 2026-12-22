@@ -73,7 +73,7 @@ spec:
   proxyPort: 8080
   mcpPort: 8000
   groupRef:
-    name: agent-tools
+    name: toolport-infrastructure
 
   env:
     - name: TRANSPORT

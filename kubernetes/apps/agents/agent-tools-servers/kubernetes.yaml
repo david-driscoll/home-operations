@@ -28,7 +28,7 @@ spec:
   mcpPort: 8080
   serviceAccount: toolhive-kubernetes
   groupRef:
-    name: agent-tools
+    name: toolport-infrastructure
   args:
     # Full read-write, per the estate decision this whole rollout was built
     # around -- default is read-only. RBAC enforcement is ../agent-debug-rbac/clusterrole.yaml's

@@ -29,12 +29,10 @@
 #     process_overlays.
 #   - 4 destructive tools ask the CLIENT to confirm through MCP elicitation:
 #     set_deletion_policy (arrAction, grace period, active), delete_rule,
-#     add_to_collection, remove_exclusion. A client that does not advertise
-#     the elicitation capability gets them refused under `fallback: deny`
-#     ("client does not support elicitation"). Through toolport that is the
-#     expected outcome and the gate, not a bug -- changing WHAT a collection
-#     deletes stays a human step in Maintainerr's UI. Check with one call
-#     before relying on it either way.
+#     add_to_collection, remove_exclusion. The MCPToolConfig below HIDES all
+#     four, because changing WHAT a collection deletes stays a human step in
+#     Maintainerr's UI. Until 2026-12-22 the gate was toolport not relaying
+#     elicitation; a vMCP may relay it, so the gate is now explicit.
 #   - Upstream leaves out `/collections/handle` (run the deletions now) and
 #     every `/api/settings` write, in every mode.
 #
@@ -49,8 +47,36 @@
 # NO oidcConfigRef/authServerRef -- see ./kubernetes.yaml's
 # header. This server joins ../agent-tools-mcp's MCPGroup instead.
 #
-# `metadata.name` is the tool-name prefix; toolport shows
-# `maintainerr__maintainerr_<tool>` (upstream prefixes every tool itself).
+# `metadata.name` is the tool-name prefix: `toolhive-maintainerr_maintainerr_<tool>`
+# (upstream prefixes every tool itself).
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPToolConfig
+metadata:
+  name: toolhive-maintainerr
+spec:
+  toolsFilter:
+    - maintainerr_collection_media
+    - maintainerr_create_rule
+    - maintainerr_execute_rules
+    - maintainerr_get_rule
+    - maintainerr_list_arr_servers
+    - maintainerr_list_collections
+    - maintainerr_list_exclusions
+    - maintainerr_list_libraries
+    - maintainerr_list_rule_properties
+    - maintainerr_list_rules
+    - maintainerr_media_status
+    - maintainerr_overlay_status
+    - maintainerr_system_status
+    - maintainerr_rule_execution_status
+    - maintainerr_test_rule
+    - maintainerr_update_rule
+    - maintainerr_update_collection
+    - maintainerr_add_exclusion
+    - maintainerr_postpone_deletion
+    - maintainerr_remove_from_collection
+    - maintainerr_process_overlays
+---
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPServer
 metadata:
@@ -61,7 +87,9 @@ spec:
   proxyPort: 8080
   mcpPort: 8080
   groupRef:
-    name: agent-tools
+    name: toolport-media
+  toolConfigRef:
+    name: toolhive-maintainerr
 
   env:
     - name: MAINTAINERR_URL
@@ -92,6 +120,18 @@ spec:
     - Ingress
   ingress:
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [virtualmcpserver]
+              - key: toolhive-name
+                operator: In
+                values: [toolport-media-mcp, toolport-media-internal]
+        # The retired gateway. Goes with ../toolport.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: agents

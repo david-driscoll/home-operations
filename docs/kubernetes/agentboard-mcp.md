@@ -5,15 +5,16 @@ reaches the estate's MCP tools, why that path is different from the one a
 laptop takes, and what to do when it looks broken.
 
 Deployment: [`kubernetes/apps/agents/agentboard/`](../../kubernetes/apps/agents/agentboard/).
-Gateway: [`kubernetes/apps/agents/toolport/`](../../kubernetes/apps/agents/toolport/)
-and its doors, [`toolport-mcp/`](../../kubernetes/apps/agents/toolport-mcp/).
+Doors: [`toolport-mcp/`](../../kubernetes/apps/agents/toolport-mcp/), one ToolHive
+VirtualMCPServer pair per profile.
 Backends: [`agent-tools-servers/`](../../kubernetes/apps/agents/agent-tools-servers/).
 
-The `agent-tools` VirtualMCPServer that used to front these backends (one
-~1000-tool catalogue at `agent-tools-mcp.agents.<root-domain>`, plus an
-anonymous in-cluster twin) is **retired**. toolport is the only front door.
-Only its MCPGroup survives, in `agent-tools-mcp/`, because every backend names
-it in `groupRef`.
+**The names outlived the thing.** Until 2026-12-22 a separate gateway called
+toolport sat between the doors and the backends, and before that a single
+`agent-tools` vMCP. Both are retired: ToolHive aggregates every backend itself
+([mcp-gateway-alternatives](../plans/mcp-gateway-alternatives.md)). The doors
+kept `toolport-<profile>` as their names, hostnames and URLs so that no client
+had to change.
 
 ## The one rule
 
@@ -22,7 +23,7 @@ that are already reachable from inside the container. Do not try to
 authenticate to the external doors, and do not reach for `kubectl`/`curl`
 wrappers for something a profile already exposes.** Load the `toolport` skill
 (`.claude/skills/toolport/SKILL.md`, also mounted user-wide in agentboard) for
-the search-then-call workflow.
+how the tools are named and scripted.
 
 You are under agentboard if any of these hold:
 
@@ -34,14 +35,10 @@ grep -q agents.svc.cluster.local /etc/resolv.conf
 
 ## Profiles, and two doors each
 
-toolport splits the backends into seven profiles, one MCP server entry each:
-`toolport-{infrastructure,networking,home,media,postgres,research,browser}`. An
-eighth door, `toolport-finance`, has the same two-door shape but no toolport
-profile behind it: its group's only backend is Sure's MCP server
-([`toolport-mcp/finance.yaml`](../../kubernetes/apps/agents/toolport-mcp/finance.yaml)). Membership
-is in [`toolport/resources/registry.json`](../../kubernetes/apps/agents/toolport/resources/registry.json);
-the `toolport` skill lists it too. Every profile has two doors onto the same
-gateway, and what differs is only who is allowed to knock:
+There are eight profiles, one MCP server entry each:
+`toolport-{infrastructure,networking,home,media,postgres,research,browser,finance}`.
+A backend belongs to the profile its `groupRef` names. Every profile has two
+doors onto the same MCPGroup, and what differs is only who is allowed to knock:
 
 | | External (OAuth) | Internal |
 |---|---|---|
@@ -51,14 +48,7 @@ gateway, and what differs is only who is allowed to knock:
 | Exposure | HTTPRoute on the internal gateway, LAN + tailnet | ClusterIP, no hostname, no certificate |
 | Guarded by | authentik | [`toolport-mcp/networkpolicy.yaml`](../../kubernetes/apps/agents/toolport-mcp/networkpolicy.yaml) (`toolport-internal-allow-clients`) — paseo and the ws-david workspace |
 
-Both vMCPs aggregate the same MCPGroup: the profile's MCPRemoteProxy
-`toolport-<profile>` (anonymous; adds the profile's bearer and forwards to
-toolport) plus any `MCPServerEntry` backends. Until 2026-12-17 the internal
-door *was* that remote proxy (`mcp-toolport-<profile>-remote-proxy:8080`), which
-skips the group and so never saw the entries. Its policy still admits paseo and
-ws-david, for clients holding the old URL.
-
-Both files for a profile are `toolport-mcp/<profile>.yaml`.
+Both are in `toolport-mcp/<profile>.yaml`.
 
 The external doors are unusable from the pod and always will be: completing an
 authorization-code flow needs a browser and a human, and this container has
@@ -79,24 +69,24 @@ There is no default in the file, because a default would name the domain
 ([private-domain-scrub](../plans/private-domain-scrub.md)).
 
 - **Laptop, Codespace** — [`.config/mise.toml`](../../.config/mise.toml) sets
-  all seven to the profiles' OAuth doors, building them from the root domain it
+  them all to the profiles' OAuth doors, building them from the root domain it
   decrypts. Start Claude Code from a shell where mise is active in the repo,
   with the age key present. Needs the LAN or Tailscale, and one authentik
   login per profile through `/mcp`.
 - **Claude desktop app** — its sessions get no mise environment at all (it
   launches them from launchd with only PATH and its own `CLAUDE_*` variables),
-  so the seven references stay unexpanded and every server fails with
+  so the references stay unexpanded and every server fails with
   `INVALID_CONFIG: 'url' is not a valid URL`. Run `mise run claude:toolport-env`
-  once per machine: it writes the seven resolved URLs into the `env` block of
+  once per machine: it writes the resolved URLs into the `env` block of
   `~/.claude/settings.json`, which Claude Code applies to every local session
   before it expands `.mcp.json`. The domain lands only in that user file, never
   in the repo. Re-run it if the domain or a profile changes.
 - **agentboard** — [`helmrelease.yaml`](../../kubernetes/apps/agents/agentboard/helmrelease.yaml)
-  sets all six `TOOLPORT_<PROFILE>_URL` to the internal proxies, so the same
+  sets each `TOOLPORT_<PROFILE>_URL` to the internal door, so the same
   committed file resolves to the in-cluster doors.
 - **kube-coder workspaces** — the opt-in
   [`components/toolport`](../../kubernetes/apps/coder/kube-coder/components/toolport/)
-  sets the same six variables and the egress policy; the workspace must also be
+  sets the same variables and the egress policy; the workspace must also be
   named in `toolport-mcp/networkpolicy.yaml`.
 
 There is also [`resources/mcp.json`](../../kubernetes/apps/agents/agentboard/resources/mcp.json)
@@ -113,38 +103,36 @@ covers sessions started from `$HOME` or from a directory with no `.mcp.json`.
 
 **A stale checkout breaks this silently.** Before #2092 the repo's `.mcp.json`
 used one `TOOLPORT_URL` and per-profile `TOOLPORT_TOKEN_*` bearers; the pod no
-longer sets either, and the old address times out (`CONNECT_TIMEOUT` on all six
-profiles). If every `toolport-*` fails at once, check `git log -1 -- .mcp.json`
+longer sets either, and the old address times out (`CONNECT_TIMEOUT` on every
+profile). If every `toolport-*` fails at once, check `git log -1 -- .mcp.json`
 against `origin/main` before anything else.
 
 ## What is behind the doors
 
-Each profile exposes toolport's meta-tools (`toolport_search_tools`,
-`toolport_call_tool`, `toolport_run_script`, `toolport_fetch_result`,
-`toolport_status`), not the backends' tools directly. Backend tools are named
-`<server id>__<tool>`, e.g. `kubernetes__list_resources`; `toolport_status` in a
-profile lists its servers and their tool counts.
+Each door lists its backends' tools directly, plus `execute_tool_script`
+(vMCP code mode: Starlark over that door's tools). A door with `prefix`
+aggregation names a tool `<workload>_<tool>`, where the workload is the backend
+object's `metadata.name`: `toolhive-kubernetes_list_resources`,
+`arr-plex_get_indexers`. A door whose backends cannot collide keeps the tools'
+own names.
 
-| Profile | Servers |
-|---|---|
-| `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` |
-| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map); **beside toolport:** `cloudflare` (read-only token, hosted), `homelab-diagram` (relays to an open editor tab) |
-| `home` | `ha-mcp`; **beside toolport:** `home-assistant` |
-| `media` | `teamarr`, `tdarr`, `maintainerr`; **beside toolport:** `arr-plex`, `arr-jellyfin`, `ecm`, `crosswatch` |
-| `postgres` | `postgres` — every database, tools per database |
-| `research` | `context7`, `nuget`, `degoog`; **beside toolport:** `microsoft-docs` |
-| `browser` | `agent-browser` — the shared, human-logged-in agent browser; 16 allow-listed Playwright tools through `agent-tools-servers/agent-browser.yaml`. Agents load the `agent-browser` skill first |
+| Profile | Servers | Names |
+|---|---|---|
+| `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` | prefixed |
+| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map), `cloudflare`\* (read-only token, hosted), `homelab-diagram`\* (relays to an open editor tab) | prefixed |
+| `home` | `ha-mcp`, `home-assistant`\* | own |
+| `media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex`, `silo`, `arr-plex`\*, `arr-jellyfin`\*, `ecm`\*, `crosswatch`\* | prefixed |
+| `postgres` | `postgres` — every database, tools per database | own |
+| `research` | `context7`, `nuget`, `degoog`, `microsoft-docs`\* | prefixed |
+| `browser` | `agent-browser` — the shared, human-logged-in agent browser; 16 allow-listed Playwright tools through `agent-tools-servers/agent-browser.yaml`. Agents load the `agent-browser` skill first | own |
+| `finance` | `sure`\* — Sure's own MCP server | own |
 
-**Beside toolport** means an `MCPServerEntry` in the profile's MCPGroup
-([`toolport-mcp/server-entries.yaml`](../../kubernetes/apps/agents/toolport-mcp/server-entries.yaml)),
-called by each door's vMCP itself, beside toolport. Its tools appear on the door
-directly, not through toolport's meta-tools. The media door uses
-`conflictResolution: prefix` because the two arr-mcp entries share tool names,
-so everything on it is prefixed (`arr-plex_get_indexers`,
-`toolport-media_toolport_search_tools`). The networking door does the same,
-because homelab-diagram's tool names are generic (`homelab-diagram_find`,
-`cloudflare_dns_records`, `toolport-networking_toolport_search_tools`). This is the first step of
-[the plan to retire toolport](../plans/mcp-gateway-alternatives.md).
+\* An `MCPServerEntry`: a remote server the vMCP calls itself, with no pod here
+([`server-entries.yaml`](../../kubernetes/apps/agents/toolport-mcp/server-entries.yaml)).
+Its prefix has no `toolhive-`.
+
+**A backend that is down is missing, not failing.** vMCP health-checks every
+backend and drops an unhealthy one's tools from new listings until it recovers.
 
 `teamarr`'s tool set is built from Teamarr's live `/openapi.json` when its pod
 starts (destructive tools hidden), so the count moves with Teamarr's version.
@@ -156,7 +144,7 @@ writes on, including `configuration.yaml` editing and file access under
 `/config` (both need the `ha_mcp_tools` custom component installed in Home
 Assistant), and full backups off (`agent-tools-servers/ha-mcp/`). Its endpoint
 has no auth of its own, so the NetworkPolicy in that directory admits only
-toolport. `tdarr` is 66 of
+the home doors. `tdarr` is 66 of
 tdarr-mcp's 105 tools, cut down by an `MCPToolConfig` allow-list in
 `agent-tools-servers/tdarr.yaml`: nothing that deletes media from disk or
 touches users or plugin code. The one raw DB tool, `tdarr_cruddb`, is allowed
@@ -166,10 +154,10 @@ in every mode; see [tdarr.md](tdarr.md). `maintainerr` is
 Maintainerr configured (`agent-tools-servers/maintainerr.yaml`): 13 read tools
 and 8 write tools (rule create/update, re-evaluate, exclusions, postpone) run
 as called; the 4 that change what gets deleted (`set_deletion_policy`,
-`delete_rule`, `add_to_collection`, `remove_exclusion`) ask for an MCP
-elicitation confirmation and are refused without one. Maintainerr's API and
+`delete_rule`, `add_to_collection`, `remove_exclusion`) are hidden by an
+`MCPToolConfig` allow-list. Maintainerr's API and
 that server's `/mcp` both have no auth, so the NetworkPolicy in the same file
-admits only toolport; the `maintainerr` skill has the rule model and what the
+admits only the media doors; the `maintainerr` skill has the rule model and what the
 tools cannot do. `ecm` and `arr-*` front `equestria`
 apps that are shed 01:00-07:00 and fail in that window; `teamarr`, `tdarr` and
 `maintainerr` front apps excluded from the shed and stay up. `forgejo` is the in-cluster forge as the `claude-code` account (created
@@ -183,17 +171,16 @@ Note the `infrastructure` profile's `kubernetes` server is the working
 Kubernetes path from this pod. The separate `kubernetes` entry in `.mcp.json` is
 an `npx kubernetes-mcp-server` stdio server and is **known to fail here** with
 `CONNECTION_CLOSED`; the `crew_state` entry likewise fails with `ENOENT` because
-`crew` is not installed in this image. Neither is a reason to distrust toolport.
+`crew` is not installed in this image. Neither is a reason to distrust the doors.
 
 ## Backend health
 
-toolport aggregates independent backends, and a broken one fails *through* it:
-the gateway proxies the call and hands back the backend's own error. **A tool
+A door aggregates independent backends, and a broken one fails *through* it:
+the vMCP proxies the call and hands back the backend's own error. **A tool
 error is therefore not evidence the MCP path is broken** — check this section
 before diagnosing routing.
 
-Verified by direct read-only tool calls on 2026-09-05, through the since-retired
-`agent-tools` vMCP (hence the `toolhive-` prefixes):
+Verified by direct read-only tool calls on 2026-09-05:
 
 | Backend | State |
 |---|---|
@@ -269,9 +256,7 @@ fallback: `get_version` over `list_devices`, a direct `curl` probe over either.
 
 ### The option not taken: a remote backend with header injection
 
-Worth knowing about, because it would delete the CronJob above entirely. It was
-weighed while the `agent-tools` vMCP was the front door; toolport calls
-backends directly, so point 1 below would now be asked of toolport instead.
+Worth knowing about, because it would delete the CronJob above entirely.
 
 ToolHive can register a backend that runs **no pods at all**. `MCPServerEntry`
 (v1beta1, installed here and the stored version) is a "zero-infrastructure
@@ -287,7 +272,7 @@ spec:
   remoteUrl: https://api.githubcopilot.com/mcp
   transport: streamable-http
   groupRef:
-    name: agent-tools
+    name: toolport-infrastructure
   headerForward:
     addHeadersFromSecret:
       - headerName: Authorization
@@ -367,7 +352,7 @@ Every Python MCP server here serves Streamable HTTP from its own process:
 `openbao`, `neo4j`, the three `docker-*` and the three `unifi-*`. Adding one as
 `transport: stdio` brings back a failure that looks like a healthy server: the
 MCPServer is Ready, and every call returns -32602 `Invalid request parameters`
-(toolport: `'<name>' failed`; vMCP: `Backend unavailable`).
+(vMCP: `Backend unavailable`).
 
 Three things combine to cause it:
 
@@ -426,87 +411,44 @@ header. A stateless server answers 200 once its pod is back. The docker and
 unifi servers took 14-45s.
 
 **Stateless is not the whole story, though.** That check sends no session
-header, so it skips the check toolport actually hits. The `404 Session not
-found` comes from the **proxy's own session store**
-(`transparent_proxy.go`, and `streamable_proxy.go` for stdio servers), before
-the backend is asked. A proxy fronting a stdio server always issues a session
-id, stateless backend or not. Since 2026-09-28 the operator gives every proxy
-a Valkey session store (`toolhive-operator` `defaultRedis`), so a restarted
-proxy still knows the session.
+header. A `404 Session not found` can also come from the **proxy's own session
+store** (`transparent_proxy.go`, and `streamable_proxy.go` for stdio servers),
+before the backend is asked. Since 2026-09-28 the operator gives every proxy a
+Valkey session store (`toolhive-operator` `defaultRedis`), so a restarted proxy
+still knows the session. Checked 2026-12-22 on the research door: deleting the
+vMCP's pod, or context7's server and proxy pods together, left an open client
+session working.
 
-### toolport never re-initializes
+### A stdio server gives all its clients one session
 
-toolport opens one session per backend when it starts. When a backend later
-answers `404 Session not found`, toolport treats that as fatal and never
-re-initializes (upstream `downstream.rs`: `TransportError::Fatal` is not a
-health failure, so its reconnect path never runs). From then on **every** call
-it forwards to that backend fails until toolport restarts. The same happens to
-a backend that failed while toolport started: it is listed with 0 tools and
-never retried.
+ToolHive's stdio proxy puts every client on one backend session (point 1 of the
+previous section), so the first client's protocol revision binds the rest. A
+strict SDK refuses to change it: a legacy `initialize` sent straight to
+nuget's proxy made nuget answer the vMCP's 2026-07-28 `server/discover` with
+`-32600 The negotiated protocol version cannot change within a session`, and
+all of nuget's tools left the door until its pods were restarted (2026-12-22).
 
-A ToolHive proxy forgets a session in two ways:
+**So do not probe a stdio backend's proxy directly** with an old protocol
+version; probe the door. github, pulumi, tailscale and tdarr tolerated it, nuget
+(.NET) does not. The fix is to delete both of the server's pods.
 
-1. **After 2h idle.** `DefaultSessionTTL` is 2h, sliding
-   (`pkg/transport/session/proxy_session.go`). toolport never pings.
-2. **When it restarts** -- which, before the Valkey store, was every time its
-   backend restarted. The github, pulumi, openbao and tailscale backends
-   restart every 20-60 minutes by design: Reloader rolls them as their
-   short-lived tokens rotate.
+## Adding a backend
 
-The **session watchdog** sidecar in the toolport pod
-(`toolport/resources/watchdog.mjs`) handles both. Every 10 minutes it calls one
-read-only canary per backend through toolport
-(`toolport/resources/watchdog-canaries.json`), which keeps every session warm.
-It serves `:8766/healthz` as toolport's liveness probe, and fails it only for
-what a restart fixes:
+- **An MCPServer** in `agent-tools-servers/`, with `groupRef` naming the door's
+  group (`toolport-<profile>`). If the server has no auth of its own, give it a
+  NetworkPolicy admitting that door's two vMCPs; `technitium.yaml` is the shape.
+- **A remote server with a bearer** is an `MCPServerEntry` with a
+  `headerInjection` `MCPExternalAuthConfig`, in `toolport-mcp/server-entries.yaml`
+  (rotation notes per credential are there too). A rotated key reaches a door
+  when its vMCP pod restarts.
+- **A remote server with another header** (`homelable`, which demands
+  `X-API-Key`) goes through an MCPRemoteProxy with `headerForward`. That makes
+  the proxy's Service a credential, so it needs the NetworkPolicy as well.
+- Hide tools with an `MCPToolConfig` allow-list on the server.
 
-- a stale session;
-- a 0-tool backend that answers now;
-- toolport not accepting connections for 5 minutes.
-
-A backend that is merely down, such as `equestria`'s nightly shed, never fails
-it. At most one restart per 30 minutes. Its verdicts are JSON lines in the
-`watchdog` container's log.
-
-**Adding a server** to `registry.json` means adding a canary for it too. Any
-read-only tool works, and so do wrong arguments: a validation error still
-proves the session is alive.
-
-**The real fix is upstream**: toolport should clear the session and re-run
-`initialize` on a 404, as the MCP spec requires of clients. When a release
-does that, the watchdog can go.
-
-## Backend paths through toolport
-
-toolport reaches a backend one of two ways, and a new server has to pick
-(or, for a remote server with its own credential, skip toolport and add an
-`MCPServerEntry` with a `headerInjection` `MCPExternalAuthConfig` to the
-profile's group, as `toolport-mcp/server-entries.yaml` does):
-
-- **MCPServer backends** (stdio or HTTP) through their ToolHive proxy Services
-  (`mcp-toolhive-<name>-proxy`), which hold the credentials inside the pod. The
-  Service listens on the MCPServer's **`proxyPort`**, not always 8080: teamarr
-  uses 8000, degoog uses 4443. Copy the port from the server's
-  manifest when adding one to `registry.json`.
-- **Remote backends with a bearer** no longer go through toolport. Until
-  2026-12-17 toolport called `arr-plex`, `arr-jellyfin`, `crosswatch`, `ecm`,
-  `home-assistant`, `cloudflare` and `microsoft-docs` directly with its own
-  copy of each credential (`toolport-backends`). They are `MCPServerEntry`
-  backends of the OAuth doors now; each key's rotation steps moved with them
-  to `toolport-mcp/server-entries.yaml` (ECM's is human-minted). A rotated
-  key reaches a door when its vMCP pod restarts.
-- **A remote backend that needs a different header** — `homelable`, which
-  demands `X-API-Key` — goes through its MCPRemoteProxy with `headerForward`
-  instead, which applies to every request including direct ones. toolport can
-  only send `Authorization: Bearer` (upstream `remote.rs`,
-  `first_vaulted_secret`). That makes the proxy's Service a credential, so
-  `agent-tools-servers/homelable.yaml` carries a NetworkPolicy admitting only
-  toolport. Any future header-auth backend needs the same pair.
-
-`toolport/networkpolicy.yaml` admits only the seven profile proxies to the
-gateway. Each door's OAuth server has its own redirect URI in
-`toolhive/definition.yaml`, and a door's login fails at authentik until an
-`applications` stack run registers that URI.
+Each door's OAuth server has its own redirect URI in `toolhive/definition.yaml`,
+and a door's login fails at authentik until an `applications` stack run
+registers that URI.
 
 New entries in the repo's `.mcp.json` need the same one-time project-server
 approval as the `Pending approval` row below.
@@ -522,20 +464,19 @@ claude mcp get toolport-infrastructure
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| All six `CONNECT_TIMEOUT`, URL shows `TOOLPORT_URL` | Stale checkout: its `.mcp.json` predates the per-profile doors | Update the checkout to `origin/main`, restart `claude` |
+| Every door `CONNECT_TIMEOUT`, URL shows `TOOLPORT_URL` | Stale checkout: its `.mcp.json` predates the per-profile doors | Update the checkout to `origin/main`, restart `claude` |
 | URL is the `https://` hostname, status `Needs authentication` | `TOOLPORT_<PROFILE>_URL` not set in the pod, or a stale pod predating it | Confirm `env \| grep TOOLPORT_`; restart the pod to pick up the HelmRelease change |
-| All six `INVALID_CONFIG: 'url' is not a valid URL` in a desktop-app session | The app starts sessions without mise's env, so `${TOOLPORT_<PROFILE>_URL}` is unset | `mise run claude:toolport-env` from the repo, then start a new session |
+| Every door `INVALID_CONFIG: 'url' is not a valid URL` in a desktop-app session | The app starts sessions without mise's env, so `${TOOLPORT_<PROFILE>_URL}` is unset | `mise run claude:toolport-env` from the repo, then start a new session |
 | Status `Pending approval` | Changing `.mcp.json` re-triggers project-server approval | Run `claude` once and approve, or add the entry to `.claude/settings.local.json`'s `enabledMcpjsonServers` |
-| Connection refused / timeout on an internal URL | NetworkPolicy no longer selects this pod, or the proxy is down | Check the `app.kubernetes.io/name: agentboard` selector in `toolport-mcp/networkpolicy.yaml`; check the `toolport-<profile>` proxy pods |
-| A profile connects but a server is missing from `toolport_status` | It is in another profile, or failed discovery | Check `registry.json`; `toolport_status` in the right profile |
-| `toolport_status` lists a server under "exposing 0 tools" | It failed while toolport started, and toolport never retries | The watchdog restarts toolport once the backend answers; see "toolport never re-initializes" |
-| `HTTP 404 {"code":-32001,"message":"Session not found"}` from a backend's tools | toolport holds a session that backend's proxy has forgotten | The watchdog restarts toolport within ~15 min; to do it now, restart `deploy/toolport` in `agents` (below) |
+| Connection refused / timeout on an internal URL | NetworkPolicy no longer selects this pod, or the vMCP is down | Check the caller's entry in `toolport-mcp/networkpolicy.yaml`; check the `toolport-<profile>-internal` pod |
+| A door connects but one backend's tools are missing | The backend is unhealthy, or it is on another door | The door's log says why: `backend remains unhealthy` in `toolport-<profile>-internal` |
+| `-32600 The negotiated protocol version cannot change within a session` in that log | A legacy client reached a stdio server's proxy directly | Delete both of the server's pods; see "A stdio server gives all its clients one session" |
+| `404 Session not found` from one backend's tools | The door holds a session that backend has forgotten | Reconnect the client (`/mcp`), which opens a new one |
 
-**Break glass: restarting toolport without toolport.** When every backend is
-stale, the `kubernetes` tools you would restart it with are stale too. The
-kubernetes MCP server's proxy answers directly from agentboard:
-`initialize` → `notifications/initialized` → `tools/call delete_resource`
-on the toolport pod, all against
+**Break glass: when the infrastructure door is down.** The Kubernetes MCP
+server's proxy answers directly from inside the cluster:
+`initialize` → `notifications/initialized` → `tools/call delete_resource`,
+all against
 `http://mcp-toolhive-kubernetes-proxy.agents.svc.cluster.local:8080/mcp`.
 
 Probe a door directly, bypassing the MCP client entirely:
@@ -550,10 +491,7 @@ curl -sS -D - -X POST http://vmcp-toolport-infrastructure-internal.agents.svc.cl
 ```
 
 A healthy reply is a 200 with an `Mcp-Session-Id` header. Pass that header back
-(plus a `notifications/initialized` notification) to call `tools/list` — seven
-`toolport_*` meta-tools — or `tools/call` `toolport_status`. That proves the
-door and the gateway, **not** the backends: `toolport_status` reads toolport's
-cache, and a backend whose session went stale still shows its full tool count.
-Only a real tool call reaches a backend. If this succeeds while `claude mcp get`
-shows a failure, the endpoint is fine and the problem is client-side URL
-resolution.
+(plus a `notifications/initialized` notification) to call `tools/list` or
+`tools/call`. Only a real tool call reaches a backend. If this succeeds while
+`claude mcp get` shows a failure, the endpoint is fine and the problem is
+client-side URL resolution.

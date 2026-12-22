@@ -13,13 +13,12 @@ shed, so it answers around the clock.
 
 | Path | Use it for |
 | --- | --- |
-| toolport-media, tools `maintainerr__maintainerr_*` | Everything routine: list/get/create/update rules, `test_rule` (dry run on one item), `execute_rules`, collection media, exclusions, postpone |
+| toolport-media, tools `toolhive-maintainerr_maintainerr_*` | Everything routine: list/get/create/update rules, `test_rule` (dry run on one item), `execute_rules`, collection media, exclusions, postpone |
 | `http://maintainerr.equestria.svc.cluster.local:6246/api` | What the tools leave out: logs, settings, collection logs. No auth in-cluster. Spec at `/api/swagger-json` |
 | The web UI at `maintainerr.<root domain>` | Anything that changes WHAT a collection deletes |
 
-Four tools ask for an MCP elicitation confirmation that toolport cannot relay,
-so expect a refusal: `set_deletion_policy`, `delete_rule`, `add_to_collection`,
-`remove_exclusion`. `/collections/handle` (run deletions now) and settings
+Four tools that change what gets deleted are hidden by an allow-list:
+`set_deletion_policy`, `delete_rule`, `add_to_collection`, `remove_exclusion`. `/collections/handle` (run deletions now) and settings
 writes are not exposed at all. Changing a deletion action is a human step, or a
 deliberate raw-API call the user has asked for.
 

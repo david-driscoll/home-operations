@@ -1,6 +1,18 @@
 # Alternatives to toolport + ToolHive for in-cluster MCP
 
-**Status:** research, 2026-12-17. Nothing is decided or deployed. This doc is for discussion.
+**Status:** option A, decided and carried out 2026-12-22. Kept for the reasoning; how it runs now
+is in [agentboard-mcp.md](../kubernetes/agentboard-mcp.md).
+
+**What the trial showed** (research, one day on `toolport-research-next` instead of a week):
+
+- Same tools as toolport for the same backends, and real calls to all four worked.
+- Names are `<metadata.name>_<tool>`, original spelling kept. No 64-character limit in practice:
+  a 68-character Claude Code tool name loads and runs.
+- Code mode ran three parallel calls plus a fourth in 2.2 s.
+- An open client session survived deleting the vMCP pod, and deleting a backend's server and
+  proxy pods together.
+- Mixing protocol revisions on a stdio backend breaks strict SDKs (nuget), so toolport was scaled
+  to zero in the same change that moved the backends.
 
 **Goal:** decide whether to keep the two-layer MCP setup in `agents` (ToolHive operator as the
 runtime, toolport as the aggregation gateway), simplify it, or replace one or both layers.

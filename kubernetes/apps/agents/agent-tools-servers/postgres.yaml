@@ -139,7 +139,7 @@ spec:
   proxyPort: 8080
   mcpPort: 8080
   groupRef:
-    name: agent-tools
+    name: toolport-postgres
   # `http` is DBHub's own spelling for streamable-http
   # (docs/installation.mdx). Nothing here reads the operator-injected
   # MCP_TRANSPORT, so there is no hyphen/underscore collision to work

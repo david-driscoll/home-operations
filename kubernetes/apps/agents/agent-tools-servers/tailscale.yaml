@@ -109,7 +109,7 @@ spec:
   proxyPort: 8080
   proxyMode: streamable-http
   groupRef:
-    name: agent-tools
+    name: toolport-networking
 
   podTemplateSpec:
     # WHY THIS IS ON THE POD TEMPLATE AND NOT THE SECRET. Read

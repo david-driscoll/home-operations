@@ -3,7 +3,7 @@
 #
 # THE SEVEN REMOTE BACKENDS THAT USED TO GO THROUGH TOOLPORT DIRECTLY, now
 # MCPServerEntry objects in their profile's MCPGroup. The profile's OAuth vMCP
-# (toolport-<p>-mcp) calls each one ITSELF, next to the toolport remote proxy:
+# (toolport-<p>-mcp) calls each one ITSELF:
 #
 #   entry            group                remote
 #   cloudflare       toolport-networking  https://mcp.cloudflare.com/mcp
@@ -24,12 +24,10 @@
 #   sure             toolport-finance     sure.equestria:80
 #
 # BOTH DOORS. An MCPServerEntry makes no pod and no Service -- only a
-# VirtualMCPServer can call it. So each profile has two vMCPs over its group:
-# the OAuth door (toolport-<p>-mcp) and the anonymous in-cluster door
-# (toolport-<p>-internal, what TOOLPORT_<PROFILE>_URL names). A client that
-# goes straight to a toolport-<p> remote proxy (the pre-2026-12-17 in-cluster
-# URL) reaches toolport only and never sees these seven. First step of
-# docs/plans/mcp-gateway-alternatives.md §6A, which retires toolport.
+# VirtualMCPServer can call it. Each door has two vMCPs over its group, the
+# OAuth one (toolport-<p>-mcp) and the anonymous in-cluster one
+# (toolport-<p>-internal, what TOOLPORT_<PROFILE>_URL names), and both reach
+# these.
 #
 # WHY headerInjection AND NOT headerForward: the vMCP's header-forward tripper
 # refuses `Authorization` (pkg/vmcp/headerforward/transport.go, the restricted
@@ -405,15 +403,3 @@ spec:
   transport: streamable-http
   groupRef:
     name: toolport-research
----
-# The same server for the toolport-retirement trial door (./research-next.yaml).
-# A second entry because an entry has exactly one groupRef. Deleted with the trial.
-apiVersion: toolhive.stacklok.dev/v1beta1
-kind: MCPServerEntry
-metadata:
-  name: microsoft-docs-next
-spec:
-  remoteUrl: https://learn.microsoft.com/api/mcp
-  transport: streamable-http
-  groupRef:
-    name: toolport-research-next

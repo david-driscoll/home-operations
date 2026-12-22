@@ -71,7 +71,7 @@ spec:
   proxyPort: 8080
   mcpPort: 8000
   groupRef:
-    name: agent-tools
+    name: toolport-networking
 
   env:
     - name: UNIFI_NETWORK_HOST

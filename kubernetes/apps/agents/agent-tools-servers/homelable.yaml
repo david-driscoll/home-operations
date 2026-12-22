@@ -98,7 +98,7 @@ spec:
   allowPrivateEndpoint: true
   transport: streamable-http
   groupRef:
-    name: agent-tools
+    name: toolport-networking
   # headerForward, NOT an MCPExternalAuthConfig. homelable-mcp mounts an
   # unconditional ASGI middleware (`app/auth.py`, `ApiKeyMiddleware`) that
   # demands `X-API-Key` on every path except `/health`, `/register` and
@@ -153,6 +153,18 @@ spec:
     - Ingress
   ingress:
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [virtualmcpserver]
+              - key: toolhive-name
+                operator: In
+                values: [toolport-networking-mcp, toolport-networking-internal]
+        # The retired gateway. Goes with ../toolport.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: agents

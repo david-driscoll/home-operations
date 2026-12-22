@@ -60,7 +60,7 @@ spec:
   proxyPort: 8080
   proxyMode: streamable-http
   groupRef:
-    name: agent-tools
+    name: toolport-infrastructure
 
   podTemplateSpec:
     # Reloader on the POD TEMPLATE -- see ./github.yaml for why. A rotated

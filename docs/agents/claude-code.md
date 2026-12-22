@@ -107,13 +107,11 @@ Where the listing budget comes from, and the other knobs (`skillListingBudgetFra
   `SKILL.md` frontmatter.
 - **MCP servers.** Tool schemas are deferred (loaded on demand), so a server
   mostly costs its `instructions` text and one name per tool. Prefer adding a
-  backend to a toolport profile over adding a server to `.mcp.json`. The six
-  toolport profiles each send the same ~1.6K-char instructions (~2.4K tokens per
-  spawn in all); the text is a constant in toolport-gateway, and a per-profile
-  override is requested upstream in
-  [btsouth/toolport#971](https://github.com/btsouth/toolport/issues/971). When it
-  lands, keep the text on one profile and blank it on the other five in
-  `kubernetes/apps/agents/toolport/resources/registry.json`.
+  backend to a `toolport-<profile>` door over adding a server to `.mcp.json`.
+  The doors list every backend tool by name, about 1,300 in all, so a
+  tool nobody uses is worth hiding with an `MCPToolConfig` allow-list on its
+  server. (Server-side search, vMCP's optimizer, waits on
+  [toolhive#6089](https://github.com/stacklok/toolhive/issues/6089).)
 - **Hooks.** A hook's `additionalContext` is a per-call cost that never leaves the
   transcript. Emit it once, or only when it changes something.
 - **CLAUDE.md.** Rules only; the story goes here or in a `docs/` page it links to.

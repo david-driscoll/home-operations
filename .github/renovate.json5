@@ -594,11 +594,7 @@
       },
     },
     {
-      // The gateway image (docker, kubernetes/apps/agents/toolport) and the
-      // vendored skill (github-releases, .claude/skills/toolport/SKILL.md)
-      // are one upstream release: the skill documents the meta-tools that
-      // exact gateway exposes. One PR, so `mise run toolport-skill-sync`
-      // refreshes the skill body in the same branch the image moves in.
+      // The retired gateway's image; goes with kubernetes/apps/agents/toolport.
       description: "toolport Group",
       groupName: "toolport",
       matchPackageNames: [
@@ -2372,27 +2368,6 @@
       depNameTemplate: "pulumi/pulumi-terraform-provider",
       datasourceTemplate: "github-releases",
       extractVersionTemplate: "^v(?<version>.+)$",
-    },
-    {
-      // The vendored toolport skill pins its upstream source by URL in a
-      // header comment. A Markdown file is outside the annotated-deps manager
-      // below (.env/.sh/.yaml only), and widening that to every *.md in the
-      // repo would scan hundreds of docs for one annotation -- so this
-      // matches the single file, reusing that manager's "versioned path
-      // segment" pattern verbatim.
-      //
-      // A bump here is HALF a change on its own (same shape as the Pulumi.yaml
-      // manager above): only the URL moves. Finish it on Renovate's branch
-      // with `mise run toolport-skill-sync` before merging.
-      description: "Vendored toolport skill (.claude/skills/toolport/SKILL.md)",
-      customType: "regex",
-      managerFilePatterns: [
-        "/(^|/)\\.claude/skills/toolport/SKILL\\.md$/",
-      ],
-      matchStrings: [
-        "datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n.+/(?<currentValue>(v|\\d)[^/]+)",
-      ],
-      datasourceTemplate: "{{#if datasource}}{{{datasource}}}{{else}}github-releases{{/if}}",
     },
     {
       // Every app-template HelmRelease pins its editor schema to the chart

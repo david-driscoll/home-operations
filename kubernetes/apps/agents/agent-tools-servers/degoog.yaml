@@ -31,10 +31,8 @@ spec:
   transport: streamable-http
   proxyPort: 4443
   mcpPort: 4443
-  # The toolport-retirement trial group (../toolport-mcp/research-next.yaml).
-  # Toolport still reaches this server through its proxy Service, not the group.
   groupRef:
-    name: toolport-research-next
+    name: toolport-research
 
   env:
     - name: DEGOOG_MCP_DEGOOG_URL

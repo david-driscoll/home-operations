@@ -107,14 +107,15 @@ Assistant), `toolport-media` (the *arr stack, ECM, Teamarr, Tdarr, Maintainerr â
 `docs/kubernetes/iptv.md`), `toolport-postgres` (every database),
 `toolport-research` (docs search, Context7, Microsoft Learn), `toolport-browser`
 (the logged-in agent browser; load the `agent-browser` skill first) and `toolport-finance`
-(Sure: accounts, transactions, budgets; its tools are listed directly, with no search step).
-Load the `toolport` skill first: discovery is lazy, so you search a profile's tools and then call them.
+(Sure: accounts, transactions, budgets).
+Each lists its backends' tools directly; load the `toolport` skill first for how they are named and scripted.
 
 - **`Needs authentication` on a `toolport-*` server in this pod is never a login
   problem** â€” the client resolved the wrong URL (in-pod it is
-  `TOOLPORT_<PROFILE>_URL`). All seven timing out at once usually means a stale
+  `TOOLPORT_<PROFILE>_URL`). All of them timing out at once usually means a stale
   checkout whose `.mcp.json` predates the per-profile doors.
-- The `agent-tools` server and its `toolhive-*_` tool prefix are retired.
+- The toolport gateway behind them is retired (ToolHive serves every door), and with it every
+  `toolport_*` meta-tool and `<server>__<tool>` name.
 
 Full detail, tool inventory and troubleshooting: `docs/kubernetes/agentboard-mcp.md`.
 
