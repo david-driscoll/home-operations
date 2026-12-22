@@ -70,7 +70,9 @@ spec:
               # HEAD checks of .strm URLs (no download): new ones in the pass, before
               # they are written; the ones on disk between passes, one at a time.
               STREAM_CHECK_CONCURRENCY: "1" # HEAD requests in flight at once; 0 turns the checks off
-              STREAM_CHECK_PAUSE_MS: "250" # between two checks between passes (~11 h per sweep of ~72k)
+              # Between two checks between passes: ~18/min, under half the provider's
+              # ~40 requests/min (the rest is for playback). ~67 h per sweep of ~72k.
+              STREAM_CHECK_PAUSE_MS: "3000"
               STREAM_RECHECK_AFTER: "24" # hours before a stream that answered 200 is asked again
               DRY_RUN: "false" # true: plan and log changes to vod_change, touch nothing
               JELLYFIN_URL: http://jellyfin.equestria.svc.cluster.local:8096
