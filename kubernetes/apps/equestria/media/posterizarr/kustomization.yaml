@@ -11,5 +11,10 @@ configMapGenerator:
     files:
       - ./resources/seed-config.py
       - ./resources/sync.sh
+    options:
+      annotations:
+        # sync.sh is a shell script full of shell variable expansions; Flux's
+        # strict postBuild envsubst would otherwise try to fill them in.
+        kustomize.toolkit.fluxcd.io/substitute: disabled
 generatorOptions:
   disableNameSuffixHash: true
