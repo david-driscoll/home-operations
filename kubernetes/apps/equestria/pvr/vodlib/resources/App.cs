@@ -89,6 +89,7 @@ builder.Services.AddSingleton<VodLibrary>();
 builder.Services.AddSingleton<UnmatchedStore>();
 builder.Services.AddSingleton<VodStore>();
 builder.Services.AddSingleton<JellyfinNotifier>();
+builder.Services.AddSingleton<ProviderThrottle>();
 builder.Services.AddSingleton<StreamChecker>();
 builder.Services.AddSingleton<LibrarySync>();
 builder.Services.AddHostedService<SyncScheduler>();
@@ -921,7 +922,8 @@ public static class LibraryBuilder
 }
 
 /// <summary>Holds the current library; reloads in the background once it is older than CACHE_TTL.</summary>
-public sealed class VodLibrary(VodLibConfiguration cfg, IHttpClientFactory http, UnmatchedStore store, TmdbMetadata metadata, ILogger<VodLibrary> logger)
+public sealed class VodLibrary(VodLibConfiguration cfg, IHttpClientFactory http, UnmatchedStore store, TmdbMetadata metadata, ProviderThrottle throttle,
+  ILogger<VodLibrary> logger)
 {
   public const string HttpClientName = "m3u";
   readonly SemaphoreSlim gate = new(1, 1);
@@ -1024,7 +1026,12 @@ public sealed class VodLibrary(VodLibConfiguration cfg, IHttpClientFactory http,
     var seenUrls = new HashSet<string>();
     for (var i = 0; i < urls.Length; i++)
     {
-      await using var stream = await client.GetStreamAsync(urls[i], ct);
+      // The lists come from the same provider as the streams: a pause it asked for covers them too.
+      await throttle.WaitAsync(ct);
+      using var res = await client.GetAsync(urls[i], HttpCompletionOption.ResponseHeadersRead, ct);
+      await throttle.NoteAsync(res, ct);
+      res.EnsureSuccessStatusCode();
+      await using var stream = await res.Content.ReadAsStreamAsync(ct);
       var before = entries.Count;
       await foreach (var e in M3u.ReadAsync(stream, ct))
         if (seenUrls.Add(e.Url)) entries.Add(e);
@@ -2070,7 +2077,7 @@ public sealed record StreamCheckStats(int Checked, int Alive, int Dead, int Unkn
 /// 200 with the file's size, or 404 once the title is gone while the list still carries it.
 /// Redirects are followed by hand: .NET will not follow an https -> http one.
 /// </summary>
-public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration cfg, ILogger<StreamChecker> logger)
+public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration cfg, ProviderThrottle throttle, ILogger<StreamChecker> logger)
 {
   public const string Name = "stream-check";
   const int MaxRedirects = 5;
@@ -2090,19 +2097,10 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
   // never sees more than STREAM_CHECK_CONCURRENCY of them at once.
   readonly SemaphoreSlim inFlight = new(Math.Max(1, cfg.StreamCheckConcurrency));
 
-  /// <summary>
-  /// After a 429 or a 403 every check stops for this long (or the provider's Retry-After, if
-  /// longer). The provider allows about 40 requests a minute (2026-12-22: each sweep batch got 40
-  /// answers, then 429s), and playback and Jellyfin's own probes draw on the same allowance. It
-  /// answers 403 to everything once it blocks us (2026-12-22, twice, even at one check every 3 s).
-  /// </summary>
-  static readonly TimeSpan RateLimitBackoff = TimeSpan.FromMinutes(15);
-  long pausedUntilTicks;
-
   public bool Enabled => cfg.StreamCheckConcurrency > 0;
 
-  /// <summary>True while backing off after a 429 or 403: no request is sent.</summary>
-  public bool RateLimited => DateTimeOffset.UtcNow.UtcTicks < Interlocked.Read(ref pausedUntilTicks);
+  /// <summary>True while the provider asked us to wait (<see cref="ProviderThrottle"/>): no request is sent.</summary>
+  public bool RateLimited => throttle.Paused;
 
   /// <returns>(Unknown, null) without a request while <see cref="RateLimited"/>.</returns>
   public async Task<(StreamState State, int? Status)> CheckAsync(string url, CancellationToken ct)
@@ -2113,15 +2111,7 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
     finally { inFlight.Release(); }
   }
 
-  /// <summary>403 and 429 both mean "slow down": the provider blocks us with 403 once 429s are ignored.</summary>
-  public static bool IsThrottle(int? status) => status is 403 or 429;
-
-  void BackOff(HttpResponseMessage res)
-  {
-    var wait = res.Headers.RetryAfter?.Delta is { } d && d > RateLimitBackoff ? d : RateLimitBackoff;
-    Interlocked.Exchange(ref pausedUntilTicks, ( DateTimeOffset.UtcNow + wait ).UtcTicks);
-    logger.LogWarning("The provider answered {Status}; no stream checks for {Wait}", (int)res.StatusCode, wait);
-  }
+  public static bool IsThrottle(int? status) => ProviderThrottle.IsThrottle(status);
 
   async Task<(StreamState State, int? Status)> HeadAsync(string url, CancellationToken ct)
   {
@@ -2134,7 +2124,7 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
         using var req = new HttpRequestMessage(HttpMethod.Head, target);
         using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         var code = (int)res.StatusCode;
-        if (IsThrottle(code)) BackOff(res);
+        await throttle.NoteAsync(res, ct);
         if (code is >= 300 and < 400 && res.Headers.Location is { } next)
         {
           target = next.IsAbsoluteUri ? next : new Uri(target, next);
@@ -2256,6 +2246,93 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
       results.Count(r => r.Value.State == StreamState.Unknown), newHeldBack, drop.Count - newHeldBack, suspect);
     logger.LogInformation("Checked {Checked} new streams in {Elapsed}: {@Stats}", results.Count, sw.Elapsed, stats);
     return (plan with { Files = files }, results.Select(r => new StreamCheckResult(r.Key, r.Value.State, r.Value.Status)).ToList(), stats, deadUrls);
+  }
+}
+
+/// <summary>
+/// The one pause every request to the provider honours: stream checks (pass and sweeper) and the
+/// list reads. A 403 or 429 pauses for RateLimitBackoff, or the Retry-After if longer; any other
+/// answer that carries a Retry-After (a 503, say) pauses for exactly that. Both forms of the header
+/// count (seconds, or an HTTP date). A pause is only ever extended, never cut short, and is kept in
+/// vod_provider_pause so a restart or rollout still waits it out.
+/// </summary>
+/// <remarks>
+/// The provider allows about 40 requests a minute (2026-12-22: each sweep batch got 40 answers,
+/// then 429s), and playback and Jellyfin's own probes draw on the same allowance. It answers 403 to
+/// everything once it blocks us (2026-12-22, twice), and sent a Retry-After of ~1 h 48 min with one.
+/// </remarks>
+public sealed class ProviderThrottle(VodStore store, ILogger<ProviderThrottle> logger)
+{
+  /// <summary>The least a 403/429 pauses for, whatever its Retry-After says.</summary>
+  public static readonly TimeSpan RateLimitBackoff = TimeSpan.FromMinutes(15);
+  /// <summary>A Retry-After beyond this is taken as a broken header, not a request: capped.</summary>
+  public static readonly TimeSpan MaxPause = TimeSpan.FromHours(24);
+
+  long pausedUntilTicks;
+
+  /// <summary>403 and 429 both mean "slow down": the provider blocks us with 403 once 429s are ignored.</summary>
+  public static bool IsThrottle(int? status) => status is 403 or 429;
+
+  public DateTimeOffset PausedUntil => new(Interlocked.Read(ref pausedUntilTicks), TimeSpan.Zero);
+  public bool Paused => DateTimeOffset.UtcNow < PausedUntil;
+
+  /// <summary>How long the response asks us to wait, from either form of Retry-After; null without one.</summary>
+  public static TimeSpan? RetryAfter(HttpResponseMessage res, DateTimeOffset now)
+  {
+    var h = res.Headers.RetryAfter;
+    var wait = h?.Delta ?? ( h?.Date is { } date ? date - ( res.Headers.Date ?? now ) : null );
+    if (wait is not { } w) return null;
+    return w < TimeSpan.Zero ? TimeSpan.Zero : w > MaxPause ? MaxPause : w;
+  }
+
+  /// <summary>The pause this response asks for, or null if it asks for none.</summary>
+  public static TimeSpan? PauseFor(HttpResponseMessage res, DateTimeOffset now)
+  {
+    var retry = RetryAfter(res, now);
+    if (IsThrottle((int)res.StatusCode)) return retry is { } r && r > RateLimitBackoff ? r : RateLimitBackoff;
+    return res.IsSuccessStatusCode || retry is not { } w || w <= TimeSpan.Zero ? null : w;
+  }
+
+  /// <summary>Looks at every provider response; pauses (and stores the pause) when it asks for one.</summary>
+  public async Task NoteAsync(HttpResponseMessage res, CancellationToken ct)
+  {
+    var now = DateTimeOffset.UtcNow;
+    if (PauseFor(res, now) is not { } wait) return;
+    var until = now + wait;
+    if (!Extend(until)) return;
+    logger.LogWarning("The provider answered {Status}{RetryAfter}; no requests to it until {Until:u} ({Wait})",
+      (int)res.StatusCode, res.Headers.RetryAfter is null ? "" : " with Retry-After", until, wait);
+    try { await store.SaveProviderPauseAsync(until, (int)res.StatusCode, ct); }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+      logger.LogWarning(ex, "Could not store the provider pause; it holds until a restart");
+    }
+  }
+
+  /// <summary>Picks up a pause stored before a restart.</summary>
+  public async Task RestoreAsync(CancellationToken ct)
+  {
+    if (await store.LoadProviderPauseAsync(ct) is { } until && Extend(until))
+      logger.LogWarning("The provider asked us to wait until {Until:u}; holding every request to it until then", until);
+  }
+
+  /// <summary>Waits out the current pause, however often it is extended meanwhile.</summary>
+  public async Task WaitAsync(CancellationToken ct)
+  {
+    if (Paused) logger.LogInformation("Waiting until {Until:u} before asking the provider again", PausedUntil);
+    while (PausedUntil - DateTimeOffset.UtcNow is var left && left > TimeSpan.Zero)
+      await Task.Delay(left < TimeSpan.FromMinutes(1) ? left : TimeSpan.FromMinutes(1), ct);
+  }
+
+  bool Extend(DateTimeOffset until)
+  {
+    var ticks = until.UtcTicks;
+    while (true)
+    {
+      var current = Interlocked.Read(ref pausedUntilTicks);
+      if (ticks <= current) return false;
+      if (Interlocked.CompareExchange(ref pausedUntilTicks, ticks, current) == current) return true;
+    }
   }
 }
 
@@ -2391,6 +2468,7 @@ public static class CatalogStreams
 ///   vod_sync_run  one row per pass: counts, deletes held back, errors
 ///   vod_change    one row per file a pass created, updated or deleted, with old and new .strm URL
 ///   vod_stream_check  the last HEAD check of each .strm URL: alive | dead | unknown, and the dead streak
+///   vod_provider_pause  until when the provider asked us to wait (ProviderThrottle), across restarts
 /// vodlib owns every column. Runs (and their changes) older than 90 days are purged.
 /// </summary>
 public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
@@ -2467,6 +2545,14 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
       last_alive_at timestamptz
     );
     comment on table vod_stream_check is 'Last HEAD check of each .strm URL (keyed by sha256 of the URL, as in vod_file.strm_url). Written by vodlib only.';
+
+    create table if not exists vod_provider_pause (
+      id           int         primary key default 1 check (id = 1),
+      paused_until timestamptz not null,
+      status       int,
+      set_at       timestamptz not null default now()
+    );
+    comment on table vod_provider_pause is 'Until when the provider asked vodlib to send nothing (403/429/Retry-After). Kept across restarts.';
 
     -- The catalog xcproxy serves its Xtream API from, replaced whole each pass in one transaction.
     -- item/meta hold vodlib's MovieItem/SeriesItem/EpisodeItem and TMDb records as JSON (CatalogJson).
@@ -2552,6 +2638,28 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
         reader.GetString(1) switch { "alive" => StreamState.Alive, "dead" => StreamState.Dead, _ => StreamState.Unknown },
         reader.IsDBNull(2) ? null : reader.GetInt32(2), reader.GetInt32(3), reader.GetFieldValue<DateTimeOffset>(4));
     return checks;
+  }
+
+  public async Task<DateTimeOffset?> LoadProviderPauseAsync(CancellationToken ct)
+  {
+    if (!Enabled) return null;
+    await using var conn = await OpenAsync(ct);
+    await using var cmd = new Npgsql.NpgsqlCommand("select paused_until from vod_provider_pause where paused_until > now()", conn);
+    return await cmd.ExecuteScalarAsync(ct) is DateTime until ? new DateTimeOffset(DateTime.SpecifyKind(until, DateTimeKind.Utc)) : null;
+  }
+
+  /// <summary>Stores a pause; one already stored that ends later wins.</summary>
+  public async Task SaveProviderPauseAsync(DateTimeOffset until, int status, CancellationToken ct)
+  {
+    if (!Enabled) return;
+    await using var conn = await OpenAsync(ct);
+    await using var cmd = new Npgsql.NpgsqlCommand(
+      "insert into vod_provider_pause (id, paused_until, status, set_at) values (1, @until, @status, now()) " +
+      "on conflict (id) do update set paused_until = greatest(vod_provider_pause.paused_until, excluded.paused_until), " +
+      "status = excluded.status, set_at = excluded.set_at", conn);
+    cmd.Parameters.AddWithValue("until", until.UtcDateTime);
+    cmd.Parameters.AddWithValue("status", status);
+    await cmd.ExecuteNonQueryAsync(ct);
   }
 
   /// <summary>Stores this pass's checks; rows no pass has checked for 30 days (URLs long gone) are purged.</summary>
@@ -3090,7 +3198,8 @@ public sealed class LibrarySync(
   }
 }
 
-sealed class SyncScheduler(LibrarySync sync, VodStore store, UnmatchedStore unmatchedStore, VodLibConfiguration cfg, ILogger<SyncScheduler> logger) : BackgroundService
+sealed class SyncScheduler(LibrarySync sync, VodStore store, UnmatchedStore unmatchedStore, ProviderThrottle throttle, VodLibConfiguration cfg,
+  ILogger<SyncScheduler> logger) : BackgroundService
 {
   protected override async Task ExecuteAsync(CancellationToken stoppingToken)
   {
@@ -3105,9 +3214,15 @@ sealed class SyncScheduler(LibrarySync sync, VodStore store, UnmatchedStore unma
       }
       await Task.Delay(TimeSpan.FromSeconds(cfg.StartupDelaySeconds), stoppingToken);
       await unmatchedStore.EnsureSchemaAsync(stoppingToken);
+      var restored = false;
       while (!stoppingToken.IsCancellationRequested)
       {
-        try { await store.EnsureSchemaAsync(stoppingToken); }
+        try
+        {
+          await store.EnsureSchemaAsync(stoppingToken);
+          // A pause the provider asked for before a restart still holds.
+          if (!restored) { await throttle.RestoreAsync(stoppingToken); restored = true; }
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
           logger.LogError(ex, "Could not create the vodlib tables; retrying next pass");
