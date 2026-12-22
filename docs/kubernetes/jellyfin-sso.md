@@ -132,6 +132,15 @@ Accounts on 2026-10-29:
 | `Maddie` | none | Never linked, password only |
 | `Deborah` | none | Never linked, password only |
 
+On 2026-12-22, Abbie, Nat and Tami had still not signed in through SSO, so
+only david had a link. Their links were written by hand: `CanonicalLinks` on
+the `authentik` provider gained one entry each, keyed by their authentik email
+(the `sub`, as `subMode: user_email`), mapping to their existing Jellyfin user
+id. It was a one-time read-modify-write of `/Plugins/<SSO-Auth id>/Configuration`;
+the stack does not own `CanonicalLinks`, so later runs keep the entries.
+[leaving-soon](leaving-soon.md) reads the same links to tell who is signed in.
+Deborah's Jellyfin account no longer exists.
+
 If an authentik username differs from the Jellyfin one by more than case, add a
 `UsernameMappings` entry on the provider (`"<authentik username>": "<jellyfin
 username>"`) in the plugin's settings page **before** that person's first SSO

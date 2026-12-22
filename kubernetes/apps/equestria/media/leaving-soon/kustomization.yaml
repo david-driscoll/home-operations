@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./helmrelease.yaml
+  - ./definition.yaml
+  - ./externalsecret.yaml
+  - ./ciliumnetworkpolicy.yaml
+configMapGenerator:
+  - files:
+      - App.cs=./resources/App.cs
+      - icon.svg=./resources/icon.svg
+      # Base64, not the .png: Flux's source-controller leaves *.png out of the
+      # artifact by default, so a binary icon would never reach the cluster.
+      - apple-touch-icon.png.b64=./resources/apple-touch-icon.png.b64
+    name: leaving-soon-script
+    options:
+      annotations:
+        # The page's JavaScript is full of `${...}` template literals; Flux's
+        # strict postBuild envsubst would otherwise try to fill them in.
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+generatorOptions:
+  disableNameSuffixHash: true

@@ -1,0 +1,40 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/david-driscoll/home-operations/refs/heads/main/schemas/definition.schema.json
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: "Leaving Soon"
+  category: Applications
+  description: "Review what Maintainerr is about to delete, one title at a time: skip, ignore or save it in Jellyfin"
+  url: &url https://${APP}.${ROOT_DOMAIN}
+  # Served by the app itself, outside authentik (./helmrelease.yaml).
+  icon: https://${APP}.${ROOT_DOMAIN}/icon.svg
+  # Same audience as Jellyfin itself (../jellyfin/definition.yaml). The app
+  # maps the caller to a Jellyfin account; anyone without one gets a
+  # "not linked" page and can change nothing.
+  access_policy:
+    groups:
+      - friends
+      - family
+  # The app reads X-authentik-email / -username from the outpost; it has no
+  # login of its own. See the header of ./resources/App.cs.
+  authentik:
+    proxy:
+      mode: "forward_single"
+      externalHost: *url
+  gatus:
+    - group: "Applications"
+      # Routed around authentik in ./helmrelease.yaml, so this checks the app,
+      # not the outpost's login page.
+      url: https://${APP}.${ROOT_DOMAIN}/healthz
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
+      # Scaled to 0 by the nightly downscaler (01:00-07:00); nobody needs to
+      # triage a deletion list at 3 a.m.
+      maintenance-windows:
+        - start: "01:00"
+          duration: 6h
+          timezone: ${TIMEZONE}

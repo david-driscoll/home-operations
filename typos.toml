@@ -28,6 +28,9 @@ extend-exclude = [
   # `typos --write-changes` on it would corrupt those values just the same.
   ".config/fnox.toml",
   "kubernetes/apps/kube-system/openbao-replica/resources/age-recipients.txt",
+  # Binary files stored base64 so Flux's source artifact keeps them (it drops
+  # *.png); random letters, never words.
+  "*.b64",
   # Vendored vendor-SDK wrappers -- 37 findings, none of them ours to fix.
   # Already excluded in .config/hk.pkl and in biome.json.
   "sdks/**",
