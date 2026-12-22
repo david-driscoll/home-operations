@@ -17,6 +17,42 @@ spec:
   hostnames:
     - "${APP}.${ROOT_DOMAIN}"
   rules:
+    # Sure's MCP server and the OAuth flow that signs a client into it. These
+    # paths use `local-api` (network gate only) rather than `local-user`, whose
+    # error-pages middleware swaps every 401-599 for an HTML page. MCP clients
+    # can't connect through that:
+    #   * POST /mcp answers 401 with `WWW-Authenticate: Bearer resource_metadata=...`,
+    #     which is how a client finds the OAuth server. error-pages drops the header.
+    #   * /oauth/token and POST /register (dynamic client registration) report
+    #     failures as JSON bodies that the client parses.
+    # The same split as ../../../coder/coder/httproute.yaml's /api rule. Sure
+    # authenticates every request on these paths itself (Doorkeeper token, scope
+    # read_write), and the internal-network allow list still applies.
+    #
+    # Path matches go by segment, so /register does not catch the sign-up page
+    # at /registration, and /oauth does not catch /oauth_*.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /mcp
+        - path:
+            type: PathPrefix
+            value: /.well-known
+        - path:
+            type: PathPrefix
+            value: /oauth
+        - path:
+            type: PathPrefix
+            value: /register
+      backendRefs:
+        - name: ${APP}
+          port: 80
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: local-api
     - backendRefs:
         # `fullnameOverride: sure` in ./helmrelease.yaml names the web Service
         # after the app; the chart's `service.port` is 80 -> container 3000.
