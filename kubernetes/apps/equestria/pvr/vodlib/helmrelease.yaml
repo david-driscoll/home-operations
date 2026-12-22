@@ -41,9 +41,10 @@ spec:
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
-          # No downscaler/exclude: nothing plays through this pod (a .strm holds
-          # the provider URL) and xcproxy reads the catalog from Postgres, so it
-          # is shed 01:00-07:00 with the rest.
+          # Excluded from the nightly 01:00-07:00 shed (for now): the stream
+          # sweeper re-checks .strm URLs between passes, and passes due
+          # overnight would otherwise wait until 07:00.
+          downscaler/exclude: "true"
         containers:
           main:
             image:
