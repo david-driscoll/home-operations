@@ -428,7 +428,6 @@ eleven are keep — so the mechanism below cannot be namespace-granular alone.
 | Dynacat | `Deployment/dynacat` + `Deployment/dynacat-equestria-glance` | `equestria` |
 | n8n | `Deployment/n8n` | `equestria` |
 | obsidian-sync | `Deployment/obsidian-sync` | `equestria` |
-| pulsarr | `Deployment/pulsarr` | `equestria` |
 | dispatcharr | `Deployment/dispatcharr` | `equestria` |
 | xcproxy | `Deployment/xcproxy` | `equestria` |
 | namespace `coder` | whole namespace | `coder` |

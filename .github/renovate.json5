@@ -405,22 +405,6 @@
       allowedVersions: "<7",
     },
     {
-      // lakker/pulsarr carries stray 1.x tags that are NOT the project's
-      // current release line (that is 0.x), so Renovate kept raising them as a
-      // major: "0.19.2 -> 1.1.6" (#1621). Excluding just 1.1.6 only moved it on
-      // to the next stray one, "-> 1.1.5" (#2321). So the whole 1.x line is
-      // off for now; 0.x updates, and anything from 2.x up, still come
-      // through. Drop this once upstream's real line reaches 1.x.
-      description: "Pulsarr: never propose the stray 1.x tags",
-      matchDatasources: [
-        "docker"
-      ],
-      matchPackageNames: [
-        "lakker/pulsarr"
-      ],
-      allowedVersions: "!/^v?1\\./",
-    },
-    {
       // intel-device-plugins 0.37.2 registers no GPUs. Its operator now adds
       // `-prefix=/host` to the plugin DaemonSet but keeps mounting /dev/dri and
       // /sys/class/drm at their normal paths, so the plugin scans an empty
