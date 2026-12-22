@@ -1,0 +1,182 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# leaving-soon: Maintainerr's "Leaving Soon" collections as a one-card-at-a-time
+# review page (./resources/App.cs). Behind authentik; acts in Jellyfin as the
+# signed-in person. Runbook: docs/kubernetes/leaving-soon.md.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app leaving-soon
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 15m
+  driftDetection:
+    mode: enabled
+  timeout: 15m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: 7
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: 7
+      strategy: rollback
+  rollback:
+    force: true
+    cleanupOnFail: true
+    recreate: true
+  uninstall:
+    keepHistory: false
+  values:
+    fullnameOverride: *app
+    controllers:
+      *app :
+        annotations:
+          reloader.stakater.com/auto: "true"
+        # Caches are process-local; one replica is plenty for a household.
+        replicas: 1
+        strategy: Recreate
+        pod:
+          securityContext:
+            runAsNonRoot: true
+            # `app`, the unprivileged user every mcr.microsoft.com/dotnet image ships.
+            runAsUser: 1654
+            runAsGroup: 1654
+            fsGroup: 1654
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          app:
+            # Same pattern as pvr/xcproxy and home/supersync: the stock SDK
+            # image runs the single-file app straight from the ConfigMap.
+            # `dotnet run` compiles on every start (~30s), the price of not
+            # having an image to build and publish.
+            image:
+              repository: mcr.microsoft.com/dotnet/sdk
+              tag: 10.0-noble@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e
+              pullPolicy: IfNotPresent
+            command: ["dotnet", "run", "/scripts/App.cs"]
+            env:
+              TZ: "${TIMEZONE}"
+              ASPNETCORE_HTTP_PORTS: "8080"
+              JELLYFIN_URL: http://jellyfin.equestria.svc.cluster.local:8096
+              MAINTAINERR_URL: http://maintainerr.equestria.svc.cluster.local:6246/api
+              # Active Maintainerr collections with this title prefix that
+              # delete something (the DO_NOTHING preview group is skipped).
+              COLLECTION_PREFIX: "Leaving Soon"
+              # Each person's private Jellyfin playlist that Ignore adds to.
+              IGNORED_PLAYLIST_NAME: "Ignored"
+              # `dotnet run` writes everything under HOME: first-run state,
+              # the NuGet cache and the compiled app itself. /work is an
+              # emptyDir, so the root filesystem can stay read-only.
+              HOME: /work
+              DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+              DOTNET_NOLOGO: "1"
+            envFrom:
+              - secretRef:
+                  name: ${APP}-env
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 10
+                  failureThreshold: 30
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+              readiness: *probe
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                # The compile at startup, not the app, sets this.
+                memory: 1Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+
+    service:
+      *app :
+        controller: *app
+        type: ClusterIP
+        ports:
+          http:
+            port: &port 8080
+
+    route:
+      internal:
+        parentRefs:
+          - name: internal
+            namespace: network
+            kind: Gateway
+        hostnames:
+          - "${APP}.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          # Gatus (./definition.yaml). Network gate only; /healthz says "ok"
+          # and nothing else.
+          - matches:
+              - path:
+                  type: Exact
+                  value: /healthz
+            backendRefs:
+              - identifier: *app
+                port: *port
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: local-api
+          # Everything else behind authentik. The outpost overwrites the
+          # X-authentik-* headers the app trusts (../ciliumnetworkpolicy.yaml).
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /
+            backendRefs:
+              - identifier: *app
+                port: *port
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: authenticated-user
+
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+      script:
+        type: configMap
+        name: leaving-soon-script
+        globalMounts:
+          - path: /scripts/App.cs
+            subPath: App.cs
+            readOnly: true
+      work:
+        type: emptyDir
+        globalMounts:
+          - path: /work
