@@ -10,7 +10,7 @@ resources:
   - ./ciliumnetworkpolicy.yaml
   - ./definition.yaml
 configMapGenerator:
-  # neko's Chromium launch line and its managed policy, each mounted over the
+  # neko's Vivaldi launch line and its managed policy, each mounted over the
   # image's own file by subPath (see the HelmRelease). Literal name, and
   # substitution off: supervisord's %(ENV_...)s placeholders are not Flux
   # variables. subPath mounts never see ConfigMap updates, so the controller's
@@ -22,7 +22,7 @@ configMapGenerator:
   # agent-browser skill.
   - name: agent-browser-chromium
     files:
-      - chromium.conf=./resources/chromium.conf
+      - vivaldi-browser.conf=./resources/vivaldi-browser.conf
       - policies.json=./resources/policies.json
     options:
       disableNameSuffixHash: true
