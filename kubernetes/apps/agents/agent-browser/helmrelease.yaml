@@ -54,8 +54,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/m1k1o/neko/chromium
-              tag: 3.2.0@sha256:270face8b8111e639744fb7bcdbbf0deed227900bb89d58b2f8adfc12af8c41e
+              repository: ghcr.io/m1k1o/neko/vivaldi
+              tag: 3.2.0@sha256:203b7004a44f0db929f7f97c2a4f9082ec79b10d62c97106dab6e0b855ae5f34
             # No securityContext override: the image starts supervisord as root,
             # which then runs Xorg, neko and Chromium as the `neko` user.
             env:
