@@ -194,7 +194,14 @@ spec:
               TOOLPORT_HOME_URL: http://vmcp-toolport-home-internal.agents.svc.cluster.local:4483/mcp
               TOOLPORT_MEDIA_URL: http://vmcp-toolport-media-internal.agents.svc.cluster.local:4483/mcp
               TOOLPORT_RESEARCH_URL: http://vmcp-toolport-research-internal.agents.svc.cluster.local:4483/mcp
-              TOOLPORT_BROWSER_URL: http://vmcp-toolport-browser-internal.agents.svc.cluster.local:4483/mcp
+              # Not the vMCP door like the rest: that one opens and closes a
+              # backend session around every call, which loses Playwright's
+              # current tab and cancels downloads. This is the filtering
+              # MCPRemoteProxy behind it (same tool allow-list and audit log);
+              # admission is its NetworkPolicy in
+              # ../agent-tools-servers/agent-browser.yaml. There is no
+              # execute_tool_script on this URL: that is a vMCP feature.
+              TOOLPORT_BROWSER_URL: http://mcp-toolhive-agent-browser-remote-proxy.agents.svc.cluster.local:8080/mcp
               TOOLPORT_FINANCE_URL: http://vmcp-toolport-finance-internal.agents.svc.cluster.local:4483/mcp
               # TEMPORARY: the toolport-retirement trial door.
               TOOLPORT_RESEARCH_NEXT_URL: http://vmcp-toolport-research-next-internal.agents.svc.cluster.local:4483/mcp

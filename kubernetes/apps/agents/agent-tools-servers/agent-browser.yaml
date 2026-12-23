@@ -114,6 +114,19 @@ spec:
               - key: toolhive-name
                 operator: In
                 values: [toolport-browser-mcp, toolport-browser-internal]
+        # Paseo, directly. The vMCP doors open and close a backend session
+        # around every tool call (initialize, call, DELETE), and Playwright
+        # keeps the current tab and any running download per session: a
+        # download was cancelled when its call returned (2026-12-23). Calling
+        # this proxy keeps the tool allow-list and the audit log and skips only
+        # that hop. Paseo's TOOLPORT_BROWSER_URL (../paseo/helmrelease.yaml)
+        # names this proxy's Service.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: paseo
         # The retired gateway. Goes with ../toolport.
         - namespaceSelector:
             matchLabels:
