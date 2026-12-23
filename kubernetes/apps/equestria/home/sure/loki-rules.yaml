@@ -14,9 +14,17 @@
 # so the previous state holds. Grouping across pods was verified against live
 # Loki on 2026-11-17: the grouped value is the newest pod's.
 #
-# Window: 49h, so state survives one failed or missed daily run. An account that
-# drops out of every run (removed, or added to the ignore list) clears within
-# 49h.
+# Window: 49h, so state survives one failed or missed daily run.
+#
+# RETIRED ACCOUNTS. An account that drops out of the runs (re-linked in SimpleFIN
+# Bridge under a new ACT- id, removed, or added to the ignore list) is never
+# reported ok=1 again, and Sure deletes its old simplefin_accounts row on a
+# re-link, so the script cannot report it either. The `unless` clause drops
+# any account that was reported in the last 49h but not in the last 26h, as
+# long as the newest run line (within 26h) says every item was checked. If that
+# run failed or never happened, nothing counts as retired and the previous state
+# holds, as above. Without this, the 2026-12-21 Capital One re-link kept seven
+# old ids firing critical for 49h after their replacements were healthy.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -30,21 +38,55 @@ data:
         rules:
           - alert: SimplefinAccountUnhealthy
             expr: |
-              last_over_time(
-                {namespace="${NAMESPACE}", container="simplefin-health"}
-                  |= `"event":"simplefin_health"`
-                  | json
-                  | __error__="" and check!="run"
-                  | unwrap ok
-                [49h]
-              ) by (account, account_id, institution, check) == 0
+              (
+                last_over_time(
+                  {namespace="${NAMESPACE}", container="simplefin-health"}
+                    |= `"event":"simplefin_health"`
+                    | json
+                    | __error__="" and check!="run"
+                    | unwrap ok
+                  [49h]
+                ) by (account, account_id, institution, check) == 0
+              )
+              unless on (account_id)
+              (
+                (
+                  sum by (account_id) (count_over_time(
+                    {namespace="${NAMESPACE}", container="simplefin-health"}
+                      |= `"event":"simplefin_health"`
+                      | json
+                      | __error__="" and check!="run"
+                    [49h]
+                  ))
+                  unless on (account_id)
+                  sum by (account_id) (count_over_time(
+                    {namespace="${NAMESPACE}", container="simplefin-health"}
+                      |= `"event":"simplefin_health"`
+                      | json
+                      | __error__="" and check!="run"
+                    [26h]
+                  ))
+                )
+                and on ()
+                (
+                  last_over_time(
+                    {namespace="${NAMESPACE}", container="simplefin-health"}
+                      |= `"event":"simplefin_health"`
+                      | json
+                      | __error__="" and check="run"
+                      | unwrap ok
+                    [26h]
+                  ) by (check) == 1
+                )
+              )
             labels:
               severity: critical
             annotations:
               summary: 'SimpleFIN account "{{ $labels.account }}" failed its {{ $labels.check }} check.'
               description: >-
                 {{ $labels.institution }} / {{ $labels.account }} ({{ $labels.account_id }}) failed
-                the daily `{{ $labels.check }}` check, and stays firing until a later run passes it.
+                the daily `{{ $labels.check }}` check, and stays firing until a later run passes it
+                or a complete run no longer reports the account (re-linked, removed or ignored).
                 connection: SimpleFIN reports an error for this account's bank connection (usually
                 the login needs redoing in the SimpleFIN Bridge web UI). stale: its balance has not
                 updated for more than 3 days. missing: it is linked to a Sure account but SimpleFIN
