@@ -68,7 +68,7 @@ kind: MCPServer
 metadata:
   name: toolhive-technitium
 spec:
-  image: ghcr.io/katbyte/technitium-mcp:v0.3.1@sha256:965bebc6ae2afbc5443b9a4c95b35bb079b6cc25efaba90f3b2c46da2b9642db
+  image: ghcr.io/katbyte/technitium-mcp:v0.4.0@sha256:2098c69d3427bbb4bddeef50681d0ca537bed749d30f0c4e607d6549fa8b5a39
   transport: streamable-http
   proxyPort: 8080
   # Must match TECHNITIUM_LISTEN, which the image sets to :8080.
