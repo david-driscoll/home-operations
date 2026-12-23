@@ -119,8 +119,8 @@ spec:
         # keeps the current tab and any running download per session: a
         # download was cancelled when its call returned (2026-12-23). Calling
         # this proxy keeps the tool allow-list and the audit log and skips only
-        # that hop. Admits the pod only; Paseo's TOOLPORT_BROWSER_URL still
-        # names the vMCP door until the proxy is shown to hold a session.
+        # that hop. Paseo's TOOLPORT_BROWSER_URL (../paseo/helmrelease.yaml)
+        # names this proxy's Service.
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: agents
