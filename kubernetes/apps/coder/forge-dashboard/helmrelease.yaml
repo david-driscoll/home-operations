@@ -49,7 +49,14 @@ spec:
           app:
             image:
               repository: ghcr.io/alrayyes/forge-dashboard
-              tag: 23.0.0@sha256:71b26291bc61247b63dc598a1336b620ba7d712fa69dc62e2169208b0342825e
+              # Upgrade stop: v21.0.0+ refuses a database older than v20.0.0
+              # ("run v20.0.0 first"), and the jump 18.88.0 -> 22.4.0 -> 23.0.0
+              # left the pod crash-looping and the HelmRelease in an endless
+              # upgrade/rollback loop (2026-12-22). Run 20.0.0 once until the
+              # HelmRelease is Ready, then take the 23.x bump and drop the
+              # forge-dashboard entry from the automerge hold list in
+              # .github/renovate.json5.
+              tag: 20.0.0@sha256:c5ea16e535ccc06280f4f12eb29d9806c29d967415c03175adb6b8dfb492bb6b
             env:
               TZ: ${TIMEZONE}
               ADDR: :8080
