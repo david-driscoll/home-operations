@@ -46,7 +46,7 @@ spec:
           app:
             image:
               repository: ghcr.io/goblinmine/homelab-diagram
-              tag: 0.6.0@sha256:68193fdee7e9432f6d87d8edc0ee2ae0d32c8ca9ef48cd4e0290f5020c184c1f
+              tag: 0.6.1@sha256:b38289cbcd1c97a6bd6794fd89482373e981fda52be52a853836cbbbb956d57e
             # The image's ENTRYPOINT already passes --hosted (no browser, no
             # shutdown after the last tab; listens on ASPNETCORE_HTTP_PORTS=8080).
             env:
