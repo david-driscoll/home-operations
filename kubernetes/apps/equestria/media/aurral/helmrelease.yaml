@@ -55,7 +55,7 @@ spec:
             image:
               repository: ghcr.io/lklynet/aurral
               # Upstream tags releases without the `v` (2.9.1, not v2.9.1).
-              tag: 3.4.1@sha256:1e516567425226bbb61adb770c8746170c576b1e401f6cb7c2f973f200868399
+              tag: 3.5.2@sha256:3d00eb6d6d83842a39e511586b8bc292b46baabc1d55b2f998625e23354851ef
               pullPolicy: IfNotPresent
             envFrom:
               # OIDC_ENABLED, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_ISSUER,
