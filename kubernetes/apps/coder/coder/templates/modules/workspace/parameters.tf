@@ -92,18 +92,22 @@ data "coder_parameter" "memory" {
 data "coder_parameter" "home_disk_size" {
   name         = "home_disk_size"
   display_name = "Home disk size"
-  description  = "Size of the home volume in GB. It holds your clones, editor state and tool caches, and is the only thing that survives a restart."
+  description  = "Size of the home volume in GB. It holds your clones, editor state and tool caches, and is the only thing that survives a restart. It can be raised later, never lowered."
   icon         = "/emojis/1f4be.png"
   type         = "number"
-  # Longhorn can grow a volume but the template would have to drive it, and a
-  # shrink is impossible. Fixed at creation, as in the stock template.
-  mutable = false
+  # Grow-only. A larger value patches the PVC's storage request in place
+  # (hashicorp/kubernetes 3.6.0 updates spec.resources.requests.storage), and
+  # Longhorn expands the volume (the `longhorn` StorageClass allows it). A
+  # SMALLER value would make the provider ForceNew the PVC, which deletes the
+  # home volume and everything on it, so `monotonic` refuses any decrease.
+  mutable = true
   order   = 130
   default = "30"
 
   validation {
-    min = 5
-    max = 200
+    min       = 5
+    max       = 200
+    monotonic = "increasing"
   }
 }
 
