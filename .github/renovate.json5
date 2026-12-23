@@ -1973,6 +1973,7 @@
       matchFileNames: [
         // automerge-hold:start
         "automerge-hold/placeholder/**",
+        "kubernetes/apps/coder/forge-dashboard/**",
         // automerge-hold:end
       ],
       automerge: false,
