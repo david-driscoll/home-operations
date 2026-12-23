@@ -292,6 +292,13 @@ spec:
               - path: /etc/neko/supervisord/vivaldi-browser.conf
                 subPath: vivaldi-browser.conf
                 readOnly: true
+              # Both policy directories: neko's image ships its file under
+              # /etc/opt/vivaldi, but with only that one mounted chrome://policy
+              # reported "No policies set" (2026-12-23), so Chromium's own path
+              # is mounted as well.
+              - path: /etc/chromium/policies/managed/policies.json
+                subPath: policies.json
+                readOnly: true
               - path: /etc/opt/vivaldi/policies/managed/policies.json
                 subPath: policies.json
                 readOnly: true
