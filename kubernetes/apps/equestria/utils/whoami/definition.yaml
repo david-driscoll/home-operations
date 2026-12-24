@@ -20,6 +20,9 @@ spec:
       method: GET
       conditions:
         - "[STATUS] == 200"
+        # Sablier's own reply to an ignored user agent. The authentik login
+        # page is also a 200, so without this the check passes on the outpost.
+        - "[BODY] == pat(*user agent ignored*)"
       # WHAT THIS CHECK PROVES, since it is no longer what it looks like.
       #
       # This app is on the ON-DEMAND set (see ./ks.yaml): Sablier scales it to
@@ -31,6 +34,14 @@ spec:
       # The Sablier middleware therefore carries `ignoreUserAgent: ["^Gatus/"]`
       # (kubernetes/components/sablier/middleware.yaml) and answers this probe
       # with a 200 WITHOUT waking anything and without contacting Sablier.
+      #
+      # The probe only reaches Sablier through its own route rule (the Gatus
+      # rule in ./helmrelease.yaml): `GET /` with a `Gatus/` user agent, the
+      # same chain minus the authentik outpost. On the normal rule the outpost
+      # runs before Sablier and answers with its login page -- a 200 too, which
+      # is what this check silently tested until 2026-12-24. Skipping the
+      # outpost here wakes nothing: whoever sends that user agent gets the same
+      # short-circuit, so the "no cold start without a login" rule still holds.
       #
       #   PROVES:        DNS, TLS, Traefik is up, the route still exists, and
       #                  the Sablier plugin loaded -- a plugin that fails to

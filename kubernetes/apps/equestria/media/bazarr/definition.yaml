@@ -23,3 +23,5 @@ spec:
       method: GET
       conditions:
         - "[STATUS] == 200"
+        # The route has no outpost (local-user); the title proves Bazarr answered.
+        - "[BODY] == pat(*<title>Bazarr</title>*)"

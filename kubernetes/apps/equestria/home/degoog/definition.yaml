@@ -34,3 +34,4 @@ spec:
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].ok == true"

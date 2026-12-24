@@ -32,6 +32,7 @@ spec:
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY] == pat(ok*)"
       # Scaled to 0 by the nightly downscaler (01:00-07:00); nobody needs to
       # triage a deletion list at 3 a.m.
       maintenance-windows:

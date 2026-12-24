@@ -23,6 +23,10 @@ spec:
       method: GET
       conditions:
         - "[STATUS] == 200"
+        # On-demand (Sablier): the middleware's `ignoreUserAgent: ["^Gatus/"]`
+        # answers this probe itself, without waking SearXNG. That reply is what
+        # this proves -- DNS, TLS, the route, and a loaded Sablier plugin.
+        - "[BODY] == pat(*user agent ignored*)"
       # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
       # This service is scaled to 0 between 01:00 and 07:00, so a failed check in
       # that window is expected rather than an incident. Gatus keeps checking and

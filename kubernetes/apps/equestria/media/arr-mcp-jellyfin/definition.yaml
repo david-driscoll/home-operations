@@ -20,10 +20,13 @@ spec:
       externalHost: https://${APP}.${ROOT_DOMAIN}
   gatus:
     - group: "Applications"
-      url: https://${APP}.${ROOT_DOMAIN}
+      # The route has no outpost (local-user), so this reaches the app; the
+      # [BODY] condition is what proves it is arr-mcp answering.
+      url: https://${APP}.${ROOT_DOMAIN}/healthz
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == ok"
       # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
       # This carries NO `downscaler/exclude`, so it sheds with the namespace --
       # deliberately, because every service it reads sheds too and an arr-mcp

@@ -30,3 +30,6 @@ spec:
       method: GET
       conditions:
         - "[STATUS] == 200"
+        # Without credentials Navidrome answers status="failed" (missing
+        # parameters) -- still a Subsonic response, so still Navidrome.
+        - "[BODY] == pat(*<subsonic-response*)"

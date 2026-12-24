@@ -17,9 +17,13 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
-      skipPathRegex: "^/api([/?].*)?$"
+      # /readyz is Backrest's own unauthenticated readiness route (backrest.go's
+      # unauthedMux), {"status":"READY"} once the operation log answers. Let
+      # through so the check below reaches Backrest instead of the login page.
+      skipPathRegex: "^/(api([/?].*)?|readyz)$"
   gatus:
-    - url: *url
+    - url: https://backrest.${CLUSTER_DOMAIN}/readyz
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == READY"

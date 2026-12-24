@@ -25,4 +25,5 @@ spec:
       interval: 1m
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == ok"
         - "[RESPONSE_TIME] < 1000"

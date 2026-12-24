@@ -18,9 +18,16 @@ spec:
       mode: "forward_single"
       externalHost: *url
   gatus:
+    # Neo4j's discovery document. Until the bolt HTTPRoute stops claiming the
+    # same hostname with no matches, Traefik sends this host to :7687, which
+    # answers every HTTP GET with an empty 200 -- the old `[STATUS] == 200`
+    # check was green over a browser that never loaded.
     - url: *url
+      headers:
+        Accept: application/json
       conditions:
         - "[STATUS] == 200"
+        - "has([BODY].bolt_routing) == true"
     - url: "tcp://${APP}.${CLUSTER_DOMAIN}:7687"
       interval: 30s
       conditions:

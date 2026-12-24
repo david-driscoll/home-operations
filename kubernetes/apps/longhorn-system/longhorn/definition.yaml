@@ -18,7 +18,10 @@ spec:
       mode: "forward_single"
       externalHost: *url
   gatus:
-    - url: *url
+    # The API root rather than the UI shell: JSON with `"id":"v1"` from the
+    # Longhorn manager itself.
+    - url: https://${APP}.${CLUSTER_DOMAIN}/v1
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].id == v1"
