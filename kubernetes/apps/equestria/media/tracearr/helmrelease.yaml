@@ -46,7 +46,7 @@ spec:
             image:
               repository: ghcr.io/connorgallopo/tracearr
               # No `v` prefix on this project's tags -- `v2.2.3` does not exist.
-              tag: 3.3.3@sha256:9c5e8eda9bf4e7578b5d46fc88a2d33394ec33aec29115d7aed5d18fc38f01cb
+              tag: 3.4.0@sha256:e40dd4576ff3278f8b2d134a7587745ecabce5d934780b5edb507da2dc47acea
             # Every variable in https://docs.tracearr.com/configuration/environment
             # is either set here, set in externalsecret.yaml, or deliberately
             # left at its default below. Media servers (Plex, Jellyfin, Emby)
