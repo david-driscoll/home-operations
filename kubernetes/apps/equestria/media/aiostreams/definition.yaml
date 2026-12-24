@@ -19,9 +19,13 @@ spec:
       # never comes through here: it reads the in-cluster Service.
       mode: forward_single
       externalHost: *url
+      # The health route alone ({"success":true,"detail":"OK"}), so the check
+      # below reaches the app instead of the authentik login page.
+      skipPathRegex: "^/api/v1/health$"
   gatus:
     - group: "Applications"
-      url: https://${APP}.${ROOT_DOMAIN}/api/v1/status
+      url: https://${APP}.${ROOT_DOMAIN}/api/v1/health
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].success == true"

@@ -12,6 +12,7 @@ import { addPolicyBindingToApplication } from "./authentik/extension-methods.ts"
 import { PROXY_TWIN_LABEL, type ProxyHostVariant, proxyHostTwins, twinSlug } from "./authentik/proxyHostTwins.ts";
 import { baoKvSecret, baoProvenance, oidcBaoPath } from "./bao.ts";
 import type { Roles } from "./constants.ts";
+import { outpostOnlyGatusChecks } from "./gatusOutpostCoverage.ts";
 import type { GlobalResources } from "./globals.ts";
 import { awaitOutput, clientIdPair } from "./helpers.ts";
 import { type RedirectUri, withNetbirdRedirectUris } from "./netbird/appRedirectUris.ts";
@@ -615,6 +616,16 @@ export class AuthentikApplicationManager extends pulumi.ComponentResource {
   }
 
   private addGatusInstances(definition: ApplicationDefinitionSchema, gatusDefinitions: GatusDefinition[]) {
+    const outpostOnly = outpostOnlyGatusChecks(definition, gatusDefinitions);
+    if (outpostOnly) {
+      pulumi.log.warn(
+        `Application "${definition.metadata.name}": no Gatus check on ${outpostOnly.host} (${outpostOnly.paths.join(", ")}) is let through by ` +
+          `skipPathRegex or asserts on [BODY]. Where the route applies the authentik outpost (authenticated-user), each one only ever sees ` +
+          `the login page, which answers 200 while the app is down. Let the app's health path through skipPathRegex and check it with a ` +
+          `[BODY] condition the login page cannot satisfy; a route without the outpost (local-user) needs only the [BODY] condition.`,
+        this,
+      );
+    }
     return this.cluster.apply(cluster => {
       return pulumi.all(
         gatusDefinitions.map((endpoint, i) => {

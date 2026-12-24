@@ -24,10 +24,15 @@ spec:
       externalHost: *url
   gatus:
     - group: "Applications"
-      url: *url
+      # Through the route-level `/api` + `?apikey` carve-out above, never the
+      # outpost: a deliberately wrong key gets LazyLibrarian's own JSON refusal
+      # (today {"Success": false, ... "API not enabled"}), which proves the app
+      # answers. `*url` went to the authentik login page and was always green.
+      url: https://${APP}.${ROOT_DOMAIN}/api?apikey=gatus&cmd=getVersion
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].Success == false"
       # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
       # This service is scaled to 0 between 01:00 and 07:00, so a failed check in
       # that window is expected rather than an incident. Gatus keeps checking and

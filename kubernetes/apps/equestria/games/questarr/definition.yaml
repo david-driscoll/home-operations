@@ -17,12 +17,16 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # Questarr's health route ({"status":"ok"}). Not /ping: Questarr is not a
+      # Servarr app, and /ping falls through to the SPA's index.html with a 200.
+      skipPathRegex: "^/api/health$"
   gatus:
     - group: "Applications"
-      url: https://${APP}.${ROOT_DOMAIN}/ping
+      url: https://${APP}.${ROOT_DOMAIN}/api/health
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == ok"
       # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
       # This service is scaled to 0 between 01:00 and 07:00, so a failed check in
       # that window is expected rather than an incident. Gatus keeps checking and

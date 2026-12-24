@@ -16,15 +16,18 @@ spec:
   authentik:
     proxy:
       # No API carve-out: the only machine client (AIOStreams) uses the
-      # in-cluster Service, never this hostname.
+      # in-cluster Service, never this hostname. The health route alone is let
+      # through, so the check below reaches the app instead of the login page.
       mode: forward_single
       externalHost: *url
+      skipPathRegex: "^/api/health$"
   gatus:
     - group: "Applications"
       url: https://${APP}.${ROOT_DOMAIN}/api/health
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == ok"
       # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
       maintenance-windows:
         - start: "01:00"

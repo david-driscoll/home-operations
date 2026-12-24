@@ -31,6 +31,8 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # The readiness probe below, and nothing else of the API.
+      skipPathRegex: "^/api/v1/system/ready$"
   gatus:
     - group: "Applications"
       # [AllowAnonymous] readiness probe (SystemController.GetReady): 200 once
@@ -39,3 +41,4 @@ spec:
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == ready"

@@ -17,10 +17,14 @@ spec:
     proxy:
       mode: forward_single
       externalHost: *url
-      skipPathRegex: "^/api([/?].*)?$"
+      # /api for API clients (Prowlarr checks the key itself); /ping, Servarr's
+      # anonymous health route, so the check below reaches the app. With /api
+      # alone the /ping check went to the authentik login page and stayed green.
+      skipPathRegex: "^/(api([/?].*)?|ping)$"
   gatus:
     - group: "Applications"
       url: https://${APP}.${ROOT_DOMAIN}/ping
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == OK"

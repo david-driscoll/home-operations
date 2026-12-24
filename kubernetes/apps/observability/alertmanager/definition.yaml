@@ -17,9 +17,12 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
-      skipPathRegex: "^/api([/?].*)?$"
+      # /api for API clients; /-/ready so the check below reaches Alertmanager
+      # instead of the authentik login page.
+      skipPathRegex: "^/(api([/?].*)?|-/ready)$"
   gatus:
-    - url: *url
+    - url: https://alertmanager.${ROOT_DOMAIN}/-/ready
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY] == pat(OK*)"

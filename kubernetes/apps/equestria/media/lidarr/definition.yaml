@@ -17,10 +17,13 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
-  #     skipPathRegex: "^/api([/?].*)?$"
+      # Servarr's anonymous /ping ({"status":"OK"}) only -- not the API -- so
+      # the check below reaches the app instead of the authentik login page.
+      skipPathRegex: "^/ping$"
   gatus:
     - group: "Applications"
       url: https://${APP}.${ROOT_DOMAIN}/ping
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == OK"

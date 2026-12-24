@@ -23,9 +23,15 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # Gradio has no health route; its API endpoints run jobs, and /config is
+      # ~600 KB. Its generated theme stylesheet (~20 KB) proves the server
+      # answers, so the check below reaches the app instead of the login page.
+      skipPathRegex: "^/theme\\.css$"
   gatus:
     - group: "Applications"
-      url: *url
+      url: https://${APP}.${ROOT_DOMAIN}/theme.css
       method: GET
       conditions:
         - "[STATUS] == 200"
+        # A stylesheet, not an HTML page (which is what the login page is).
+        - "[BODY] != pat(*<html*)"

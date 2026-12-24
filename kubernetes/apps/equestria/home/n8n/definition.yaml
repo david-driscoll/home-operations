@@ -18,9 +18,15 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # Readiness only -- {"status":"ok"} once the database is connected and
+      # migrated. Without the carve-out the check below follows the outpost's
+      # redirect to the authentik login page, which answers 200, and stayed
+      # green through the whole 2026-12-23 crash loop.
+      skipPathRegex: "^/healthz(/readiness)?$"
   gatus:
     - group: "Applications"
-      url: *url
+      url: https://${APP}.${ROOT_DOMAIN}/healthz/readiness
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == ok"
