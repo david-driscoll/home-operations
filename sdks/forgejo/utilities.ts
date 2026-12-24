@@ -101,7 +101,7 @@ export async function getPackage(): Promise<string | undefined> {
 		baseProviderVersion: "1.5.1",
 		baseProviderDownloadUrl: "",
 		packageName: "forgejo",
-		packageVersion: "1.7.0",
-		base64Parameter: "eyJyZW1vdGUiOnsidXJsIjoicmVnaXN0cnkudGVycmFmb3JtLmlvL3N2YWxhYnMvZm9yZ2VqbyIsInZlcnNpb24iOiIxLjcuMCJ9fQ==",
+		packageVersion: "1.7.1",
+		base64Parameter: "eyJyZW1vdGUiOnsidXJsIjoicmVnaXN0cnkudGVycmFmb3JtLmlvL3N2YWxhYnMvZm9yZ2VqbyIsInZlcnNpb24iOiIxLjcuMSJ9fQ==",
 	});
 }
