@@ -21,7 +21,7 @@ uv = "0.14.0"
 # APM, from PyPI rather than the repo's `github:microsoft/apm`: that release
 # binary needs glibc 2.38 and this image is bookworm (2.36). Installs
 # ./apm.yml at user scope -- see ./apm-refresh.sh.
-"pipx:apm-cli" = "1.0.0"
+"pipx:apm-cli" = "1.0.1"
 "npm:@anthropic-ai/claude-code" = { version = "2.1.355", allow_builds = true }
 "npm:@openai/codex" = "0.179.0"
 # Paseo's `copilot` provider. No lifecycle scripts (the native binary comes
