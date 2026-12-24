@@ -9,7 +9,12 @@ module.exports = {
                 // the hook shares n8n's module instances -- above all the DI
                 // Container, whose registry is per module instance.
                 const fromN8n = id => require(require.resolve(id, { paths: [n8nDir] }));
-                const { hash } = fromN8n("bcryptjs");
+                // n8n >= 3.8 dropped bcryptjs from its runtime dependencies (it is a
+                // devDependency of the cli package now); the runtime copy belongs to
+                // @n8n/backend-services, whose PasswordUtility does the hashing. Resolve
+                // it from there -- under pnpm it only sits beside that package.
+                const servicesDir = dirname(require.resolve("@n8n/backend-services", { paths: [n8nDir] }));
+                const { hash } = require(require.resolve("bcryptjs", { paths: [servicesDir] }));
                 const { Container } = fromN8n("@n8n/di");
                 const { UserRepository } = fromN8n("@n8n/db");
                 const { issueCookie } = require(resolve(n8nDir, "auth/jwt"));

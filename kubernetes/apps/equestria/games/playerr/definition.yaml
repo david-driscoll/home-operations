@@ -17,12 +17,17 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # Playerr has no health route and no login of its own, and its SPA answers
+      # 200 for any unknown path. The platform list is hard-coded in
+      # PlatformController.GetAll, so letting it through discloses nothing.
+      skipPathRegex: "^/api/v3/platform$"
   gatus:
     - group: "Applications"
-      url: https://${APP}.${ROOT_DOMAIN}/
+      url: https://${APP}.${ROOT_DOMAIN}/api/v3/platform
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY][0].slug == pc"
       # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
       # This service is scaled to 0 between 01:00 and 07:00, so a failed check in
       # that window is expected rather than an incident. Gatus keeps checking and

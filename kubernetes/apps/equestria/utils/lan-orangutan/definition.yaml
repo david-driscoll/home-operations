@@ -22,9 +22,14 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # The logo upstream's own Docker HEALTHCHECK fetches: served without auth
+      # (internal/cli/serve.go), so the check below reaches the app instead of
+      # the authentik login page.
+      skipPathRegex: "^/static/orangutan\\.svg$"
   gatus:
     - group: "Applications"
-      url: *url
+      url: https://${APP}.${ROOT_DOMAIN}/static/orangutan.svg
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY] == pat(<svg*)"

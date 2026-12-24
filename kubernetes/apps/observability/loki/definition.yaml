@@ -17,8 +17,12 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # The readiness endpoint alone, so the check below reaches Loki instead of
+      # the authentik login page.
+      skipPathRegex: "^/ready$"
   gatus:
     - url: https://loki.${ROOT_DOMAIN}/ready
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY] == pat(ready*)"

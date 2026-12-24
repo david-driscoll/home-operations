@@ -17,12 +17,17 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # Kapowarr has no anonymous health route. /api/system/about checks the
+      # API key itself, so without one it answers 401 {"error":"ApiKeyInvalid"}
+      # from the app -- proof the app is serving, with nothing disclosed.
+      skipPathRegex: "^/api/system/about$"
   gatus:
     - group: "Applications"
-      url: https://${APP}.${ROOT_DOMAIN}/
+      url: https://${APP}.${ROOT_DOMAIN}/api/system/about
       method: GET
       conditions:
-        - "[STATUS] == 200"
+        - "[STATUS] == 401"
+        - "[BODY].error == ApiKeyInvalid"
       # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
       # This service is scaled to 0 between 01:00 and 07:00, so a failed check in
       # that window is expected rather than an incident. Gatus keeps checking and

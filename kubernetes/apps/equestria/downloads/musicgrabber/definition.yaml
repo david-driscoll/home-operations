@@ -20,12 +20,18 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # MusicGrabber has no health route and runs with its own login off, so
+      # any API path let through would be open. One static script instead, so
+      # the check below reaches the app instead of the authentik login page.
+      skipPathRegex: "^/static/theme\\.js$"
   gatus:
     - group: "Applications"
-      url: *url
+      url: https://${APP}.${ROOT_DOMAIN}/static/theme.js
       method: GET
       conditions:
         - "[STATUS] == 200"
+        # A script, not an HTML page (which is what the login page is).
+        - "[BODY] != pat(*<html*)"
       # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
       # This service is scaled to 0 overnight, so a failed check in that window
       # is expected rather than an incident.

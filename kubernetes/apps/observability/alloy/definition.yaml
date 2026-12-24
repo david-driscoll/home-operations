@@ -17,9 +17,12 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
-      skipPathRegex: "^/api([/?].*)?$"
+      # /api as before; /-/ready so the check below reaches Alloy instead of the
+      # authentik login page.
+      skipPathRegex: "^/(api([/?].*)?|-/ready)$"
   gatus:
-    - url: *url
+    - url: https://alloy.${CLUSTER_DOMAIN}/-/ready
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY] == pat(*is ready*)"

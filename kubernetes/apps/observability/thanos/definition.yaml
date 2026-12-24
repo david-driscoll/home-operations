@@ -17,9 +17,12 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
-      skipPathRegex: "^/api([/?].*)?$"
+      # /api for query clients; /-/ready so the check below reaches Thanos
+      # instead of the authentik login page.
+      skipPathRegex: "^/(api([/?].*)?|-/ready)$"
   gatus:
-    - url: https://thanos.${ROOT_DOMAIN}
+    - url: https://thanos.${ROOT_DOMAIN}/-/ready
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY] == pat(OK*)"

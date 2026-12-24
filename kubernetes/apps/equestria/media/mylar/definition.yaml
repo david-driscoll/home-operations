@@ -17,13 +17,19 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
-  #     skipPathRegex: "^/api([/?].*)?$"
+      # One static stylesheet, served by Mylar itself without a login, so the
+      # check below reaches the app instead of the authentik login page. Mylar
+      # has no anonymous health route, and its single `/api` path cannot be let
+      # through for one command without opening the whole key-checked API.
+      skipPathRegex: "^/css/style\\.css$"
   gatus:
     - group: "Applications"
-      url: https://${APP}.${ROOT_DOMAIN}/
+      url: https://${APP}.${ROOT_DOMAIN}/css/style.css
       method: GET
       conditions:
         - "[STATUS] == 200"
+        # A stylesheet, not an HTML page (which is what the login page is).
+        - "[BODY] != pat(*<html*)"
       # Nightly Low Power shed (docs/cluster-consolidation/24-power-states.md).
       # This service is scaled to 0 between 01:00 and 07:00, so a failed check in
       # that window is expected rather than an incident. Gatus keeps checking and

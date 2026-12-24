@@ -17,10 +17,16 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
-  #     skipPathRegex: "^/api([/?].*)?$"
+      # One static stylesheet, served by SABnzbd itself without a login, so the
+      # check below reaches the app instead of the authentik login page. Not
+      # `/api?mode=version`: authentik matches the path alone, so letting that
+      # through would open the whole key-checked API past the outpost.
+      skipPathRegex: "^/staticcfg/css/style\\.css$"
   gatus:
     - group: "Applications"
-      url: https://${APP}.${ROOT_DOMAIN}/api?mode=version
+      url: https://${APP}.${ROOT_DOMAIN}/staticcfg/css/style.css
       method: GET
       conditions:
         - "[STATUS] == 200"
+        # A stylesheet, not an HTML page (which is what the login page is).
+        - "[BODY] != pat(*<html*)"
