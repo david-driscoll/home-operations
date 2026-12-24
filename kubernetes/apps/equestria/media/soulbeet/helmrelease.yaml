@@ -1,0 +1,351 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# Soulbeet: player and library manager built on Navidrome and beets.
+# https://github.com/terry90/soulbeet (docs/configuration.md, docs/sso.md)
+#
+# -- How it shares the family Navidrome -------------------------------------
+#
+# Soulbeet gives every listener a folder of their own, /music/<username>, and
+# creates a Navidrome library for it through an admin service account. It maps
+# its paths to Navidrome's by treating Library 1's parent as the shared root,
+# so BOTH pods must see the same tree:
+#
+#   /music                 truenas-media `soulbeet/`  (Soulbeet rw, Navidrome ro)
+#   /music/<username>      one Navidrome library per listener, made by Soulbeet
+#   /music/_default        truenas-media `music` -- Lidarr's library, Navidrome's
+#                          Library 1 -- mounted read-only INSIDE that tree
+#
+# Library 1 was /music until this app arrived. See ../navidrome/helmrelease.yaml
+# for why the move keeps stars, plays and playlists.
+#
+# The catch, and the reason for the library-guard controller below: for a
+# non-admin Navidrome user whose ONLY library is Library 1, Soulbeet's library
+# sync (api/src/core/navidrome_libraries.rs, desired_user_library_ids) replaces
+# it with their personal one -- the family library would vanish from that
+# person's Navidrome. A user who already has Library 1 PLUS their personal
+# library is left alone. The guard puts Library 1 back within 5 minutes, after
+# which Soulbeet sees nothing to change.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app soulbeet
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 1h
+  driftDetection:
+    mode: enabled
+  timeout: 10m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: -1
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: -1
+      strategy: rollback
+  rollback:
+    force: true
+    cleanupOnFail: true
+    recreate: true
+  uninstall:
+    keepHistory: false
+  values:
+    fullnameOverride: *app
+    controllers:
+      app:
+        annotations:
+          reloader.stakater.com/auto: "true"
+          # Always up, like Navidrome: Soulbeet's apps play through it.
+          downscaler/exclude: "true"
+        # SQLite on a RWO volume: never two pods at once.
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              # Docker Hub is the only published registry. `-full`: cover art,
+              # lyrics, ReplayGain, Last.fm genres, the YouTube Music source and
+              # local Sonic analysis. v1.0.0 is still in beta.
+              repository: docker.io/docccccc/soulbeet
+              tag: v1.0.0-beta-5-full@sha256:91728b4eeb6fb746712f9d64b16e63e92077a5d99753f1a0d2d88dda6f4a814a
+              pullPolicy: IfNotPresent
+            envFrom:
+              - secretRef:
+                  name: ${APP}-env
+            # docs/configuration.md and docs/sso.md upstream.
+            env:
+              TZ: ${TIMEZONE}
+              PORT: &port 9765
+              IP: 0.0.0.0
+              RUST_LOG: info
+              # Image default, spelled out: on the volsync volume.
+              DATABASE_URL: sqlite:/data/soulbeet.db
+              # The SAME path slskd saves to (SLSKD_DOWNLOADS_DIR there).
+              DOWNLOAD_PATH: /downloads
+              # Unset on purpose. PUBLIC_URL pins one address, which would break
+              # sign-in on the tailnet host; unset, Soulbeet reads Traefik's
+              # X-Forwarded-Host/-Proto (TRUST_PROXY_HEADERS, default true).
+              # PUBLIC_URL: ""
+
+              # -- Navidrome. In-cluster, past Traefik and authentik.
+              NAVIDROME_URL: http://navidrome.${NAMESPACE}.svc.cluster.local:4533
+              # Where Soulbeet sees Library 1. Same path as Navidrome, so the
+              # mapping described at the top is the identity.
+              NAVIDROME_MUSIC_PATH: /music/_default
+              # Listeners who signed in with OIDC have no Navidrome password
+              # here; Soulbeet calls Navidrome as them with this header instead,
+              # and Navidrome's ExtAuth (ND_EXTAUTH_USERHEADER) honours it --
+              # creating the Navidrome user if they never opened Navidrome. It is
+              # trusted because the Soulbeet pod is inside ND_EXTAUTH_TRUSTEDSOURCES;
+              # ../navidrome/ciliumnetworkpolicy.yaml is what admits it.
+              NAVIDROME_PROXY_USER_HEADER: X-authentik-username
+
+              # -- slskd. SLSKD_URL is seeded into the DB on first start only.
+              SLSKD_URL: http://slskd.${NAMESPACE}.svc.cluster.local:5030
+
+              # -- Accounts. authentik decides who gets in (friends, family in
+              # ./definition.yaml); everyone it lets through gets a plain account
+              # on first sign-in. Nobody self-registers with a password.
+              REGISTRATION: admin
+              OIDC_AUTO_REGISTER: "true"
+              # A first sign-in joins an existing plain account of that name.
+              # Safe here: names come only from authentik, which is also where
+              # the Navidrome usernames come from. Admin accounts are never
+              # joined this way.
+              OIDC_LINK_BY_USERNAME: "true"
+              OIDC_PROVIDER_NAME: authentik
+              OIDC_USERNAME_CLAIM: preferred_username
+
+              # -- MCP (OAuth 2.1, per user) at /mcp. LAN and tailnet only,
+              # like the rest of the app: no public route.
+              MCP: "on"
+
+              # -- :full extras. One analysis worker, at nice 15; it yields to
+              # downloads and imports.
+              SONIC: "true"
+              SOULBEET_SONIC_WORKERS: "1"
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec: &spec
+                  httpGet:
+                    path: /healthz
+                    port: *port
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *probes
+              # Migrations and the first Navidrome library sync run at startup.
+              startup:
+                <<: *probes
+                spec:
+                  <<: *spec
+                  periodSeconds: 10
+                  failureThreshold: 30
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 568
+              runAsGroup: 568
+              allowPrivilegeEscalation: false
+              # Distroless, and HOME=/tmp: /data, the media mounts and the /tmp
+              # emptyDir are everything it writes.
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+              limits:
+                # onnxruntime plus the Sonic models while analysing, ffmpeg for
+                # ReplayGain. Upstream publishes no figure; revisit after a week.
+                memory: 4Gi
+        initContainers:
+          # Creates the folders the mounts below need, as 568, before the app
+          # container starts. `soulbeet/_default` matters most: it is the
+          # mountpoint for Lidarr's library inside the read-only `soulbeet/`
+          # mount, here AND in Navidrome (which has the same initContainer).
+          init-dirs:
+            image: &guard-image
+              repository: alpine/k8s
+              tag: 1.38.0@sha256:458c9a0c7d1d2b41405b932f03a55d0564b303d29ef65b6e7fbfdd0c989b47a9
+              pullPolicy: IfNotPresent
+            command:
+              - /bin/sh
+              - -c
+              - mkdir -p /media/soulbeet/_default /media/downloads/soulseek
+            securityContext: &init-security
+              runAsNonRoot: true
+              runAsUser: 568
+              runAsGroup: 568
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources: &init-resources
+              requests:
+                cpu: 10m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+
+      # -- Library guard: every 5 minutes, give Library 1 back to any non-admin
+      # Navidrome user who lost it (see the header). Idempotent: a user who has
+      # it is skipped, and Soulbeet leaves [1, personal] alone. Admins are
+      # skipped because Navidrome refuses library assignments for them (they
+      # see every library anyway).
+      #
+      # `$$` is Flux's escape for a literal dollar (postBuild envsubst).
+      library-guard:
+        type: cronjob
+        annotations:
+          downscaler/exclude: "true"
+        cronjob:
+          schedule: "*/5 * * * *"
+          concurrencyPolicy: Forbid
+          successfulJobsHistory: 1
+          failedJobsHistory: 3
+          backoffLimit: 1
+          ttlSecondsAfterFinished: 3600
+        pod:
+          restartPolicy: Never
+          securityContext:
+            # alpine/k8s has no user 568 entry and wants a writable HOME.
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+        containers:
+          app:
+            image: *guard-image
+            env:
+              HOME: /tmp
+              NAVIDROME_URL: http://navidrome.${NAMESPACE}.svc.cluster.local:4533
+              NAVIDROME_ADMIN_USER:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-env
+                    key: NAVIDROME_ADMIN_USER
+              NAVIDROME_ADMIN_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-env
+                    key: NAVIDROME_ADMIN_PASSWORD
+            command:
+              - /bin/sh
+              - -c
+              - |
+                set -eu
+                base="$${NAVIDROME_URL}"
+                login="$$(jq -n --arg u "$${NAVIDROME_ADMIN_USER}" --arg p "$${NAVIDROME_ADMIN_PASSWORD}" '{username: $$u, password: $$p}')"
+                token="$$(curl -fsS --retry 3 -H 'Content-Type: application/json' -d "$${login}" "$${base}/auth/login" | jq -er .token)"
+                auth="X-ND-Authorization: Bearer $${token}"
+                # Native API, admin only. Each user carries its `libraries`.
+                curl -fsS -H "$${auth}" "$${base}/api/user?_start=0&_end=100000" \
+                  | jq -c '.[] | select(.isAdmin | not)
+                           | ([.libraries[]?.id]) as $$ids
+                           | select(($$ids | index(1)) == null)
+                           | {id, userName, libraryIds: ([1] + $$ids)}' \
+                  | while read -r user; do
+                      id="$$(printf '%s' "$${user}" | jq -r .id)"
+                      name="$$(printf '%s' "$${user}" | jq -r .userName)"
+                      body="$$(printf '%s' "$${user}" | jq -c '{libraryIds}')"
+                      curl -fsS -X PUT -H "$${auth}" -H 'Content-Type: application/json' \
+                        -d "$${body}" "$${base}/api/user/$${id}/library" >/dev/null
+                      echo "restored Library 1 for $${name}: $${body}"
+                    done
+                echo "library guard: done"
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 65534
+              runAsGroup: 65534
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+        fsGroupChangePolicy: OnRootMismatch
+        # Same groups lidarr runs with, so whatever it writes under music/ is
+        # readable here and what Soulbeet writes is readable by Navidrome.
+        supplementalGroups: [44, 109, 10000]
+        seccompProfile: { type: RuntimeDefault }
+
+    service:
+      app:
+        controller: app
+        type: ClusterIP
+        ports:
+          http:
+            port: *port
+
+    persistence:
+      data:
+        existingClaim: ${APP}
+        advancedMounts:
+          app:
+            app:
+              - path: /data
+      tmp:
+        type: emptyDir
+        sizeLimit: 4Gi
+        globalMounts:
+          - path: /tmp
+      truenas-media:
+        existingClaim: truenas-media
+        advancedMounts:
+          app:
+            app:
+              # Listener folders. Read-write: beets moves files in, Soulbeet
+              # hardlinks tracks shared between listeners.
+              - path: /music
+                subPath: soulbeet
+              # Lidarr's library, nested read-only. Soulbeet never writes it
+              # (Lidarr owns it); it reads it so Endless and Sonic analyse local
+              # files instead of streaming every track through Navidrome.
+              - path: /music/_default
+                subPath: music
+                readOnly: true
+              - path: /downloads
+                subPath: downloads/soulseek
+            # The share root, for init-dirs only.
+            init-dirs:
+              - path: /media
+
+    route:
+      internal:
+        parentRefs:
+          - name: internal
+            namespace: network
+            kind: Gateway
+        hostnames:
+          - "${APP}.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          # Network gate only: Soulbeet authenticates (OIDC) itself. WebSockets
+          # (/api/ws/connect, /api/downloads/updates) and MCP's event streams
+          # pass through Traefik as-is.
+          - backendRefs:
+              - identifier: app
+                port: *port
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: local-user

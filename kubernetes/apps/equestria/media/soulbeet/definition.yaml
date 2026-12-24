@@ -1,0 +1,47 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/david-driscoll/home-operations/refs/heads/main/schemas/definition.schema.json
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: Soulbeet
+  category: Applications
+  description: Music player and manager on top of Navidrome; finds missing tracks on Soulseek and tags them with beets
+  url: &url https://${APP}.${ROOT_DOMAIN}
+  # Not in homarr-labs/dashboard-icons; upstream's own app icon.
+  icon: https://raw.githubusercontent.com/terry90/soulbeet/master/web/assets/icon-192.png
+  access_policy:
+    groups:
+      # The same people as Navidrome: every listener here is a Navidrome user,
+      # matched by username.
+      - friends
+      - family
+  authentik:
+    # Native OIDC, no forward auth in front: the Android and desktop apps and
+    # MCP clients cannot follow an authentik redirect. The callback comes back
+    # to whichever host the sign-in started on (OIDC_REDIRECT_URL is unset), so
+    # both are allowed.
+    oauth2:
+      clientType: confidential
+      allowedRedirectUris:
+        - url: "https://${APP}.${ROOT_DOMAIN}/api/auth/oidc/callback"
+        - url: "https://${APP}.${TAILSCALE_DOMAIN}/api/auth/oidc/callback"
+      propertyMappings:
+        - email
+        - openid
+        - profile
+      # Soulbeet takes the username from the ID token (OIDC_USERNAME_CLAIM,
+      # preferred_username). It has to be the authentik username, which is what
+      # the Navidrome accounts are named after (X-authentik-username, ExtAuth).
+      includeClaimsInIdToken: true
+      subMode: user_email
+  gatus:
+    - group: "Applications"
+      # No authentik in front, so /healthz is reachable as-is: 200 "ok" when the
+      # server runs and its DB answers within 2s.
+      url: https://${APP}.${ROOT_DOMAIN}/healthz
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
+        - "[BODY] == ok"

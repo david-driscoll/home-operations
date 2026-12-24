@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/david-driscoll/home-operations/refs/heads/main/schemas/definition.schema.json
+apiVersion: driscoll.dev/v1
+kind: ApplicationDefinition
+metadata:
+  name: ${APP}
+spec:
+  name: slskd
+  category: Media Management
+  description: Soulseek client that media/soulbeet downloads through
+  url: &url https://${APP}.${ROOT_DOMAIN}
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/slskd.svg
+  access_policy:
+    groups:
+      # The raw Soulseek client: searches, transfers, the shared-folder view.
+      # Listeners use Soulbeet, so this stays with the people who run media.
+      - media-managers
+  authentik:
+    # Proxy, not oauth2: slskd has no OIDC. Its own login is off
+    # (SLSKD_NO_AUTH), so authentik is the only gate for browsers and
+    # ./ciliumnetworkpolicy.yaml is the gate for everything else.
+    proxy:
+      mode: "forward_single"
+      externalHost: *url
+      # The health check below must reach slskd, not the authentik login page.
+      skipPathRegex: "^/health$"
+  gatus:
+    - group: "Applications"
+      url: https://${APP}.${ROOT_DOMAIN}/health
+      method: GET
+      conditions:
+        - "[STATUS] == 200"
+        - "[BODY] == Healthy"

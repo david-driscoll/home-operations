@@ -1,0 +1,216 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# slskd: the Soulseek client behind media/soulbeet. Soulbeet drives it over the
+# API (SLSKD_URL / SLSKD_API_KEY in Soulbeet's externalsecret.yaml), then picks
+# the finished files up from downloads/soulseek, tags them with beets and moves
+# them into each listener's folder under truenas-media `soulbeet/`.
+#
+# Nothing is shared to the Soulseek network (no SLSKD_SHARED_DIR). Many peers
+# refuse uploads to users who share nothing; sharing the library read-only is a
+# deliberate follow-up decision, not a default.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app slskd
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 1h
+  driftDetection:
+    mode: enabled
+  timeout: 10m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: -1
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: -1
+      strategy: rollback
+  rollback:
+    force: true
+    cleanupOnFail: true
+    recreate: true
+  uninstall:
+    keepHistory: false
+  values:
+    fullnameOverride: *app
+    controllers:
+      app:
+        annotations:
+          reloader.stakater.com/auto: "true"
+          # Kept up with media/soulbeet, which stays up all night: its 1-tap
+          # "Acquire & Play" falls through to Soulseek, and a queued transfer
+          # dies with the pod.
+          downscaler/exclude: "true"
+        # SQLite under /app on a RWO volume: never two pods at once.
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/slskd/slskd
+              tag: 0.26.2@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
+              pullPolicy: IfNotPresent
+            envFrom:
+              - secretRef:
+                  name: ${APP}-env
+            # Every option is also an env var: https://github.com/slskd/slskd/blob/master/docs/config.md
+            env:
+              TZ: ${TIMEZONE}
+              SLSKD_HTTP_PORT: &port 5030
+              SLSKD_SLSK_LISTEN_PORT: &port-slsk 50300
+              SLSKD_APP_DIR: /app
+              # The SAME path media/soulbeet mounts as DOWNLOAD_PATH, so a file
+              # slskd reports is where Soulbeet looks for it.
+              SLSKD_DOWNLOADS_DIR: /downloads
+              # Off the volsync volume, and outside /downloads so Soulbeet never
+              # sees a half-written file.
+              SLSKD_INCOMPLETE_DIR: /incomplete
+              # Login off: authentik (./definition.yaml) gates browsers and
+              # ./ciliumnetworkpolicy.yaml gates everything else. One login, not two.
+              SLSKD_NO_AUTH: "true"
+              # The options page cannot write slskd.yml: env above is the config.
+              SLSKD_REMOTE_CONFIGURATION: "false"
+              SLSKD_NO_VERSION_CHECK: "true"
+              SLSKD_NO_LOGO: "true"
+              # Group-writable, so whatever runs as group 568 can move the files.
+              SLSKD_UMASK: "0002"
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec: &spec
+                  httpGet:
+                    path: /health
+                    port: *port
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness: *probes
+              startup:
+                <<: *probes
+                spec:
+                  <<: *spec
+                  periodSeconds: 10
+                  failureThreshold: 30
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 568
+              runAsGroup: 568
+              allowPrivilegeEscalation: false
+              # .NET extracts into /.net, which the image leaves writable (777).
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+        initContainers:
+          # Creates the two subPaths as 568 before the app container mounts
+          # them. Left to kubelet, a missing subPath is created as root on the
+          # node, which the NFS export may squash or leave root-owned.
+          init-dirs:
+            image:
+              repository: ghcr.io/slskd/slskd
+              tag: 0.26.2@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
+              pullPolicy: IfNotPresent
+            command:
+              - /bin/sh
+              - -c
+              - mkdir -p /media/downloads/soulseek /media/downloads/soulseek-incomplete
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 568
+              runAsGroup: 568
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+        fsGroupChangePolicy: OnRootMismatch
+        # Same groups lidarr runs with, so files land with ownership the rest
+        # of the media stack can read and move.
+        supplementalGroups: [44, 109, 10000]
+        seccompProfile: { type: RuntimeDefault }
+
+    service:
+      app:
+        controller: app
+        type: ClusterIP
+        ports:
+          http:
+            port: *port
+      # Inbound Soulseek peer connections. ${SLSKD_IP} lives in
+      # kubernetes/flux/meta/cluster-secrets.sops.yaml beside ${QBITTORRENT_IP};
+      # the WAN port forward to it (TCP 50300) is set on the UniFi gateway by
+      # hand, like qBittorrent's.
+      soulseek:
+        controller: app
+        type: LoadBalancer
+        loadBalancerIP: "${SLSKD_IP}"
+        ports:
+          soulseek:
+            port: *port-slsk
+            protocol: TCP
+            targetPort: *port-slsk
+
+    persistence:
+      app:
+        existingClaim: ${APP}
+        globalMounts:
+          - path: /app
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+      truenas-media:
+        existingClaim: truenas-media
+        advancedMounts:
+          app:
+            app:
+              - path: /downloads
+                subPath: downloads/soulseek
+              - path: /incomplete
+                subPath: downloads/soulseek-incomplete
+            # The share root, for init-dirs only.
+            init-dirs:
+              - path: /media
+
+    route:
+      internal:
+        parentRefs:
+          - name: internal
+            namespace: network
+            kind: Gateway
+        hostnames:
+          - "${APP}.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: authenticated-user

@@ -82,6 +82,9 @@ extend-ignore-re = [
   # reads as a misspelt "AND". A regex rather than an extend-words entry for
   # `ND`, so a bare "nd" in prose is still caught.
   "\\bND_[A-Z_]*",
+  # Navidrome's native-API auth header (consts.UIAuthorizationHeader), sent by
+  # media/soulbeet's library-guard CronJob.
+  "X-ND-Authorization",
   # Tdarr's own field name, misspelled upstream (FlowHelpers' IffmpegCommand):
   # docs/kubernetes/assets/tdarr/stream-policy.cjs pushes onto
   # `ffmpegCommand.overallOuputArguments`. "Correcting" it writes to a field
