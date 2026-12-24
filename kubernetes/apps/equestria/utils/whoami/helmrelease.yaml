@@ -61,6 +61,46 @@ spec:
           - "whoami.${CLUSTER_DOMAIN}"
         kind: HTTPRoute
         rules:
+          # THE GATUS RULE: `GET /` with a `Gatus/` user agent only, the rule
+          # below minus the authentik outpost (local-user is error-pages +
+          # internal-network; authenticated-user adds the outpost between them).
+          # Without it the probe meets the outpost first and gets the login
+          # page, never reaching Sablier, so the definition's check proved only
+          # that authentik was up.
+          #
+          # Safe because Sablier still runs last and `ignoreUserAgent:
+          # ["^Gatus/"]` short-circuits every request this rule can match: it
+          # answers "request with user agent ignored" and never wakes the
+          # Deployment, so faking the header gains a stranger nothing. Exact
+          # path + header match outranks the catch-all rule under Gateway API
+          # precedence, whatever the order here.
+          - matches:
+              - path:
+                  type: Exact
+                  value: /
+                headers:
+                  - name: User-Agent
+                    type: RegularExpression
+                    value: "^Gatus/"
+            backendRefs:
+              - identifier: main
+                port: *httpPort
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: crowdsec-bouncer
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: local-user
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: sablier-${APP}
           - backendRefs:
               - identifier: main
                 port: *httpPort

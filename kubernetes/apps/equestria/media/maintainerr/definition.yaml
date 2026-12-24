@@ -23,3 +23,5 @@ spec:
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].status == ok"
+        - "[BODY].database == ok"

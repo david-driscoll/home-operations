@@ -20,12 +20,19 @@ spec:
     proxy:
       mode: "forward_single"
       externalHost: *url
+      # The web UI has no health route, and its /api proxies the Garage admin
+      # API with the admin token (its own auth is off), so none of that can be
+      # let through. Its static PWA manifest can: JSON, nothing in it.
+      skipPathRegex: "^/site\\.webmanifest$"
   gatus:
-    # The UI through the whole chain: traefik -> forward-auth -> webui.
-    - url: *url
+    # The UI through the whole chain: traefik -> forward-auth -> webui. Plain
+    # `*url` only ever reached the authentik login page (a 200); the manifest
+    # is let through above, and the [BODY] condition fails on the login page.
+    - url: https://garage.${CLUSTER_DOMAIN}/site.webmanifest
       method: GET
       conditions:
         - "[STATUS] == 200"
+        - "[BODY].display == standalone"
     # This node's own S3 endpoint, through traefik with its LE cert. The
     # request is deliberately unsigned, so Garage answers an S3 error — which
     # is a PASS here. The assertion is only that something behind traefik

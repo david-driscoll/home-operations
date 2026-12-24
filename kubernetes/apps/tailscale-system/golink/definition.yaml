@@ -24,3 +24,5 @@ spec:
       method: GET
       conditions:
         - "[STATUS] == 200"
+        # golink's page title is "<shortname>/" (tmpl/base.html: {{go}}/).
+        - "[BODY] == pat(*<title>go/</title>*)"
