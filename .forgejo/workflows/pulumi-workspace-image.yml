@@ -54,7 +54,7 @@ jobs:
     # MUST be the version in images/pulumi-workspace/Dockerfile's FROM line,
     # which the first step checks. Renovate bumps both in one branch.
     container:
-      image: ghcr.io/pulumi/pulumi-nodejs:3.282.0@sha256:1f675050bc0826d1293948673a4da0ab8495312385a42bcc74a373c2cdd73a4c
+      image: ghcr.io/pulumi/pulumi-nodejs:3.283.0@sha256:f84dab35f1330fa9c6c3229c2a1d61ea5bb8db94912da8c1fc7fd278ce3f2c41
     env:
       PULUMI_SKIP_UPDATE_CHECK: "true"
       # The account that owns the image (stacks/system/forgejo-github-mirror.ts).
