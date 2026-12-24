@@ -41,7 +41,7 @@ packages:
   forgejo:
     source: terraform-provider
     version: 1.5.1
-    parameters: [registry.terraform.io/svalabs/forgejo, 1.7.0]
+    parameters: [registry.terraform.io/svalabs/forgejo, 1.7.1]
   coderd:
     source: terraform-provider
     version: 1.5.1
