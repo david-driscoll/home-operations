@@ -64,7 +64,7 @@ export class RepositoryWebhook extends pulumi.CustomResource {
      */
     declare public /*out*/ readonly createdAt: pulumi.Output<string>;
     /**
-     * List of events which trigger the webhook.
+     * List of events which trigger the webhook. Changing <span pulumi-lang-nodejs="`package`" pulumi-lang-dotnet="`Package`" pulumi-lang-go="`package`" pulumi-lang-python="`package`" pulumi-lang-yaml="`package`" pulumi-lang-java="`package`" pulumi-lang-hcl="`package`">`package`</span>, `action_run_*` or `workflow_*` events forces a new resource to be created, because the Forgejo API does not update these events in place. **Note**: `workflow_*` events require Forgejo >= 17; <span pulumi-lang-nodejs="`actionRunRecover`" pulumi-lang-dotnet="`ActionRunRecover`" pulumi-lang-go="`actionRunRecover`" pulumi-lang-python="`action_run_recover`" pulumi-lang-yaml="`actionRunRecover`" pulumi-lang-java="`actionRunRecover`" pulumi-lang-hcl="`action_run_recover`">`actionRunRecover`</span> was removed in Forgejo 17.
      */
     declare public readonly events: pulumi.Output<string[]>;
     /**
@@ -161,7 +161,7 @@ export interface RepositoryWebhookState {
      */
     createdAt?: pulumi.Input<string | undefined>;
     /**
-     * List of events which trigger the webhook.
+     * List of events which trigger the webhook. Changing <span pulumi-lang-nodejs="`package`" pulumi-lang-dotnet="`Package`" pulumi-lang-go="`package`" pulumi-lang-python="`package`" pulumi-lang-yaml="`package`" pulumi-lang-java="`package`" pulumi-lang-hcl="`package`">`package`</span>, `action_run_*` or `workflow_*` events forces a new resource to be created, because the Forgejo API does not update these events in place. **Note**: `workflow_*` events require Forgejo >= 17; <span pulumi-lang-nodejs="`actionRunRecover`" pulumi-lang-dotnet="`ActionRunRecover`" pulumi-lang-go="`actionRunRecover`" pulumi-lang-python="`action_run_recover`" pulumi-lang-yaml="`actionRunRecover`" pulumi-lang-java="`actionRunRecover`" pulumi-lang-hcl="`action_run_recover`">`actionRunRecover`</span> was removed in Forgejo 17.
      */
     events?: pulumi.Input<pulumi.Input<string>[] | undefined>;
     /**
@@ -203,7 +203,7 @@ export interface RepositoryWebhookArgs {
      */
     config: pulumi.Input<{[key: string]: pulumi.Input<string>}>;
     /**
-     * List of events which trigger the webhook.
+     * List of events which trigger the webhook. Changing <span pulumi-lang-nodejs="`package`" pulumi-lang-dotnet="`Package`" pulumi-lang-go="`package`" pulumi-lang-python="`package`" pulumi-lang-yaml="`package`" pulumi-lang-java="`package`" pulumi-lang-hcl="`package`">`package`</span>, `action_run_*` or `workflow_*` events forces a new resource to be created, because the Forgejo API does not update these events in place. **Note**: `workflow_*` events require Forgejo >= 17; <span pulumi-lang-nodejs="`actionRunRecover`" pulumi-lang-dotnet="`ActionRunRecover`" pulumi-lang-go="`actionRunRecover`" pulumi-lang-python="`action_run_recover`" pulumi-lang-yaml="`actionRunRecover`" pulumi-lang-java="`actionRunRecover`" pulumi-lang-hcl="`action_run_recover`">`actionRunRecover`</span> was removed in Forgejo 17.
      */
     events?: pulumi.Input<pulumi.Input<string>[] | undefined>;
     /**
