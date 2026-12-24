@@ -59,7 +59,7 @@ spec:
               # Tor and WireGuard egress are also in this image but stay off:
               # both require root startup (entrypoint.sh) and NET_ADMIN.
               repository: ghcr.io/calibrain/shelfmark
-              tag: 1.8.0@sha256:651adb415c529b5e0764522a28fcae0f1a4f41c1ae3ef7df1052a97b9762a733
+              tag: 1.9.0@sha256:ff21733a627aba694581440605e5aee0431ea323eea42e2c6e85a3c4b9ee0c51
               pullPolicy: IfNotPresent
             envFrom:
               # PROWLARR_API_KEY, SABNZBD_API_KEY.
