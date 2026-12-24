@@ -30,7 +30,7 @@ uv = "0.14.0"
 # Paseo's `antigravity` provider runs `agy acp`; this ships `agy`. The aqua
 # spelling of the registry's `antigravity-cli`: Renovate's mise manager does
 # not know that short name and would never bump it.
-"aqua:google-antigravity/antigravity-cli" = "1.6.2"
+"aqua:google-antigravity/antigravity-cli" = "1.6.3"
 
 [settings]
 experimental = true
