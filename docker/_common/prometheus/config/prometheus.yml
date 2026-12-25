@@ -61,21 +61,30 @@ scrape_configs:
         regex: '([^:]+).*'
 
   # Node Exporter - host system metrics (local container)
+  #
+  # Scraped at the host's own address, not by name. node-exporter runs with
+  # `network_mode: host`, so Docker's embedded DNS has no name for it. The
+  # name used to come from `extra_hosts: node-exporter:host-gateway` on the
+  # prometheus service, which works only when the daemon can resolve
+  # host-gateway. On alpha-site (Docker 29.0.2) it wrote `invalid IP` into
+  # /etc/hosts, and the job was down on that host from at least 2026-12-12.
+  # ${ipAddress} is the host's LAN address, or its tailnet address on remote
+  # hosts; node-exporter listens on both. Both were checked from the prometheus
+  # container on alpha-site, celestia, luna and skystar on 2026-12-25.
   - job_name: 'node-exporter'
     scrape_interval: 15s
     static_configs:
-      - targets: ['node-exporter:9100']
+      - targets: ['${ipAddress}:9100']
         labels:
           host: '${host}'
     relabel_configs:
-      - source_labels: [__address__]
-        target_label: instance
-      - source_labels: [__param_target]
-        target_label: instance
-      - source_labels: [instance]
-        target_label: hostname
-        replacement: '${1}'  # Use the value of instance as hostname
-        regex: '([^:]+).*'
+      # `instance` and `hostname` keep the values the old `node-exporter:9100`
+      # target gave them, so existing series, dashboards and alerts carry on
+      # unchanged. `host` is what tells the hosts apart.
+      - target_label: instance
+        replacement: 'node-exporter:9100'
+      - target_label: hostname
+        replacement: 'node-exporter'
 
   # cAdvisor - Docker container metrics (local container)
   - job_name: 'cadvisor'
