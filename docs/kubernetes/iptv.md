@@ -526,7 +526,7 @@ no pass without its database. It is excluded from the nightly shed
 | `vod_file` | file written: sha256 of its content and, for a `.strm`, the URL |
 | `vod_sync_run` | pass: written/unchanged/deleted, deletes held back, error |
 | `vod_change` | file a pass created, updated or deleted, with the old and new `.strm` URL |
-| `vod_stream_check` | `.strm` URL (by sha256): last HEAD answer (`alive`, `dead`, `unknown`), HTTP status, dead streak |
+| `vod_stream_check` | `.strm` URL (by sha256): last answer (`alive`, `dead`, `unknown`) from a check or a failed play, HTTP status, dead streak, last 404 during playback |
 | `vod_provider_pause` | one row: until when the provider asked us to send nothing (403/429/`Retry-After`), kept across restarts |
 | `tmdb_cache` | TMDb answer |
 | `vod_unmatched` | title left out, for review |
@@ -541,7 +541,7 @@ select kind, status, title, folder from vod_item where status in ('pending', 'fa
 -- how fresh xcproxy's catalog is
 select * from vod_catalog_state;
 -- streams the provider lists but no longer serves, with their files
-select f.path, c.status, c.dead_streak, c.first_dead_at from vod_stream_check c
+select f.path, c.status, c.dead_streak, c.first_dead_at, c.playback_404_at from vod_stream_check c
   join vod_file f on encode(sha256(convert_to(f.strm_url, 'UTF8')), 'hex') = c.url_sha
  where c.state = 'dead' order by c.first_dead_at;
 ```
@@ -552,36 +552,52 @@ guards below. A title it still lists but no longer serves (the stream answers
 404; Adventure Boyz, 2026-12-22) is caught by the **stream check**: a `HEAD`
 request per `.strm` URL, following the provider's 302 to its stream server by
 hand (it redirects https to http, which .NET will not follow), so no video is
-downloaded. Every URL not on disk yet is checked in the pass, before it is
-written, unless it answered 200 in the last day; a dead one is not written.
-These are paced like the sweeper (`STREAM_CHECK_PAUSE_MS` apart): the provider
-also 429s short bursts (12 back-to-back checks in 2.2 s, 2026-12-22 08:35 ET).
-The URLs already on disk are re-checked **between passes** by the stream
-sweeper, one request at a time with `STREAM_CHECK_PAUSE_MS` (3 s) between
-them, so a sweep of ~72k streams takes about 67 hours. ⚠️ The provider allows
-about **40 requests a minute** and answers 429 above that (found 2026-12-22 at
-a 250 ms pace: 40 answers, then 160 429s, every batch); playback and
-Jellyfin's own probes share that allowance. Past that it blocks us outright
-with 403 on every request (03:00 and 09:35 ET, 2026-12-22), so a 403 counts
-the same as a 429: every request to the provider (stream checks in the pass
-and the sweeper, and the pass's list reads) stops for 15 minutes, or for the
-`Retry-After` if longer (it sent ~1 h 48 min with a 403 at 10:22 ET), and the
-answer is not recorded. Any other answer carrying a `Retry-After` (a 503)
-pauses for exactly that. Both header forms count (seconds or an HTTP date),
-capped at 24 h. A pause is only extended, never shortened, and is stored in
-`vod_provider_pause`, so a restart or rollout keeps waiting:
-`select paused_until at time zone 'America/New_York', status from vod_provider_pause`. Order: dead or unknown answers
-are asked again an hour later, then never-checked URLs, then any that answered
-200 more than `STREAM_RECHECK_AFTER` (24 h) ago. It waits while a pass runs and
-only records answers; the next pass removes a file whose stream has been dead
-twice in a row (so at least an hour apart). A folder left with no `.strm` is
-removed whole. Only 404/410 count as dead: a timeout, 403, 429 or 5xx (a
-connection limit, a ban, an outage) never removes anything, and when over half
-of 100+ fresh checks come back dead (re-confirmations of known-dead streams
-not counted) they are stored as unknown, and the sweeper backs off 30 minutes.
-`STREAM_CHECK_CONCURRENCY` (1) caps HEAD requests in flight across the pass and
-the sweeper; `0` turns both off. A removed title comes back on its own once
-its stream answers again.
+downloaded. Dead answers come from three places:
+
+- **New URLs, in the pass:** up to `STREAM_CHECK_PASS_MAX` (10) URLs not on
+  disk yet are checked before they are written, unless they answered 200 in the
+  last day; a dead one is not written. The rest are written unchecked.
+- **The stream sweeper:** `STREAM_SWEEP_BATCH` (1) URL already on disk every
+  `STREAM_SWEEP_INTERVAL` (15 min). Dead or unknown answers are asked again an
+  hour later, then never-checked URLs at random, then any that answered 200
+  more than `STREAM_RECHECK_AFTER` (24 h) ago. At 96 a day it only samples the
+  library. It waits while a pass runs.
+- **Someone pressing play:** Jellyfin probes the URL with ffprobe on every
+  play and logs `<url>: Server returned 404 Not Found`. vodlib reads those
+  lines from Loki every minute (`LOKI_URL`, `LOKI_SELECTOR`) and marks the URL
+  dead, with `playback_404_at` set. It costs the provider no request, and
+  retries within an hour count once. TiviMate plays through xcproxy's redirect,
+  so its 404s are not seen.
+
+All three only record answers. The next pass removes a file (or switches it to
+its next variant) once its stream has been dead twice in a row, at least an
+hour apart; after a failed play the sweeper asks that second time. A folder
+left with no `.strm` is removed whole. Only 404/410 count as dead: a timeout,
+403, 429 or 5xx (a connection limit, a ban, an outage) never removes anything,
+and when over half of 100+ fresh checks come back dead they are stored as
+unknown. `STREAM_CHECK_CONCURRENCY` (1) caps HEAD requests in flight; `0` turns
+the checks off. A removed title comes back on its own once its stream answers
+again (its row expires after 30 days).
+
+⚠️ **Keep the checks a trickle.** The provider answers 429 above about **40
+requests a minute**, and to short bursts (12 checks in 2.2 s), so checks in a
+pass are `STREAM_CHECK_PAUSE_MS` (3 s) apart. It also seems to limit the total:
+after a few hundred requests it blocks the **whole account** for 24 h (403,
+`account temporarily blocked: too many requests`). The sweeper used to run
+continuously at 3 s, and did that every night from 2026-12-23 to 12-25 within
+an hour of the last block ending (after roughly 370 to 450 checks). While
+blocked, no VOD title plays, and Jellyfin cannot read a title's length from the
+stream, without which it saves no resume point.
+
+A 403 therefore counts the same as a 429: every request vodlib sends the
+provider (stream checks and the pass's list reads) stops for 15 minutes, or for
+the `Retry-After` if longer, and the answer is not recorded. Any other answer
+carrying a `Retry-After` (a 503) pauses for exactly that. Both header forms
+count (seconds or an HTTP date), capped at 24 h. A pause is only extended,
+never shortened, and is stored in `vod_provider_pause`, so a restart or rollout
+keeps waiting:
+`select paused_until at time zone 'America/New_York', status from vod_provider_pause`.
+
 The catalog xcproxy serves is published after the check and leaves the same
 dead streams out: a title whose best variant is dead is served from its next
 live one, a title with none left is dropped, and so is a series left with no

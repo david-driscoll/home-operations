@@ -67,12 +67,19 @@ spec:
               # Hold back deletes above this share of a kind's .strm files. 0.25, not 0.2,
               # for the switch to one .strm per movie: it removes 3,997 of 17,734 (22.5%).
               MAX_DELETE_FRACTION: "0.25"
-              # HEAD checks of .strm URLs (no download): new ones in the pass, before
-              # they are written; the ones on disk between passes, one at a time.
+              # HEAD checks of .strm URLs (no download). Kept to a trickle: the provider
+              # blocks the whole account for 24 h, playback included, after a few hundred
+              # requests, and a faster sweep did that every night (2026-12-23 to 12-25).
+              # At most 4 an hour from the sweeper plus 10 a pass: ~156 a day.
               STREAM_CHECK_CONCURRENCY: "1" # HEAD requests in flight at once; 0 turns the checks off
-              # Between two checks, in a pass and between passes: ~18/min, under half the provider's
-              # ~40 requests/min (the rest is for playback). ~67 h per sweep of ~72k.
-              STREAM_CHECK_PAUSE_MS: "3000"
+              STREAM_SWEEP_INTERVAL: "900" # seconds between two sweeper runs (4 an hour)
+              STREAM_SWEEP_BATCH: "1" # streams already on disk to check per run
+              STREAM_CHECK_PASS_MAX: "10" # new streams to check per pass, before they are written
+              STREAM_CHECK_PAUSE_MS: "3000" # between two checks; the provider 429s bursts
+              # A 404 when someone presses play marks that title missing: Jellyfin logs
+              # ffprobe's error with the stream URL in it, and vodlib reads it from Loki.
+              LOKI_URL: http://loki.observability.svc.cluster.local:3100
+              LOKI_SELECTOR: '{namespace="equestria", app="jellyfin"}'
               STREAM_RECHECK_AFTER: "24" # hours before a stream that answered 200 is asked again
               DRY_RUN: "false" # true: plan and log changes to vod_change, touch nothing
               JELLYFIN_URL: http://jellyfin.equestria.svc.cluster.local:8096
