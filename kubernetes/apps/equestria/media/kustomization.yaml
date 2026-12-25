@@ -35,6 +35,8 @@ resources:
   - ./streamystats/ks.yaml
   - ./lidarr/ks.yaml
   - ./navidrome/ks.yaml
+  # Player/manager on the family Navidrome; downloads through ../downloads/slskd.
+  - ./soulbeet/ks.yaml
   - ./mylar/ks.yaml
   - ./crosswatch/ks.yaml
   - ./tdarr/ks.yaml

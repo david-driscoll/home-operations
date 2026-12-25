@@ -51,7 +51,19 @@ spec:
             env: &env
               TZ: ${TIMEZONE}
               ND_PORT: &port 4533
-              ND_MUSICFOLDER: /music
+              # Library 1 -- Lidarr's library -- one level down, so that /music
+              # can be media/soulbeet's tree of per-listener folders, each its
+              # own Navidrome library, as Soulbeet requires (see the header of
+              # ../soulbeet/helmrelease.yaml and `persistence` below).
+              #
+              # Moving it keeps stars, plays, ratings and playlists: on start,
+              # StoreMusicFolder rewrites library 1's path in the DB, and every
+              # ID survives because none is built from the absolute path --
+              # tracks and albums use tag-based PIDs (consts.DefaultTrackPID),
+              # folders hash libraryID + path RELATIVE to the library root
+              # (model.FolderID), and the scanner matches files by that same
+              # relative path (mediaFileRepository.Put). Read for v0.65.0.
+              ND_MUSICFOLDER: /music/_default
               ND_DATAFOLDER: /data
               # Off the volsync PVC: artwork and transcode caches are
               # regenerable and would otherwise be backed up every night.
@@ -134,6 +146,30 @@ spec:
               limits:
                 memory: 1Gi
         initContainers:
+          # Creates truenas-media `soulbeet/_default` as 568 before any
+          # container mounts it. It is the mountpoint for Library 1 inside the
+          # read-only `soulbeet/` mount, and a read-only mount cannot have one
+          # created in it. media/soulbeet's pod runs the same mkdir; whichever
+          # starts first wins, so neither depends on the other's rollout.
+          init-dirs:
+            image: *image
+            command:
+              - /bin/sh
+              - -c
+              - mkdir -p /media/soulbeet/_default
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 568
+              runAsGroup: 568
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
           # -- Plugins. Each .ndp is pinned by its release URL below, and the
           # annotated-deps manager in .github/renovate.json5 bumps the version
           # segment. Not automerged: a plugin bump is a PR to read.
@@ -162,6 +198,8 @@ spec:
           # `$$` is Flux's escape for a literal dollar: this file goes through
           # postBuild envsubst, which would otherwise eat every shell variable.
           plugins:
+            # It mounts /music/_default too, which needs init-dirs first.
+            dependsOn: init-dirs
             image: *image
             # Same ND_* as the server, so the CLI opens the same DB and folder.
             env: *env
@@ -274,11 +312,24 @@ spec:
           - path: /tmp
       truenas-media:
         existingClaim: truenas-media
-        globalMounts:
-          # Read-only: Navidrome never writes to the library, and lidarr owns it.
-          - path: /music
-            subPath: music
-            readOnly: true
+        advancedMounts:
+          app:
+            app: &music-mounts
+              # media/soulbeet's per-listener folders (/music/<username>), each
+              # a Navidrome library Soulbeet creates. Soulbeet writes them;
+              # Navidrome only reads.
+              - path: /music
+                subPath: soulbeet
+                readOnly: true
+              # Library 1, nested inside. Read-only: Navidrome never writes to
+              # the library, and lidarr owns it.
+              - path: /music/_default
+                subPath: music
+                readOnly: true
+            plugins: *music-mounts
+            # The share root, for init-dirs only.
+            init-dirs:
+              - path: /media
     route:
       internal:
         parentRefs:

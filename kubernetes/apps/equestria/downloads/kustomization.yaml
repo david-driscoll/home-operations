@@ -8,6 +8,8 @@ resources:
   - ./sabnzbd/ks.yaml
   - ./prowlarr/ks.yaml
   - ./qbittorrent/ks.yaml
+  # Soulseek client behind media/soulbeet.
+  - ./slskd/ks.yaml
   # Stremio addon streaming Prowlarr results through qBittorrent; read by
   # media/aiostreams -> Gelato. docs/runbooks/seedstrem-gelato.md
   - ./seedstrem/ks.yaml

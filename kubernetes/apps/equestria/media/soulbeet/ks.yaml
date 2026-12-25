@@ -1,0 +1,64 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app soulbeet
+  namespace: &namespace equestria
+  labels:
+    app.kubernetes.io/name: *app
+    driscoll.dev/name: *app
+spec:
+  targetNamespace: *namespace
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+      driscoll.dev/name: *app
+  dependsOn:
+    # truenas-media: `soulbeet/` (the per-listener folders), `music` (Lidarr's
+    # library, read-only) and `downloads/soulseek` (slskd's output).
+    - name: truenas-volumes
+      namespace: equestria
+    - name: external-secrets
+      namespace: kube-system
+    - name: volsync
+      namespace: volsync-system
+    - name: tailscale-operator
+      namespace: tailscale-system
+    # Soulbeet logs into Navidrome as its admin service account and creates a
+    # Navidrome library per listener; Navidrome must already be serving
+    # Library 1 from /music/_default (see ../navidrome/helmrelease.yaml).
+    - name: navidrome
+      namespace: equestria
+    - name: slskd
+      namespace: equestria
+  path: ./kubernetes/apps/equestria/media/soulbeet
+  prune: true
+  wait: true
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  components:
+    - ../../../../components/failover/fast-node-eviction
+    # No components/postgres: Soulbeet is SQLite-only (DATABASE_URL takes only
+    # `sqlite:`), and so are the per-folder beets libraries. Both live in /data
+    # on the volsync volume below -- local disk, which SQLite needs; upstream
+    # warns the beets DB locks up on NFS.
+    - ../../../../components/tailscale
+    - ../../../../components/volsync
+  postBuild:
+    substitute:
+      APP: *app
+      VOLSYNC_SCHEDULE: "27 18 * * *"
+      NAMESPACE: *namespace
+      # TAILSCALE_MIDDLEWARE is left at its default (tailscale-local): Soulbeet
+      # does its own OIDC login, and its Android/desktop apps and MCP clients
+      # could not follow an authentik forward-auth redirect anyway.
+      #
+      # soulbeet.db, secret.key (signs sessions, encrypts the stored Navidrome
+      # password -- losing it logs everyone out) and beets-libraries/.
+      VOLSYNC_CAPACITY: 5Gi

@@ -1,0 +1,53 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cilium.io/ciliumnetworkpolicy_v2.json
+#
+# slskd runs with SLSKD_NO_AUTH: its web UI and API answer anyone who reaches
+# port 5030. This policy is what limits that to:
+#
+#   - Traefik, which only forwards browsers that passed authentik
+#     (./definition.yaml, media-managers);
+#   - media/soulbeet, the only API client;
+#   - the node (`host`), for kubelet probes.
+#
+# The Soulseek listen port (50300) is open to the world, through the
+# LoadBalancer in ./helmrelease.yaml: `world` is what peers on the internet are.
+#
+# Selecting the pod puts it into default-deny for ingress, so a port missing
+# here is a port nobody can reach.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ${APP}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ${APP}
+      # The app-template pod only -- not a volsync mover that shares the name label.
+      app.kubernetes.io/controller: app
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: network
+            app.kubernetes.io/name: traefik
+            app.kubernetes.io/instance: traefik-network
+        - matchLabels:
+            io.kubernetes.pod.namespace: equestria
+            app.kubernetes.io/name: soulbeet
+            app.kubernetes.io/controller: app
+      toPorts:
+        - ports:
+            - port: "5030"
+              protocol: TCP
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "5030"
+              protocol: TCP
+    - fromEntities:
+        - world
+        - cluster
+      toPorts:
+        - ports:
+            - port: "50300"
+              protocol: TCP

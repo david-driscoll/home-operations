@@ -1089,3 +1089,62 @@ vulnerabilities:
   - {id: GHSA-6v7p-g79w-8964, purls: ["pkg:pypi/msgpack@1.1.2"], statement: *posteryard, expired_at: 2027-01-31}
   - {id: CVE-2026-97687, purls: ["pkg:pypi/urllib3@2.7.0"], statement: *posteryard, expired_at: 2027-01-31}
   - {id: CVE-2026-97689, purls: ["pkg:pypi/urllib3@2.7.0"], statement: *posteryard, expired_at: 2027-01-31}
+  # slskd 0.26.2 (ghcr.io/slskd/slskd, newest stable as of 2026-12-24): its
+  # Ubuntu 24.04 runtime-deps base. All local privilege escalation, none
+  # reachable from the network: the pod runs as 568 with
+  # allowPrivilegeEscalation: false (no_new_privs, so setuid programs gain
+  # nothing) and every capability dropped; apt never runs at runtime, and there
+  # is no AccountsService or login session. The version-pinned purls lapse when
+  # Renovate bumps the image.
+  - id: CVE-2026-109518
+    purls: ["pkg:deb/ubuntu/apt@2.8.3", "pkg:deb/ubuntu/libapt-pkg6.0t64@2.8.3"]
+    statement: &slskd-ubuntu "slskd 0.26.2's Ubuntu 24.04 base. Local privilege escalation only; the pod runs as 568 with no_new_privs and no capabilities, apt never runs, no AccountsService. HIGH, no CRITICAL. Re-check when the image moves."
+    expired_at: 2027-01-31
+  - {id: CVE-2026-136270, purls: ["pkg:deb/ubuntu/libc-bin@2.39-0ubuntu8.9", "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.9"], statement: *slskd-ubuntu, expired_at: 2027-01-31}
+  - {id: CVE-2026-150246, purls: ["pkg:deb/ubuntu/login@4.13%2Bdfsg1-4ubuntu3.2", "pkg:deb/ubuntu/passwd@4.13%2Bdfsg1-4ubuntu3.2"], statement: *slskd-ubuntu, expired_at: 2027-01-31}
+  # Soulbeet v1.0.0-beta-5-full (docker.io/docccccc/soulbeet, newest release as
+  # of 2026-12-24): its gcr.io/distroless/python3-debian12 base, which beets and
+  # the :full extras (yt-dlp, Sonic) run on. Only reachable on LAN and tailnet,
+  # behind authentik OIDC; it runs as 568, read-only root, no_new_privs, all
+  # capabilities dropped.
+  #   - expat / CPython XML, HTML, http.client, cookies, ftplib: input comes
+  #     from the metadata and lyrics services beets queries (MusicBrainz,
+  #     LRCLIB, Genius, Cover Art Archive) and from yt-dlp, not from listeners.
+  #     Mostly DoS, bounded by the 4Gi limit and a restart.
+  #   - Two are code execution (CVE-2026-76957 expat, CVE-2026-6100 CPython
+  #     decompression) and carry their own statement below.
+  #   - CPython SSL server/SNI and wrap_bio, krb5 NegoEx, OpenSSL PKCS7/DTLS:
+  #     code paths Soulbeet never takes (no Python TLS server, no Kerberos,
+  #     S/MIME or DTLS).
+  #   - glibc AT_SECURE: needs a setuid program; no_new_privs defeats it.
+  # The version-pinned purls lapse when Renovate bumps the image.
+  - id: CVE-2024-28757
+    purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"]
+    statement: &soulbeet-distroless "Soulbeet's distroless python3-debian12 base. Input is metadata-service responses, not listeners; LAN/tailnet only behind OIDC; non-root, read-only root, no_new_privs. DoS or unused code paths. HIGH, no CRITICAL. Re-check when the image moves."
+    expired_at: 2027-01-31
+  - {id: CVE-2025-13836, purls: ["pkg:deb/debian/libpython3.11-minimal@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/libpython3.11-stdlib@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/python3.11-minimal@3.11.2-6%2Bdeb12u6"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2025-59375, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2025-69534, purls: ["pkg:deb/debian/libpython3.11-minimal@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/libpython3.11-stdlib@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/python3.11-minimal@3.11.2-6%2Bdeb12u6"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-3644, purls: ["pkg:deb/debian/libpython3.11-minimal@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/libpython3.11-stdlib@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/python3.11-minimal@3.11.2-6%2Bdeb12u6"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-4224, purls: ["pkg:deb/debian/libpython3.11-minimal@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/libpython3.11-stdlib@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/python3.11-minimal@3.11.2-6%2Bdeb12u6"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-6100, purls: ["pkg:deb/debian/libpython3.11-minimal@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/libpython3.11-stdlib@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/python3.11-minimal@3.11.2-6%2Bdeb12u6"], statement: "CPython decompression use-after-free (possible code execution) in Soulbeet's distroless base. Only compressed responses beets/yt-dlp fetch from metadata services reach it; a compromise stays inside a non-root, read-only, capability-less pod. HIGH, no CRITICAL. Drop as soon as upstream rebases on a patched base.", expired_at: 2027-01-31}
+  - {id: CVE-2026-8328, purls: ["pkg:deb/debian/libpython3.11-minimal@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/libpython3.11-stdlib@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/python3.11-minimal@3.11.2-6%2Bdeb12u6"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-15308, purls: ["pkg:deb/debian/libpython3.11-minimal@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/libpython3.11-stdlib@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/python3.11-minimal@3.11.2-6%2Bdeb12u6"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-19445, purls: ["pkg:deb/debian/libpython3.11-minimal@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/libpython3.11-stdlib@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/python3.11-minimal@3.11.2-6%2Bdeb12u6"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-19553, purls: ["pkg:deb/debian/libpython3.11-minimal@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/libpython3.11-stdlib@3.11.2-6%2Bdeb12u6", "pkg:deb/debian/python3.11-minimal@3.11.2-6%2Bdeb12u6"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-25210, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-40355, purls: ["pkg:deb/debian/libgssapi-krb5-2@1.20.1-2%2Bdeb12u4", "pkg:deb/debian/libk5crypto3@1.20.1-2%2Bdeb12u4", "pkg:deb/debian/libkrb5-3@1.20.1-2%2Bdeb12u4", "pkg:deb/debian/libkrb5support0@1.20.1-2%2Bdeb12u4"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-40356, purls: ["pkg:deb/debian/libgssapi-krb5-2@1.20.1-2%2Bdeb12u4", "pkg:deb/debian/libk5crypto3@1.20.1-2%2Bdeb12u4", "pkg:deb/debian/libkrb5-3@1.20.1-2%2Bdeb12u4", "pkg:deb/debian/libkrb5support0@1.20.1-2%2Bdeb12u4"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-45186, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-45447, purls: ["pkg:deb/debian/libssl3@3.0.19-1~deb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-66046, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-76957, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: "expat memory corruption (possible code execution) in Soulbeet's distroless base. Only XML that beets/yt-dlp fetch from metadata services reaches it, never listener input; a compromise stays inside a non-root, read-only, capability-less pod. HIGH, no CRITICAL. Drop as soon as upstream rebases on a patched base.", expired_at: 2027-01-31}
+  - {id: CVE-2026-77214, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-84782, purls: ["pkg:deb/debian/libssl3@3.0.19-1~deb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-93990, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-113351, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-115506, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-117610, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-118370, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-136270, purls: ["pkg:deb/debian/libc6@2.36-9%2Bdeb12u13"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  - {id: CVE-2026-137992, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
