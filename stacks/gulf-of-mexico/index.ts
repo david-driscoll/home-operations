@@ -56,6 +56,9 @@ const dockgeRuntime = new DockgeLxc("luna-dockge", {
   credential: dockgeCredential,
   host: host,
   vmId: dockgeId.result,
+  // A ceiling, not a reservation, on a 15 GiB host that runs nothing else.
+  // Was 10 GiB, set by hand.
+  memory: 12 * 1024,
   cluster: cluster,
   tailscaleArgs: { acceptDns: true, acceptRoutes: host.remote },
   // App names resolve to the LAN address of whichever site luna is on, so that
