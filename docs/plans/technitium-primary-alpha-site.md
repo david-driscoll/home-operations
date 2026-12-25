@@ -1,0 +1,179 @@
+# Plan: make Alpha Site the Technitium cluster primary
+
+Status: **draft, not started**. Decisions settled in a grilling round on 2026-12-25.
+
+Today `dns-celestia` is the primary of the Technitium cluster. Luna, Skystar, Alpha Site
+and equestria are secondaries. The goal is to promote `dns-alpha-site`, the node on the
+Raspberry Pi 4 Dockge LXC at 10.10.10.9, to primary, and to put a stable alias,
+`svc:dns-primary`, in front of whichever node is primary, so later moves don't touch the writers.
+
+## Decisions
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| Why | Motive | **Low-power resilience.** external-dns updates and cluster config sync keep working while Celestia is shed. Both hosts are on battery (20-low-power-tier.md check 9, §7) |
+| Scope | Pulumi while Celestia is down | Out of scope. Pulumi state is reached through Celestia's Garage (24-power-states.md §1). Moving it is a **separate follow-up plan** |
+| Celestia | After the promote | Re-joins as a **secondary** and is the rollback target |
+| Fail-hard | The eager provider ping in `GlobalResources` | **Kept.** A primary outage still fails every stack. Only the node behind it changes |
+| Alias | How writers name the primary | **Tailscale VIP `svc:dns-primary`** |
+| Advertiser | Which tailscaled advertises the VIP | The **`technitium-ts` sidecar**, from `TS_SERVE_CONFIG`. No Pulumi command owns it |
+| TLS | Admin API through the VIP | tailscale serve **terminates HTTPS on 53443** with the `dns-primary.<tailnet>` cert. 53 is plain TCP |
+| Selector | Where git says "this node is primary" | The existing, currently unused **`DNS_CLUSTER_IS_PRIMARY`** variable picks `serve-true.json` or `serve-false.json` |
+| VIP owner | The `tailscale.Service` object | `stacks/unifi-network`, `protect` + `retainOnDelete` |
+| Order | When writers move | **Alias first**, while Celestia is still primary (a no-op), then the cutover |
+| Freeze | Writes during the cutover | Suspend the Pulumi operator Stacks **and** scale external-dns to 0 |
+| Move | How the advertiser moves in the window | **By hand** in the serve files: off Celestia first, then on Alpha Site. Git follows |
+| Health gate | Before the cutover | Alpha Site's exporters fixed, the full swap explained, about a week of history |
+| Memory | Pi memory cgroup | **Enable it in the cutover window**: reboot first, promote only once the Pi comes back healthy |
+| Docker | Alpha Site runs Docker 29.0.2, Celestia 29.6.1 | **Upgrade Alpha Site to 29.6.1 in the cutover window**, before the cgroup reboot, so the Pi restarts its containers once |
+| Limits | Compose `mem_limit` in the window | technitium `2g` (Celestia's 7-day peak as primary). authentik server and worker at **1.5× peak RSS** sampled from `/proc` in phase 0 |
+| Carve-outs | Bootstrap-critical egress | Only `dns-primary` is hand-maintained. No `dns-alpha-site` carve-out. `dns-celestia` returns to the generated set a week after the cutover |
+| Fleet restart | Adding `TS_SERVE_CONFIG` to `_common` | One daytime home-stack run, then a per-host check |
+| Rehearsal | Before the cutover | **None.** Rollback is promote-back |
+| Timing | Cutover window | Daytime, **after the milky-way → twilight-sparkle move** has run clean for a few days |
+| Acceptance | Proving the motive | A Celestia-off check is **added to the Battery Stage 4 rehearsal** in `20-low-power-tier.md` |
+
+## Facts this rests on (gathered 2026-12-25)
+
+- **Headroom.** Thanos keeps data only from 2026-12-15, so these figures cover about 10 days.
+  - Alpha Site LXC CPU: 17 % average and 70 % peak of 4 cores.
+  - Alpha Site technitium as a secondary: 0.055 cores average and 720 MB RSS.
+  - Celestia's technitium as primary: 0.028 cores average with spikes to 1.1 cores, and a 1.5 GB working set peaking at 2.0 GB.
+  - Alpha Site has 3.26 GB free memory, but its 512 MiB swap is **full**.
+  - No memory limit is enforced on the Pi. Its kernel has no memory cgroup controller (`cpuset cpu io pids`).
+  - Alpha Site's node-exporter and pve-exporter have been `up=0` for the whole retained window.
+- **Uptime.** The Pi has been up since 2026-07-24, about 155 days. Celestia rebooted on 2026-12-04.
+  - DNS probe success, Alpha Site vs Celestia: 99.6–99.7 % against 99.2–99.5 %.
+  - The failures are single blips, mostly on both nodes at once.
+- **Versions.** Every node runs Technitium 15.6.2.
+- **external-dns uses TCP.** Its RFC2136 client sets `c.Net = "tcp"` (`provider/rfc2136/rfc2136.go`, `makeClient`) for both updates and AXFR.
+  - `tailscale serve` has TCP modes only, so a VIP carries everything the writers use: 53/tcp and 53443/tcp.
+- **ACLs.** `tag:dns` is already an auto-approver for exported services (`acl-manager.ts:174-176`).
+  - `tag:management → tag:dns:53443` and the `ports.dns` grants already cover a VIP tagged `tag:dns`. A VIP is matched by its own tags (`tailnet-egress.ts:236-239`).
+- **`DNS_CLUSTER_IS_PRIMARY`.** It is set `true` for Celestia (`stacks/home/index.ts:320`), but **nothing reads it**, and Alpha Site's variables (`:323-326`) don't set it.
+  - `deployStacks` doesn't default variables, so Alpha Site must get `false` before any file uses it.
+- **Promote behaviour** (APIDOCS.md and Technitium's Nov 2025 clustering post):
+  - The call is `POST /api/admin/cluster/secondary/promote` without `forceDeletePrimary`. It resyncs from the live primary, then removes it from the cluster.
+  - The old primary is **removed, not demoted**. It keeps its zones. `initJoin` makes it a secondary again and overwrites its Allowed, Blocked, Apps, Settings and Administration sections.
+  - Users, permissions, API tokens, apps and `tsigKeys` are synced across the cluster.
+  - **Undocumented:** whether per-zone options survive (the hand-set *override catalog zone transfer* flag on the `<root domain>` zone), what happens to the TLSA records, and whether leftover zones block a re-join.
+
+## What changes for the writers
+
+| Writer | Today | After PR A |
+| --- | --- | --- |
+| Pulumi `technitiumProvider` (`components/globals.ts:138`) | `https://dns-celestia.<tailnet>:53443` | `https://dns-primary.<tailnet>:53443` |
+| TLS name + query-logs-sync `TECHNITIUM_HOST` (OpenBao `apps/technitium/api-key` `hostname`) | `celestia.dns.<root domain>:53443` | `dns-primary.<tailnet>:53443`. A one-time edit, and moves never need another |
+| Bootstrap-critical egress (`bootstrap.yaml`) | `dns-celestia` | `dns-primary`, tailnet-fqdn `dns-primary.<tailnet>`, ports 53/tcp and 53443/tcp |
+| external-dns `--rfc2136-host` | `dns-celestia.tailscale-system.svc.cluster.local` | `dns-primary.tailscale-system.svc.cluster.local` |
+
+The cluster's own traffic (config sync, NOTIFY, the secondaries' primary URL) keeps using each
+node's own name. Technitium manages that, not the VIP.
+
+## Phases
+
+### 0. Gate (must pass before the cutover is scheduled)
+
+1. Get Alpha Site's exporters scraping again. Explain the full swap and fix it if needed.
+   Collect about a week of load and memory history.
+   - **node-exporter** (diagnosed 2026-12-25) is healthy but unreachable. It runs with
+     `network_mode: host`, and Prometheus reaches it through `extra_hosts:
+     node-exporter:host-gateway`. Alpha Site's Docker 29.0.2 wrote `invalid IP` for that entry
+     when Prometheus was recreated on 2026-12-12, while Celestia's 29.6.1 wrote `172.17.0.1`.
+     The fix PR scrapes `${ipAddress}:9100` instead, with no dependency on host-gateway.
+   - **pve-exporter** has been commented out on every Dockge host since 2026-05-25, and its
+     `PVE_USER` / `PVE_TOKEN_*` variables were never set anywhere. It is being re-enabled on
+     Alpha Site alone as a trial (its own host-only stack, plus a hand-made PVEAuditor token in
+     OpenBao). It is not needed for this gate: the LXC's limits can be read from the
+     Proxmox API.
+2. Sample peak RSS for `technitium`, `authentik-server` and `authentik-worker` from `/proc`
+   across that week. Limits are 1.5× each peak, and technitium is fixed at `2g`.
+3. Check that the pinned tailscale image's containerboot advertises a `Services` entry
+   from `TS_SERVE_CONFIG`, and that it reloads the file live. **The PR A design depends on
+   both.** If either fails, stop and rethink the advertiser.
+4. Work out how to enable the memory cgroup on the jiangcuo ARM64 Proxmox kernel
+   (cmdline `cgroup_enable=memory`, or its equivalent), and how to undo it.
+5. With an admin token (the MCP token is denied `cluster/state`), confirm that every node is
+   Connected and on the same version.
+6. Back up both nodes (Settings → Backup). Record the `<root domain>` zone's Zone Options on
+   Celestia: the transfer override, the allow list, the TSIG names and the record count.
+
+### 1. PR A: the alias, with Celestia still primary (no behaviour change)
+
+1. `stacks/unifi-network`: a `tailscale.Service` named `svc:dns-primary`, tags `tag:dns`, ports
+   `tcp:53` and `tcp:53443`, `protect` + `retainOnDelete`.
+2. `docker/_common/technitium/`:
+   - `serve-true.json` advertises `svc:dns-primary`: HTTPS on 53443 → `https+insecure://127.0.0.1:53443`, TCP 53 → `127.0.0.1:53`.
+   - `serve-false.json` is empty.
+   - `technitium-ts` gets `TS_SERVE_CONFIG=/config/serve-${DNS_CLUSTER_IS_PRIMARY}.json` and the mount it needs.
+3. `stacks/home/index.ts`: Celestia `true` (already set), Alpha Site `false` (new). Check that
+   every other host that ships `_common/technitium` sets it too.
+4. `bootstrap.yaml`: a hand-maintained `dns-primary` egress Service, its probes and an alert.
+   A header entry explains why it is bootstrap-critical, as `dns-celestia`'s does.
+5. Repoint the writers: `globals.ts` → `dns-primary`, and the external-dns `--rfc2136-host`. Hand-edit
+   the OpenBao `hostname` when the PR merges.
+6. **Gate:** `pulumi preview` on `unifi-network` and one `StandardDns` stack should show a
+   provider-config diff and **zero replaces**.
+7. Roll out in one daytime home-stack run. **Every** Dockge host's `technitium-ts` is
+   recreated, and DNS on each blips. Then check each host:
+   - `technitium-ts` has `eth0`, and `:53` answers. This is the `netbird-gateway` :53 race; see project memory.
+   - `tailscale serve status` on Celestia shows `svc:dns-primary`.
+   - external-dns syncs cleanly (no `bad xfr rcode`).
+   - a query-logs-sync run succeeds.
+8. Let it run for several days. Nothing has changed except the name.
+
+### 2. Cutover window (daytime, after the milky-way move settles)
+
+1. **Freeze writers:** suspend the Pulumi operator Stacks and scale `external-dns-technitium`
+   to 0.
+2. **Pi first:** upgrade Docker on the Alpha Site LXC to 29.6.1 (Celestia's version), enable
+   the memory cgroup, and reboot the Pi once for both. Celestia is still primary and
+   still advertising the VIP. Afterwards, check that Prometheus's `extra_hosts` entries resolve
+   (no `invalid IP` in its `/etc/hosts`). **If authentik, bao-transit or technitium don't come back
+   clean, call off the cutover**, unfreeze, and stop here.
+3. Add the `mem_limit`s: technitium `2g`, authentik server and worker at 1.5× their phase-0 peaks.
+   They go in Alpha Site's host-override compose or `_common` with variables; choose in PR A's review.
+   Apply them on the host by hand, because the home stack is frozen. Git follows in step 9.
+4. On Alpha Site: `POST https://alpha-site.dns.<root domain>:53443/api/admin/cluster/secondary/promote`
+   (admin token, `forceDeletePrimary` unset).
+5. Verify on Alpha Site:
+   - `cluster/state` lists Luna, Skystar and equestria as Connected, and Celestia is gone.
+   - The `<root domain>` zone is a local Forwarder zone with the same record count.
+   - Its Zone Options match the phase 0 snapshot. **Re-set the transfer override by hand if it was lost.** Without it, external-dns AXFR is REFUSED.
+6. Move the VIP **by hand**: point Celestia's sidecar at the empty serve file, confirm that
+   `svc:dns-primary` has no advertiser, then point Alpha Site's at the advertising one. The VIP
+   is never on two nodes at once.
+7. Point any secondary that still names Celestia at the new primary with `secondary/updatePrimary`. **Re-join
+   Celestia** with `initJoin` against Alpha Site. If leftover local catalog zones block the join,
+   delete them (they are in the backup) and join again.
+8. Unfreeze: scale external-dns back up and resume the Stacks. Confirm a clean external-dns
+   sync and a clean `pulumi preview`.
+9. Land the git change: `DNS_CLUSTER_IS_PRIMARY` Alpha Site `true` and Celestia `false`, plus the
+   limits. The next home-stack run should be a no-op on both hosts.
+
+### 3. Afterwards
+
+- After a week: a cleanup PR returns `dns-celestia` to the generated egress set (the reverse
+  ownership move, with Flux and Pulumi state handled in order). Only `dns-primary` stays carved out.
+- Add a **Celestia-off check to Battery Stage 4** in `docs/cluster-consolidation/20-low-power-tier.md`:
+  with Celestia's technitium stopped, external-dns still writes through `svc:dns-primary`, and the
+  secondaries keep syncing.
+- Write the follow-up plan for moving the Pulumi state endpoint off Celestia's Garage.
+- Update `docs/codebase/DOCKER.md`, `bootstrap/RUNBOOK.md` (how to move the primary: promote,
+  then hand-move the VIP, then flip the variable) and the comments that name `dns-celestia` as primary.
+
+## Rollback
+
+- **Before step 2.4:** nothing has moved. Unfreeze.
+- **After the promote:** freeze, `secondary/promote` on Celestia, hand-move the VIP back, re-join
+  Alpha Site, flip the variable back. The writers never change, because they point at the alias.
+
+## Risks
+
+- **Single PoE switch.** The Pi's uptime depends on the switch that powers it. A primary
+  outage still fails every Pulumi stack (the fail-hard ping is kept) and stalls external-dns.
+- **Load concentration.** The Pi already runs authentik, bao-transit, the authentik PG
+  standby and the VIP. Phase 0 and the new memory limits cover this.
+- **The Docker upgrade and the cgroup reboot** take authentik and bao-transit down along with DNS. Stopping the cutover if the Pi doesn't come back clean
+  limits the damage to one reboot.
+- **No rehearsal.** The undocumented promote behaviour is checked live in steps 2.5 and 2.7.
