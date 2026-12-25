@@ -68,7 +68,7 @@ spec:
         strategy: Recreate
         containers:
           app:
-            image:
+            image: &image
               # Docker Hub is the only published registry. `-full`: cover art,
               # lyrics, ReplayGain, Last.fm genres, the YouTube Music source and
               # local Sonic analysis. v1.0.0 is still in beta.
@@ -171,23 +171,26 @@ spec:
           # container starts. `soulbeet/_default` matters most: it is the
           # mountpoint for Lidarr's library inside the read-only `soulbeet/`
           # mount, here AND in Navidrome (which has the same initContainer).
+          #
+          # Soulbeet's own image: it is distroless (no shell), but it ships the
+          # python3 beets runs on, and reusing it adds no image to scan.
           init-dirs:
-            image: &guard-image
-              repository: alpine/k8s
-              tag: 1.38.0@sha256:458c9a0c7d1d2b41405b932f03a55d0564b303d29ef65b6e7fbfdd0c989b47a9
-              pullPolicy: IfNotPresent
+            image: *image
             command:
-              - /bin/sh
+              - /usr/bin/python3
               - -c
-              - mkdir -p /media/soulbeet/_default /media/downloads/soulseek
-            securityContext: &init-security
+              - |
+                import os
+                for path in ("/media/soulbeet/_default", "/media/downloads/soulseek"):
+                    os.makedirs(path, exist_ok=True)
+            securityContext:
               runAsNonRoot: true
               runAsUser: 568
               runAsGroup: 568
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
-            resources: &init-resources
+            resources:
               requests:
                 cpu: 10m
                 memory: 16Mi
@@ -200,7 +203,9 @@ spec:
       # skipped because Navidrome refuses library assignments for them (they
       # see every library anyway).
       #
-      # `$$` is Flux's escape for a literal dollar (postBuild envsubst).
+      # Python from Soulbeet's own image (standard library only), for the same
+      # reason as init-dirs. No `$` anywhere in it, so Flux's postBuild
+      # envsubst leaves it alone.
       library-guard:
         type: cronjob
         annotations:
@@ -215,14 +220,13 @@ spec:
         pod:
           restartPolicy: Never
           securityContext:
-            # alpine/k8s has no user 568 entry and wants a writable HOME.
             runAsNonRoot: true
             runAsUser: 65534
             runAsGroup: 65534
             seccompProfile: { type: RuntimeDefault }
         containers:
           app:
-            image: *guard-image
+            image: *image
             env:
               HOME: /tmp
               NAVIDROME_URL: http://navidrome.${NAMESPACE}.svc.cluster.local:4533
@@ -237,29 +241,44 @@ spec:
                     name: ${APP}-env
                     key: NAVIDROME_ADMIN_PASSWORD
             command:
-              - /bin/sh
+              - /usr/bin/python3
               - -c
               - |
-                set -eu
-                base="$${NAVIDROME_URL}"
-                login="$$(jq -n --arg u "$${NAVIDROME_ADMIN_USER}" --arg p "$${NAVIDROME_ADMIN_PASSWORD}" '{username: $$u, password: $$p}')"
-                token="$$(curl -fsS --retry 3 -H 'Content-Type: application/json' -d "$${login}" "$${base}/auth/login" | jq -er .token)"
-                auth="X-ND-Authorization: Bearer $${token}"
+                import json
+                import os
+                import urllib.request
+
+                BASE = os.environ["NAVIDROME_URL"]
+                DEFAULT_LIBRARY_ID = 1
+
+
+                def call(method, path, body=None, token=None):
+                    headers = {"Content-Type": "application/json"}
+                    if token:
+                        # Navidrome's native-API header (consts.UIAuthorizationHeader).
+                        headers["X-ND-Authorization"] = "Bearer " + token
+                    data = None if body is None else json.dumps(body).encode()
+                    request = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
+                    with urllib.request.urlopen(request, timeout=30) as response:
+                        return json.load(response)
+
+
+                login = {
+                    "username": os.environ["NAVIDROME_ADMIN_USER"],
+                    "password": os.environ["NAVIDROME_ADMIN_PASSWORD"],
+                }
+                token = call("POST", "/auth/login", login)["token"]
                 # Native API, admin only. Each user carries its `libraries`.
-                curl -fsS -H "$${auth}" "$${base}/api/user?_start=0&_end=100000" \
-                  | jq -c '.[] | select(.isAdmin | not)
-                           | ([.libraries[]?.id]) as $$ids
-                           | select(($$ids | index(1)) == null)
-                           | {id, userName, libraryIds: ([1] + $$ids)}' \
-                  | while read -r user; do
-                      id="$$(printf '%s' "$${user}" | jq -r .id)"
-                      name="$$(printf '%s' "$${user}" | jq -r .userName)"
-                      body="$$(printf '%s' "$${user}" | jq -c '{libraryIds}')"
-                      curl -fsS -X PUT -H "$${auth}" -H 'Content-Type: application/json' \
-                        -d "$${body}" "$${base}/api/user/$${id}/library" >/dev/null
-                      echo "restored Library 1 for $${name}: $${body}"
-                    done
-                echo "library guard: done"
+                for user in call("GET", "/api/user?_start=0&_end=100000", token=token):
+                    if user.get("isAdmin"):
+                        continue
+                    library_ids = [library["id"] for library in user.get("libraries") or []]
+                    if DEFAULT_LIBRARY_ID in library_ids:
+                        continue
+                    wanted = {"libraryIds": [DEFAULT_LIBRARY_ID] + library_ids}
+                    call("PUT", "/api/user/" + user["id"] + "/library", wanted, token)
+                    print("restored Library 1 for", user["userName"], wanted["libraryIds"], flush=True)
+                print("library guard: done", flush=True)
             securityContext:
               runAsNonRoot: true
               runAsUser: 65534
