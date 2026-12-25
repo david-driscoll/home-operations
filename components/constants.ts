@@ -14,7 +14,7 @@ export const Roles = {
   MediaManagers: "media-managers",
 } as const;
 
-import type { TailscaleAutogroups, TailscaleCidr, TailscaleGroups, TailscaleIp, TailscaleNetworkCapability, TailscaleTags } from "@openapi/tailscale-grants.js";
+import type { TailscaleAutogroups, TailscaleCidr, TailscaleGroups, TailscaleIp, TailscaleNetworkCapability, TailscaleService, TailscaleTags } from "@openapi/tailscale-grants.js";
 
 /**
  * authentik's keepalived VIP (docs/authentik-active-active/PLAN.md). canterlot,
@@ -167,6 +167,19 @@ export const Tailscale = {
     // stacks/unifi-network/acl-manager.ts.
     garageS3Node: ["tcp:443"] as TailscaleNetworkCapability[],
     garageAdmin: ["tcp:3903"] as TailscaleNetworkCapability[],
+  } as const,
+  // Tailscale VIP services with more than one owner in this repo. Most `svc:`
+  // names are built inline where the service is created (DockgeLxc, garage.ts);
+  // these are named here because separate stacks create, advertise and consume
+  // them.
+  services: {
+    // The Technitium cluster PRIMARY, whichever node that is
+    // (docs/plans/technitium-primary-alpha-site.md). stacks/unifi-network
+    // creates it (dns-primary.ts) and auto-approves it for tag:dns; the
+    // primary's technitium-ts sidecar advertises it through TS_SERVE_CONFIG.
+    // Writers (Pulumi's technitium provider, external-dns) use this name
+    // instead of a node's, so moving the primary moves the VIP, not them.
+    dnsPrimary: "svc:dns-primary" as TailscaleService,
   } as const,
   autogroups: {
     admin: "autogroup:admin" as TailscaleAutogroups,

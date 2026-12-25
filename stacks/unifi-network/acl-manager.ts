@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import type { TailscaleCidr, TailscaleIp, TailscaleNetworkCapability, TailscaleService, TailscaleTags, TailscaleTest } from "@openapi/tailscale-grants.js";
 import * as pulumi from "@pulumi/pulumi";
 import * as tailscale from "@pulumi/tailscale";
-import { authentikVip, type KubernetesCluster, kubernetesClusters, Roles } from "../../components/constants.ts";
+import { authentikVip, type KubernetesCluster, kubernetesClusters, Roles, Tailscale } from "../../components/constants.ts";
 import { rootDomain } from "../../components/domains.ts";
 import type { GlobalResources } from "../../components/globals.ts";
 import { applyAllEdits, autogroups, groups, ports, subnets, TailscaleAclManager, type TailscaleSshTestInputItem, tag } from "../../components/tailscale/manager.ts";
@@ -926,6 +926,11 @@ function configureDnsAccess(manager: TailscaleAclManager) {
     },
     { accept: [tag.dns], deny: testData.knownNormalUsers },
   );
+
+  // The cluster primary's VIP (dns-primary.ts). Named here, not covered by a
+  // tag-level entry: nothing in the policy auto-approves services for tag:dns,
+  // and an unapproved advertisement sits in the admin console until clicked.
+  manager.setService(Tailscale.services.dnsPrimary, [tag.dns]);
 }
 
 /**
