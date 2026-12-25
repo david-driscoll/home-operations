@@ -46,7 +46,7 @@
     "@pulumi/technitium": "file:sdks/technitium",
     "@pulumi/terrifi": "file:sdks/terrifi",
     "@pulumi/unifi": "file:sdks/unifi",
-    "@pulumi/vault": "^7.14.1",
+    "@pulumi/vault": "^7.15.1",
     "@pulumiverse/purrl": "^0.6.2",
     "jsonc-parser": "^3.3.1",
     "jsondiffpatch": "^0.7.7",
