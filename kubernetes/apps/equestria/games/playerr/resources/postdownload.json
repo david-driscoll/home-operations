@@ -1,0 +1,8 @@
+{
+  "EnableAutoMove": false,
+  "EnableAutoExtract": false,
+  "EnableDeepClean": false,
+  "EnableAutoRename": false,
+  "MonitorIntervalSeconds": 60,
+  "UnwantedExtensions": []
+}

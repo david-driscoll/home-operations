@@ -6,3 +6,12 @@ resources:
   - ./helmrelease.yaml
   - ./definition.yaml
   - ./externalsecret.yaml
+configMapGenerator:
+  # Playerr's post-download settings, mounted read-only over the file it would
+  # otherwise keep on its config volume (see the `postdownload` mount in
+  # ./helmrelease.yaml for why every step is off).
+  - name: ${APP}-postdownload
+    files:
+      - postdownload.json=./resources/postdownload.json
+    options:
+      disableNameSuffixHash: true

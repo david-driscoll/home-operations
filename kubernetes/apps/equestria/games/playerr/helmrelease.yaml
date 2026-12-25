@@ -97,6 +97,23 @@ spec:
         existingClaim: ${APP}
         globalMounts:
           - path: /app/config
+      # Post-download processing off, read-only so the UI cannot turn it back
+      # on. Playerr v0.4.8's download monitor takes EVERY finished download
+      # from every client it is given -- no category filter -- and by default
+      # unpacks and deletes each .rar, deletes .nfo/.txt/.url, and moves any
+      # download holding an .exe/.zip/.rar/.iso/.7z into /media/games/pc,
+      # deleting the source folder. Against the shared qBittorrent and SABnzbd
+      # that broke seeding torrents and moved music and video downloads into
+      # the games library. It re-reads this file on every pass and forgets
+      # what it processed on restart, so the file has to be in place before
+      # the pod starts. Games are moved into the library by hand meanwhile.
+      postdownload:
+        type: configMap
+        name: ${APP}-postdownload
+        globalMounts:
+          - path: /app/config/postdownload.json
+            subPath: postdownload.json
+            readOnly: true
       media:
         existingClaim: truenas-media
         globalMounts:
