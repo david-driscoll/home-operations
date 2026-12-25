@@ -5,7 +5,7 @@ milky-way is one of Equestria's three control planes and a Proxmox VM (id 210). 
 12 GiB, on memory and CPU given up by the two VMs already there.
 
 Planned 2026-12-25. Run it in the daytime, one part at a time. All three parts were
-done on 2026-12-25; the follow-up PR was still open then. Each part ends in a safe place to stop.
+done on 2026-12-25. Each part ends in a safe place to stop.
 
 | VM | Host | Before | After |
 |---|---|---|---|
@@ -246,22 +246,11 @@ to 6 GiB. Check that the `home` Stack succeeds afterwards.
   qm set 210 --scsi1 local-lvm:vm-210-disk-2,ssd=1,discard=on,iothread=1,backup=0,mbps_wr=60
   ```
 
-- Apply the Talos config to the other six nodes, so that it holds the zone label too. One at a time,
-  with the health check in between:
-
-  ```sh
-  mise run talos:apply-node 10.10.206.10     # then .206.14, .206.16, .206.17, .209.11, .209.12
-  ```
-
-  Some of what the diffs show is older than this move. It was merged and never applied, as seen in a
-  dry run on 2026-12-25: a new installer image on the four workers (used at the next Talos upgrade),
-  `critical` added to shining-armor's default Longhorn tags, and the `4Gi` to `3Gi` limit on othalla
-  and pegasus, which restarts their apiserver. Anything beyond that and the zone label is new: find
-  out why first.
-
-- Talos trims `u-longhorn` every week, first on 2027-01-01 at 12:00 Eastern. With the cap on, that
-  trim can stall Longhorn's writes the way it stalled the format. Before then, turn off the trim for
-  this volume or drop the cap.
+- The Talos config with the zone labels was applied to all seven nodes on 2026-12-25, along with older
+  merged changes that had never been applied. A dry run should now show no differences.
+- Talos's weekly trim is off for this disk (`longhornNoTrim` in `talos/topf.yaml`), because the write
+  cap also slows discards and a trim could stall Longhorn's writes the way it stalled the format. The
+  price is that space freed on the disk is not given back to `local-lvm`, which has room for all 500 GiB.
 - Leave the 990 EVO Plus alone until 2027-01-01 or later, then decide what it is for.
 - `local-lvm` on twilight-sparkle now has about 73 GiB unallocated. Do not put another large disk there.
 - Losing twilight-sparkle now takes milky-way, shining-armor and spike together. etcd keeps quorum on

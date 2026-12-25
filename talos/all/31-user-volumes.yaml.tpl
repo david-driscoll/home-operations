@@ -14,3 +14,7 @@ provisioning:
   maxSize: {{ $size }}
 filesystem:
   type: xfs
+{{- if index .Node.Data "longhornNoTrim" }}
+trim:
+  enabled: false
+{{- end }}

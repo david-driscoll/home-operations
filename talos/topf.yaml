@@ -75,6 +75,7 @@ data:
 #   installDisk  00-install.yaml.tpl      CEL disk selector for the system disk
 #   longhornDisk 31-user-volumes.yaml.tpl CEL disk selector for u-longhorn
 #   longhornSize 31-user-volumes.yaml.tpl u-longhorn's size; optional, 1TB if unset
+#   longhornNoTrim 31-user-volumes.yaml.tpl turns off u-longhorn's weekly trim; optional
 #   labels       32-node-labels.yaml.tpl  Kubernetes node labels
 #   annotations  32-node-labels.yaml.tpl  Kubernetes node annotations
 #
@@ -253,6 +254,9 @@ nodes:
       installDisk: disk.dev_path == "/dev/sda"
       longhornDisk: "!system_disk && disk.size == 500u * GiB"
       longhornSize: 535GB
+      # Proxmox applies the disk's write cap to discards as well, so a trim could
+      # stall Longhorn's writes here for as long as it runs.
+      longhornNoTrim: true
       labels:
         <<: *nodeLabels
         topology.kubernetes.io/zone: twilight-sparkle # a VM on that host
