@@ -4,8 +4,8 @@ milky-way is one of Equestria's three control planes and a Proxmox VM (id 210). 
 8 GiB, and etcd and the apiserver stall when it runs out. This moves the VM to twilight-sparkle with
 12 GiB, on memory and CPU given up by the two VMs already there.
 
-Planned 2026-12-25. Run it in the daytime, one part at a time. Parts 1 and 2 were done on
-2026-12-25. Each part ends in a safe place to stop.
+Planned 2026-12-25. Run it in the daytime, one part at a time. All three parts were
+done on 2026-12-25; the follow-up PR was still open then. Each part ends in a safe place to stop.
 
 | VM | Host | Before | After |
 |---|---|---|---|
@@ -182,7 +182,8 @@ qm migrate 210 twilight-sparkle --targetstorage local-lvm
 scp /var/lib/vz/template/iso/talos-v1.14.4-847c39de8e6e.iso root@10.10.10.100:/var/lib/vz/template/iso/
 ```
 
-The 64 GiB copy takes about four minutes at best on the 2.5 Gb link. If it fails, the VM and its
+The 64 GiB copy takes about four minutes at best on the 2.5 Gb link. On 2026-12-25 it took 33,
+because `celestia-dockge` was at its memory limit and kept re-reading its files from the same SSD. If it fails, the VM and its
 disks are still on celestia. The ISO is not needed to boot; the follow-up PR attaches it again.
 
 ### 6. Add the Longhorn disk and start it
@@ -191,7 +192,7 @@ On **twilight-sparkle**:
 
 ```sh
 qm set 210 --memory 12288 \
-  --scsi1 local-lvm:500,ssd=1,discard=on,iothread=1,backup=0,mbps_wr=100
+  --scsi1 local-lvm:500,ssd=1,discard=on,iothread=1,backup=0      # no write cap yet, see step 7
 qm config 210      # scsi0 64G, scsi1 500G, memory 12288, net0 bc:24:11:20:91:10, no hostpci0
 qm start 210
 ```
@@ -203,6 +204,13 @@ kubectl wait --for=condition=Ready node/milky-way --timeout=15m
 talosctl -n 10.10.209.10,10.10.209.11,10.10.209.12 etcd status    # 3 rows, raft index close together
 talosctl -n 10.10.209.10 get volumestatus u-longhorn              # ready, about 535 GB
 talosctl -n 10.10.209.10 mounts | grep /var/mnt/longhorn          # mounted, about 535 GB
+```
+
+Now add the write cap. Not earlier: the cap also slows discards, and Talos discards the whole disk
+when it formats it, so with the cap on the volume stays at `waiting`.
+
+```sh
+qm set 210 --scsi1 local-lvm:vm-210-disk-2,ssd=1,discard=on,iothread=1,backup=0,mbps_wr=100   # on twilight-sparkle
 ```
 
 The mount matters. If `/var/mnt/longhorn` is missing, Longhorn would write to the OS disk, next to
@@ -251,6 +259,9 @@ to 6 GiB. Check that the `home` Stack succeeds afterwards.
   and pegasus, which restarts their apiserver. Anything beyond that and the zone label is new: find
   out why first.
 
+- Talos trims `u-longhorn` every week, first on 2027-01-01 at 12:00 Eastern. With the cap on, that
+  trim can stall Longhorn's writes the way it stalled the format. Before then, turn off the trim for
+  this volume or drop the cap.
 - Leave the 990 EVO Plus alone until 2027-01-01 or later, then decide what it is for.
 - `local-lvm` on twilight-sparkle now has about 73 GiB unallocated. Do not put another large disk there.
 - Losing twilight-sparkle now takes milky-way, shining-armor and spike together. etcd keeps quorum on
