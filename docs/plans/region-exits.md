@@ -138,7 +138,9 @@ For each region exit:
     `skipAutoApply: true`;
   - distribution groups `family`, `friends` and `admins`.
 - A policy letting `family`, `friends` and `admins` use the region exits, modelled on
-  `users-exit-nodes` and `users-internet`.
+  `users-exit-equestria` and `users-internet`. The region exits stay routes: a NetBird exit
+  node names peers by id, and these pods enrol a new peer on every restart
+  (`docs/plans/netbird-mirror.md` D58).
 
 The memory note about same-prefix routes colliding applies to *renaming* one: rename in two
 steps, never create-before-delete.

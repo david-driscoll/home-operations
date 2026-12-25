@@ -17,9 +17,13 @@
  *   dns-servers  the Technitium nodes' NetBird sidecars, a peer group (dns.ts)
  *   home-media   the cluster's LAN IPs (Jellyfin and the rest sit behind its Gateway)
  *   lan-home     the whole home LAN (admins only)
- *   gateways     the gateway peers themselves, for exit nodes
+ *   exit-<site stack>  not a group: the site stack's NetBird exit node
+ *                (EXIT_NODES, management v0.86.0). A rule that targets one
+ *                both connects its sources to the routing peers and lets their
+ *                traffic out, so it needs no second rule
  *   k8s-routers  the in-cluster routing peers, which also serve `exit-home`
- *   exit-internet  the `exit-*` routes' access-control group. It has no peers:
+ *   exit-internet  the access-control group of the `exit-home` ROUTE those
+ *                routers serve. It has no peers:
  *                NetBird lets traffic through a route with access-control
  *                groups only for policies whose DESTINATION is one of them
  *                (management getPeerRoutesFirewallRules, v0.82.0), so this
@@ -28,11 +32,12 @@
  *   region-exit-<name>  a region exit's netbird sidecar, a peer group
  *                (docs/plans/region-exits.md §C2)
  *   region-exit-internet  the `region-*` routes' access-control group, as
- *                exit-internet is for `exit-*`, but for family, friends and
+ *                exit-internet is for that `exit-home` route, but for family, friends and
  *                admins only
  */
 
 import { REGION_EXIT_USER_GROUPS, REGION_EXITS, regionExitNetbird } from "./regionExits.ts";
+import { exitNodeName, GATEWAY_SITE_STACKS } from "./sites.ts";
 
 export type Protocol = "tcp" | "udp" | "icmp" | "all";
 
@@ -58,6 +63,13 @@ export const USER_GROUPS = ["admins", "family", "friends", "media-managers"];
 
 /** The device groups stacks/netbird creates for setup-key peers, which rules may also name as sources. */
 export const DEVICE_GROUPS = ["apple-tv", "dns-servers", "gateways", "k8s-routers"];
+
+/**
+ * The exit nodes stacks/netbird creates, one per Dockge site stack. A
+ * destination named here is an exit node, not a group: NetBird takes one such
+ * rule per policy, and nothing else in that policy.
+ */
+export const EXIT_NODES: readonly string[] = Object.keys(GATEWAY_SITE_STACKS).map(exitNodeName);
 
 /** Tailscale.ports.dns less 443: Do53 and DoT/DoQ. DoH is each host's Traefik, outside the Technitium netns the sidecars share. */
 const DNS_PORTS = [53, 853];
@@ -141,17 +153,22 @@ export const ACCESS_RULES: AccessRule[] = [
     ports: [80, 443],
     mirrors: [],
   },
-  {
-    name: "users-exit-nodes",
-    description: "Connects users to the gateways so their exit-node routes sync; users-internet carries the traffic",
-    sources: USER_GROUPS,
-    destination: "gateways",
-    protocol: "icmp",
-    mirrors: ["member-exit-node", "member-exit-node-devices"],
-  },
+  ...EXIT_NODES.map(
+    (exitNode): AccessRule => ({
+      name: `users-${exitNode}`,
+      description: `The internet through exit node ${exitNode}`,
+      sources: USER_GROUPS,
+      destination: exitNode,
+      protocol: "all",
+      mirrors: ["member-exit-node", "member-exit-node-devices"],
+    }),
+  ),
+  // exit-home's other half: the in-cluster routers are ephemeral peers, which
+  // an exit node cannot name, so they serve it as a route (index.ts) and need
+  // the pair of rules a route does.
   {
     name: "users-internet",
-    description: "The internet through an exit node: the exit-* routes' access-control group, which is what their routing peers forward for",
+    description: "The internet through exit-home's in-cluster routers: their route's access-control group, which is what they forward for",
     sources: USER_GROUPS,
     destination: "exit-internet",
     protocol: "all",
@@ -159,14 +176,14 @@ export const ACCESS_RULES: AccessRule[] = [
   },
   {
     name: "users-exit-equestria",
-    description: "Connects users to the in-cluster routers so exit-home's routes through them sync; users-internet carries the traffic",
+    description: "Connects users to the in-cluster routers so exit-home's route through them syncs; users-internet carries the traffic",
     sources: USER_GROUPS,
     destination: "k8s-routers",
     protocol: "icmp",
     mirrors: ["member-exit-node"],
   },
   // The region exits (docs/plans/region-exits.md §C2): the same pair as
-  // users-exit-nodes/users-internet, for family, friends and admins only.
+  // users-exit-equestria/users-internet, for family, friends and admins only.
   ...REGION_EXITS.map(
     (name): AccessRule => ({
       name: `users-region-exit-${name}`,

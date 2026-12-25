@@ -45,19 +45,20 @@ import { NBIDP_BAO, nbidpClusterAddress, nbidpHost } from "components/netbird/nb
 import { expiresAtSeconds, expiringTokens, NETBIRD_AUTOMATION_BAO_PATH, NETBIRD_MCP_BAO_PATH, NETBIRD_OPERATOR_BAO_PATH, NETBIRD_OWNER_PAT_BAO_PATH, TOKEN_LIFETIME_DAYS } from "components/netbird/tokens.ts";
 import { NetbirdAccountSettingsOverrides } from "dynamic/netbird/NetbirdAccountSettingsOverrides.ts";
 import { NetbirdDefaultPolicyRemoval } from "dynamic/netbird/NetbirdDefaultPolicyRemoval.ts";
+import { EXIT_NODE_RESOURCE_TYPE, NetbirdExitNode } from "dynamic/netbird/NetbirdExitNode.ts";
 import { NetbirdPrivateService } from "dynamic/netbird/NetbirdPrivateService.ts";
 import { NetbirdProxyToken } from "dynamic/netbird/NetbirdProxyToken.ts";
 import { NetbirdUserAutoGroup } from "dynamic/netbird/NetbirdUserAutoGroup.ts";
 import { declareAppServices } from "./app-services.ts";
 import { DNS_SERVER_GROUP, enrolledDnsPeers, type LivePeer, nameserverGroups, selectNameservers, technitiumLanIps } from "./dns.ts";
 import { type LiveCluster, type LiveDomain, type LiveService, liveCustomDomain, privateServiceAccessGroups, privateServiceRequest, serviceOnCluster } from "./nbidp.ts";
-import { ACCESS_RULES, DEVICE_GROUPS, homeResourceGroups, USER_GROUPS, unresolvedSources } from "./policy.ts";
+import { ACCESS_RULES, type AccessRule, DEVICE_GROUPS, EXIT_NODES, homeResourceGroups, USER_GROUPS, unresolvedSources } from "./policy.ts";
 import { clusterCnames, declareCustomDomain, validationCname } from "./proxyDomains.ts";
 import { declareRegionExitDevices } from "./region-exit-devices.ts";
 import { REGION_EXIT_USER_GROUPS, REGION_EXITS, regionExitNetbird } from "./regionExits.ts";
 import { type LiveNetwork, OPERATOR_NETWORK_NAME, operatorNetworkId } from "./routerNetwork.ts";
 import { type LiveUser, selfAccessPlan } from "./selfAccess.ts";
-import { GATEWAY_SITE_STACKS, gatewayGroupName, gatewayGroupPeers, gatewayHosts, type LiveGatewayPeer, routedSites, SITES, siteProblems, siteStackOf } from "./sites.ts";
+import { enrolledGatewayPeers, exitNodeName, GATEWAY_SITE_STACKS, gatewayGroupName, gatewayGroupPeers, gatewayHosts, type LiveGatewayPeer, routedSites, SITES, siteProblems, siteStackOf } from "./sites.ts";
 
 /** The groups invites place people in; one list, shared with the client-access policy. */
 export { USER_GROUPS };
@@ -122,7 +123,7 @@ const groups = {
   appleTv: group("apple-tv"),
   // Every Technitium node's NetBird sidecar (6, below).
   dnsServers: group(DNS_SERVER_GROUP),
-  // The exit routes' access-control group (5, below). No peers, ever.
+  // The `exit-home` route's access-control group (9, below). No peers, ever.
   exitInternet: group("exit-internet"),
 };
 
@@ -573,49 +574,43 @@ const unresolved = [...unresolvedSources(ACCESS_RULES, Object.keys(sourceGroupId
 if (unresolved.length > 0) throw new Error(`stacks/netbird/policy.ts names groups this stack does not create:\n  - ${unresolved.join("\n  - ")}`);
 
 // Each site stack's gateways are one exit node the user groups can pick
-// (never applied by default), `exit-<site stack>`; the client uses whichever
-// of the group's peers it reaches best (D53). Exit nodes are still legacy
-// routes, offered only to the user groups (`groups`).
+// (never applied by default), `exit-<site stack>` (D53, D58). Who may use it is
+// the policy that targets it, `client-users-exit-<site stack>`, declared with
+// the rest below. Every peer has the same metric, so the client uses whichever
+// it reaches best.
 //
-// What lets their traffic OUT is the access-control group, and it is matched
-// against policy DESTINATIONS, not sources: a routing peer forwards for a
-// route with access-control groups only what a policy targeting one of those
-// groups allows (management getPeerRoutesFirewallRules, v0.82.0), and a route
-// without any gets allow-all instead. Until this was `exit-internet` it was
-// the user groups themselves, which no policy targets, so every routing peer
-// got no forwarding rule and dropped all exit traffic. The `users-internet`
-// rule (policy.ts) is the one that targets it; a users -> users policy would
-// have worked too, and opened every user's devices to every other user.
-// `users-exit-nodes` only connects users to the gateway peers so the routes
-// sync.
+// An exit node names peers by id, so it is for peers that keep their identity.
+// The gateways do. The in-cluster routers and the region exits enrol afresh
+// with every pod, and would leave an exit node on a peer that is gone until
+// this stack next ran, so theirs stay `0.0.0.0/0` routes, which name groups.
 //
-// `exit-home` is also served by Equestria's in-cluster routing peers
-// (`k8s-routers`, kubernetes/apps/netbird-system/router; D54). They leave on
-// the same home WAN, through their node's Cilium SNAT, so they are one more
-// way out of the same site and keep the home exit up while the Dockge
-// gateways are down. `users-exit-equestria` (policy.ts) connects users to
-// them. Exit only: they are not in `gateway-home`, so they never route `lan-home`.
-const EXIT_EXTRA_PEER_GROUPS: Record<string, { label: string; group: netbird.Group }[]> = {
-  home: [{ label: "Equestria's routers", group: groups.k8sRouters }],
-};
-for (const [stack, hosts] of Object.entries(GATEWAY_SITE_STACKS)) {
-  const extra = EXIT_EXTRA_PEER_GROUPS[stack] ?? [];
-  new netbird.Route(
-    `exit-${stack}`,
-    {
-      networkId: `exit-${stack}`,
-      description: `Exit through the ${stack} site stack's gateways (${[...hosts, ...extra.map(e => e.label)].join(", ")})`,
-      network: "0.0.0.0/0",
-      peerGroups: [gatewayStackGroups[stack].id, ...extra.map(e => e.group.id)],
-      groups: userGroupIds,
-      accessControlGroups: [groups.exitInternet.id],
-      masquerade: true,
-      skipAutoApply: true,
-      enabled: true,
-    },
-    { ...opts, dependsOn: [defaultPolicyRemoval] },
-  );
-}
+// Those routes need two policies each. One connects users to the routing
+// peers so the route syncs. The other lets traffic OUT: a routing peer forwards
+// for a route with access-control groups only what a policy whose DESTINATION is
+// one of those groups allows (management getPeerRoutesFirewallRules, v0.82.0),
+// and a route without any gets allow-all instead. The user groups must not be
+// that group: no policy targets them, and one that did would open every user's
+// devices to every other user. Hence the peerless `exit-internet`.
+const EXIT_METRIC = 9999;
+const exitNodes = pulumi.unsecret(liveGateways).apply(({ peers }) => {
+  const nodes: Record<string, NetbirdExitNode> = {};
+  for (const [stack, hosts] of Object.entries(GATEWAY_SITE_STACKS)) {
+    const name = exitNodeName(stack);
+    const peerIds = enrolledGatewayPeers(hosts, peers);
+    // Management refuses an exit node with no peers. On a fresh estate the
+    // gateways enrol with the keys this run writes; the next run finds them.
+    if (peerIds.length === 0) {
+      pulumi.log.warn(`${name}: no gateway of ${hosts.join(", ")} has enrolled; the exit node and its policy come on the next run.`);
+      continue;
+    }
+    nodes[name] = new NetbirdExitNode(
+      name,
+      { ...api, name, description: `Exit through the ${stack} site stack's gateways (${hosts.join(", ")})`, peerIds, metric: EXIT_METRIC, autoApply: false },
+      { dependsOn: [defaultPolicyRemoval] },
+    );
+  }
+  return nodes;
+});
 
 // Each region exit is an exit node too, `region-<name>`, through its pod's
 // gluetun to Mullvad (docs/plans/region-exits.md §C2, ADR 0005). Offered to
@@ -645,7 +640,6 @@ for (const { name, names, deviceGroup } of regionExitPeers) {
 const destinationGroups: Record<string, netbird.Group | undefined> = {
   ...endpointGroups,
   "dns-servers": groups.dnsServers,
-  gateways: groups.gateways,
   "lan-home": siteResourceGroups.home,
   "equestria-entry": equestriaEntry,
   "k8s-routers": groups.k8sRouters,
@@ -653,9 +647,7 @@ const destinationGroups: Record<string, netbird.Group | undefined> = {
   ...Object.fromEntries(regionExitPeers.map(exit => [exit.names.deviceGroup, exit.deviceGroup])),
   "region-exit-internet": regionExitInternet,
 };
-for (const rule of ACCESS_RULES) {
-  const destination = destinationGroups[rule.destination];
-  if (!destination) throw new Error(`policy.ts rule ${rule.name} targets ${rule.destination}, which this stack does not create`);
+const clientPolicy = (rule: AccessRule, destination: Pick<netbird.types.input.PolicyRule, "destinations" | "destinationResource">) =>
   new netbird.Policy(
     `client-${rule.name}`,
     {
@@ -670,14 +662,50 @@ for (const rule of ACCESS_RULES) {
           protocol: rule.protocol,
           ports: rule.protocol === "icmp" ? undefined : rule.ports?.map(String),
           sources: rule.sources.map(name => sourceGroupIds[name]),
-          destinations: [destination.id],
+          ...destination,
           enabled: true,
         },
       ],
     },
     { ...opts, dependsOn: [defaultPolicyRemoval] },
   );
+for (const rule of ACCESS_RULES.filter(rule => !EXIT_NODES.includes(rule.destination))) {
+  const destination = destinationGroups[rule.destination];
+  if (!destination) throw new Error(`policy.ts rule ${rule.name} targets ${rule.destination}, which this stack does not create`);
+  clientPolicy(rule, { destinations: [destination.id] });
 }
+// An exit node is a policy's destination resource, not a destination group.
+const exitNodePolicies = exitNodes.apply(nodes =>
+  ACCESS_RULES.filter(rule => rule.destination in nodes).map(rule => clientPolicy(rule, { destinationResource: { id: nodes[rule.destination].id, type: EXIT_NODE_RESOURCE_TYPE } })),
+);
+
+// `exit-home` is also served by Equestria's in-cluster routing peers
+// (`k8s-routers`, kubernetes/apps/netbird-system/router; D54). They leave on
+// the same home WAN, through their node's Cilium SNAT, so they are one more
+// way out of the same site and keep the home exit up while the Dockge
+// gateways are down. A route with the exit node's name and prefix: the client
+// groups routing peers by those two (route.GetHAUniqueID, v0.86.0), so users
+// see one `exit-home` and it fails over between both. After the exit
+// nodes' policies, so the gateways never leave this route before the exit node
+// carries their traffic.
+// `users-exit-equestria` and `users-internet` (policy.ts) are its two policies.
+// Exit only: the routers are not in `gateway-home`, so they never route `lan-home`.
+new netbird.Route(
+  "exit-home",
+  {
+    networkId: exitNodeName("home"),
+    description: "Exit through the home site: Equestria's in-cluster routers, beside the exit-home exit node's gateways",
+    network: "0.0.0.0/0",
+    peerGroups: [groups.k8sRouters.id],
+    groups: userGroupIds,
+    accessControlGroups: [groups.exitInternet.id],
+    masquerade: true,
+    metric: EXIT_METRIC,
+    skipAutoApply: true,
+    enabled: true,
+  },
+  { ...opts, dependsOn: exitNodePolicies.apply(policies => [defaultPolicyRemoval, ...policies]) },
+);
 
 // ── 10. nbidp (#2891) ─────────────────────────────────────────────────────
 // Passwordless "log in with NetBird" in Authentik (plan §K). The NetBird

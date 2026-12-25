@@ -22,6 +22,9 @@ export const GATEWAY_SITE_STACKS: Record<string, string[]> = {
 /** The NetBird group a site stack's gateway peers sit in. */
 export const gatewayGroupName = (siteStack: string): string => `gateway-${siteStack}`;
 
+/** The exit node a site stack's gateways serve, and the name users pick in the client. */
+export const exitNodeName = (siteStack: string): string => `exit-${siteStack}`;
+
 /** The name a gateway peer enrols with (NB_HOSTNAME in docker/_common/netbird-gateway/.env), and its setup key's. */
 export const gatewayPeerName = (host: string): string => `gateway-${host}`;
 
@@ -107,6 +110,15 @@ export interface LiveGatewayPeer {
 }
 
 /**
+ * The enrolled gateway peers of `hosts`, by id: peers named `gateway-<host>`
+ * in the `gateways` group. A host with none enrolled is left out.
+ */
+export function enrolledGatewayPeers(hosts: readonly string[], peers: readonly LiveGatewayPeer[], gatewaysGroup = "gateways"): string[] {
+  const names = new Set(hosts.map(gatewayPeerName));
+  return peers.filter(peer => names.has(peer.name) && (peer.groups ?? []).some(group => group.name === gatewaysGroup)).map(peer => peer.id);
+}
+
+/**
  * The peer ids a site stack's gateway group should hold: the ids it already
  * holds live, in their live order, then every enrolled gateway peer of the
  * stack's hosts that is missing. Setup keys add a newly enrolled peer to the
@@ -117,7 +129,5 @@ export interface LiveGatewayPeer {
  * out and joins through its key.
  */
 export function gatewayGroupPeers(hosts: readonly string[], peers: readonly LiveGatewayPeer[], liveMembers: readonly string[], gatewaysGroup = "gateways"): string[] {
-  const names = new Set(hosts.map(gatewayPeerName));
-  const enrolled = peers.filter(peer => names.has(peer.name) && (peer.groups ?? []).some(group => group.name === gatewaysGroup)).map(peer => peer.id);
-  return [...new Set([...liveMembers, ...enrolled])];
+  return [...new Set([...liveMembers, ...enrolledGatewayPeers(hosts, peers, gatewaysGroup)])];
 }
