@@ -154,7 +154,12 @@ spec:
 
     service:
       app:
+        # `slskd`, not app-template's `slskd-app` (a second Service below makes
+        # the chart suffix both): media/soulbeet's SLSKD_URL and
+        # components/tailscale both address the Service as ${APP}.
+        forceRename: *app
         controller: app
+        primary: true
         type: ClusterIP
         ports:
           http:
