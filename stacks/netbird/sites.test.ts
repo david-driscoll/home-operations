@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { GATEWAY_SITE_STACKS, gatewayGroupPeers, gatewayHosts, routedSites, SITES, siteProblems, siteStackOf } from "./sites.ts";
+import { enrolledGatewayPeers, GATEWAY_SITE_STACKS, gatewayGroupPeers, gatewayHosts, routedSites, SITES, siteProblems, siteStackOf } from "./sites.ts";
 
 const STACKS = { home: ["alpha-site", "celestia"], "gulf-of-mexico": ["luna"], ocracoke: ["skystar"] };
 
@@ -86,5 +86,17 @@ describe("gatewayGroupPeers", () => {
 
   it("ignores a device that only shares the name, outside the gateways group", () => {
     assert.deepEqual(gatewayGroupPeers(["luna"], [gw("p-phone", "gateway-luna", ["family"])], []), []);
+  });
+});
+
+describe("enrolledGatewayPeers", () => {
+  it("names only enrolled gateways: an exit node must not list a peer that is gone", () => {
+    const peers = [
+      { id: "p-ce", name: "gateway-celestia", groups: [{ name: "gateways" }] },
+      { id: "p-phone", name: "gateway-alpha-site", groups: [{ name: "family" }] },
+      { id: "p-lu", name: "gateway-luna", groups: [{ name: "gateways" }] },
+    ];
+    assert.deepEqual(enrolledGatewayPeers(["alpha-site", "celestia"], peers), ["p-ce"]);
+    assert.deepEqual(enrolledGatewayPeers(["skystar"], peers), []);
   });
 });

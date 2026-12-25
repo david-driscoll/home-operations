@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ACCESS_RULES, allows, USER_GROUPS as CREATED_USER_GROUPS, DEVICE_GROUPS, homeResourceGroups, unresolvedSources } from "./policy.ts";
+import { ACCESS_RULES, allows, USER_GROUPS as CREATED_USER_GROUPS, DEVICE_GROUPS, EXIT_NODES, homeResourceGroups, unresolvedSources } from "./policy.ts";
 
 const WONDERBOLTS = ["spitfire", "soarin", "fleetfoot", "misty-fly", "high-winds"];
 
@@ -62,10 +62,19 @@ describe("client access, mirroring member-home-subnet-access", () => {
     assert.ok(!can("apple-tv", "home-media", 8443));
   });
 
-  it("connects users to the gateways for exit nodes, and nothing more (member-exit-node)", () => {
-    for (const group of USER_GROUPS) assert.ok(can(group, "gateways", 0, "icmp"), group);
-    assert.ok(!can("family", "gateways", 22));
-    assert.ok(!can("apple-tv", "gateways", 0, "icmp"));
+  it("lets every user group, and no device group, out through each site's exit node (member-exit-node)", () => {
+    assert.deepEqual([...EXIT_NODES].sort(), ["exit-gulf-of-mexico", "exit-home", "exit-ocracoke"]);
+    for (const exitNode of EXIT_NODES) {
+      for (const group of USER_GROUPS) {
+        assert.ok(can(group, exitNode, 443), `${group} ${exitNode}`);
+        assert.ok(can(group, exitNode, 53, "udp"), `${group} ${exitNode}`);
+      }
+      for (const group of DEVICE_GROUPS) assert.ok(!can(group, exitNode, 443), `${group} ${exitNode}`);
+    }
+  });
+
+  it("gives users nothing on the gateways themselves", () => {
+    for (const group of USER_GROUPS) assert.ok(!can(group, "gateways", 22) && !can(group, "gateways", 0, "icmp"), group);
   });
 
   it("connects users to the in-cluster routers for exit-home, and nothing more", () => {
@@ -74,7 +83,7 @@ describe("client access, mirroring member-home-subnet-access", () => {
     assert.ok(!can("apple-tv", "k8s-routers", 0, "icmp"));
   });
 
-  it("lets every user group out through an exit node, and no device group (member-exit-node)", () => {
+  it("lets every user group out through exit-home's in-cluster routers, and no device group", () => {
     for (const group of USER_GROUPS) {
       assert.ok(can(group, "exit-internet", 443), group);
       assert.ok(can(group, "exit-internet", 53, "udp"), group);
