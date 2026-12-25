@@ -1,0 +1,47 @@
+# prometheus-pve-exporter, one per Dockge host, on dockge_default. The
+# `proxmox` job in docker/_common/prometheus/config/prometheus.yml scrapes it
+# as pve-exporter:9221, and passes each PROXMOX_PVE_TARGETS entry as `target`.
+#
+# History: it was commented out of the shared prometheus compose.yaml on
+# 2026-05-25 (18d6ff0ca). The PVE_USER / PVE_TOKEN_* variables it read were
+# never set by any stack, so it could never have authenticated, and the
+# `proxmox` job was down on every host from then on. It came back as a trial on
+# alpha-site (#3714) and moved here once that ran clean.
+#
+# Its own stack rather than a service in the prometheus stack: the credential
+# is per Proxmox install, and a separate stack keeps that stack's compose.yaml
+# untouched.
+#
+# The credential is a read-only `pve-exporter@pve` user (PVEAuditor on /,
+# propagated) with a privsep-0 token named `prometheus`, one per Proxmox user
+# database, stored at secrets/clusters/<cluster>/apps/pve-exporter/api-token:
+#
+#   alpha-site  the alpha-site node (standalone)
+#   celestia    the Equestria PVE cluster: celestia + twilight-sparkle, which
+#               this host's Prometheus scrapes both of
+#   luna        the luna node (standalone)
+#   skystar     the skystar node (standalone)
+#
+# A new Dockge host needs its token BEFORE this stack reaches it: if a reference
+# in config/pve.yml does not resolve, vals fails the whole Pulumi run, not just
+# this stack.
+services:
+  pve-exporter:
+    container_name: pve-exporter
+    image: prompve/prometheus-pve-exporter:3.12.0@sha256:e49466559449074596e762dd09c9a76c9be9b6a1ffacf7bc8ceb827169cb180e
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/pve/pve.yml
+    volumes:
+      # Rendered by Pulumi (vals resolves the OpenBao references) and copied
+      # here before compose runs, so the file always exists.
+      - ./config/pve.yml:/etc/pve/pve.yml:ro
+    labels:
+      autoheal: true
+      traefik.enable: false
+    networks:
+      - dockge_default
+
+networks:
+  dockge_default:
+    external: true
