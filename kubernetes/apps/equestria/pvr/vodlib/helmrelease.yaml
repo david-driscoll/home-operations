@@ -78,6 +78,7 @@ spec:
               STREAM_CHECK_PAUSE_MS: "3000" # between two checks; the provider 429s bursts
               # A 404 when someone presses play marks that title missing: Jellyfin logs
               # ffprobe's error with the stream URL in it, and vodlib reads it from Loki.
+              # It asks the provider once to confirm, then starts a pass to remove the title.
               LOKI_URL: http://loki.observability.svc.cluster.local:3100
               LOKI_SELECTOR: '{namespace="equestria", app="jellyfin"}'
               STREAM_RECHECK_AFTER: "24" # hours before a stream that answered 200 is asked again
