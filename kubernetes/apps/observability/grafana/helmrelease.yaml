@@ -37,7 +37,7 @@ spec:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
-      # Never milky-way: an 8 GiB control plane already short of memory; see the
+      # Never milky-way: the smallest control plane (12 GiB); see the
       # matching block in ../loki/helmrelease.yaml.
       affinity:
         nodeAffinity:

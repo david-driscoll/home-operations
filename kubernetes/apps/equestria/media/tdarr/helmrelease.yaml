@@ -105,7 +105,7 @@ spec:
                     values:
                     - "true"
       # One extra encoder on each GPU control plane (othalla, pegasus: Intel
-      # N150s with a UHD iGPU, 46d4). milky-way is now a Talos VM on celestia
+      # N150s with a UHD iGPU, 46d4). milky-way is now a Talos VM
       # (AMD, no iGPU), so it carries no intel.feature.node.kubernetes.io/gpu
       # label and a third replica would sit Pending forever -- replicas tracks
       # the GPU control planes, not the control plane count.

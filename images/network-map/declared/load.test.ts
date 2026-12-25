@@ -64,7 +64,7 @@ describe("loadDeclared on this checkout", async () => {
     const milkyWay = nodes.find(m => m.key === "repo:milky-way");
     assert.equal(milkyWay?.props.declaredAs, "TalosVm");
     assert.equal(milkyWay?.props.role, "control-plane");
-    assert.ok(plan.rels.some(r => r.type === "HOSTED_ON" && r.from.key === "repo:milky-way" && r.to.key === "repo:celestia"));
+    assert.ok(plan.rels.some(r => r.type === "HOSTED_ON" && r.from.key === "repo:milky-way" && r.to.key === "repo:twilight-sparkle"));
     for (const m of nodes) assert.equal((m.props.macs as string[] | undefined)?.length, 1, m.key);
   });
 

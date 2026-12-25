@@ -47,8 +47,8 @@ spec:
             - key: node-role.kubernetes.io/control-plane
               operator: Exists
               effect: NoSchedule
-          # Never milky-way: an 8 GiB control plane already short of memory. On
-          # 2026-12-24 Talos's OOM controller killed this pod there along with
+          # Never milky-way: the smallest control plane (12 GiB). At 8 GiB, on
+          # 2026-12-24, Talos's OOM controller killed this pod there along with
           # cilium and Longhorn's instance-manager. The toleration above still
           # lets it land on the two 16 GiB control planes during a Battery
           # window. Same block as ../../observability/grafana/helmrelease.yaml.
