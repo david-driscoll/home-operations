@@ -6,7 +6,7 @@
 # bundle with its OWN vendored Talos machinery (`topf --version`), then applies,
 # in order: all/*, then <role>/* (control-plane/ or worker/), then node/<host>/*,
 # each folder in lexicographic filename order. *.yaml is a strategic-merge patch;
-# *.yaml.tpl is a Go template rendered first (sprig functions, missingkey=error)
+# *.yaml.tpl is a Go template rendered first (sprout functions, missingkey=error)
 # with this file's values -- `.Node.Host`, `.Node.IP`, `.Node.Data.<key>`.
 # talos/README.md walks through the tree.
 #

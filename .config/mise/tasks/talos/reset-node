@@ -5,9 +5,10 @@
 #USAGE arg "<ip>" help="Node IP address, as it appears in talos/topf.yaml"
 #
 # `--graceful=false` skips the etcd leave, so on a control-plane node the member
-# has to be removed from etcd separately. `--full=false` wipes STATE and
-# EPHEMERAL only -- TOPF's default would wipe the whole system disk; see
-# talos:reset. Bring the node back with `mise run talos:add-node <ip>`.
+# has to be removed from etcd separately. Only STATE and EPHEMERAL are wiped,
+# and the node reboots -- TOPF's defaults would wipe the whole system disk and
+# shut the node down; see talos:reset. Bring the node back with
+# `mise run talos:add-node <ip>`.
 # shellcheck disable=SC2154  # usage_ip is injected by mise from the #USAGE
 #                            header above; shellcheck cannot see where it is
 #                            assigned.
@@ -18,4 +19,4 @@ source "${MISE_CONFIG_ROOT}/scripts/lib/talos-topf.sh"
 topf_preflight
 host="$(topf_host_for_ip "${usage_ip}")"
 
-topf --nodes-filter "$(topf_node_filter "${host}")" reset --full=false --graceful=false
+topf --nodes-filter "$(topf_node_filter "${host}")" reset --system-labels-to-wipe STATE,EPHEMERAL --reboot --graceful=false

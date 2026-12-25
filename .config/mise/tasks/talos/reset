@@ -7,14 +7,15 @@
 # undo and no partial form — `talos:reset-node` is the one-node version.
 #
 # Every flag is spelled out because TOPF's defaults differ from what this task
-# has always done: `--full` defaults to TRUE (wipe the whole system disk, not
-# just STATE + EPHEMERAL) and `--graceful` to true (cordon, drain, leave etcd).
-# `--full=false --graceful=false` keeps the old behaviour; the node reboots
-# into maintenance mode, and TOPF asks once more before each node.
+# has always done. Without `--system-labels-to-wipe` it wipes the whole system
+# disk, Talos included, not just STATE + EPHEMERAL; without `--reboot` the node
+# shuts down instead of coming back in maintenance mode (TOPF 0.7.0); and
+# `--graceful` defaults to true (cordon, drain, leave etcd). TOPF asks once
+# more before each node.
 set -Eeuo pipefail
 
 # shellcheck source=scripts/lib/talos-topf.sh
 source "${MISE_CONFIG_ROOT}/scripts/lib/talos-topf.sh"
 topf_preflight
 
-topf reset --full=false --graceful=false
+topf reset --system-labels-to-wipe STATE,EPHEMERAL --reboot --graceful=false

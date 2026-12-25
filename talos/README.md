@@ -26,8 +26,11 @@ vendors (`topf --version`). It then applies `all/`, the role folder and `node/<h
 order, each folder in filename order:
 
 - `*.yaml` files are strategic-merge patches.
-- `*.yaml.tpl` files are Go templates (sprig functions, `missingkey=error`), rendered first with
-  `.Node.Host`, `.Node.IP`, `.Node.Data.<key>` and topf.yaml's `.Data`.
+- `*.yaml.tpl` files are Go templates (sprout functions, `missingkey=error`), rendered first with
+  `.Node.Host`, `.Node.IP`, `.Node.Data.<key>` and topf.yaml's `.Data`. sprout (which replaced
+  sprig in TOPF 0.7.0) has no `fail`, so a guard calls a template that does not exist, named after
+  the message: `{{ template "ROOT_DOMAIN is unset -- ..." }}`. Go stops the render with
+  `template "ROOT_DOMAIN is unset -- ..." not defined`, and only when that branch runs.
 - A document with `$patch: delete` removes the generated document of that kind (and name).
 
 **Ordering is load-bearing in places.** `control-plane/10-cluster.yaml` deletes the generated etcd

@@ -49,7 +49,7 @@
 # first and three of the second. All are now consistent: cache first,
 # then the same cache via its ingress, then upstream — each with `/v2`.
 {{- $rootDomain := env "ROOT_DOMAIN" }}
-{{- if not $rootDomain }}{{ fail "ROOT_DOMAIN is unset -- mise exports it from .config/fnox.toml, which needs the age key" }}{{ end }}
+{{- if not $rootDomain }}{{ template "ROOT_DOMAIN is unset -- mise exports it from .config/fnox.toml, which needs the age key" }}{{ end }}
 ---
 apiVersion: v1alpha1
 kind: RegistryMirrorConfig
