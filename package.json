@@ -37,7 +37,7 @@
     "@pulumi/authentik": "file:sdks/authentik",
     "@pulumi/coderd": "file:sdks/coderd",
     "@pulumi/forgejo": "file:sdks/forgejo",
-    "@pulumi/github": "^6.15.1",
+    "@pulumi/github": "^6.15.2",
     "@pulumi/http": "^0.3.7",
     "@pulumi/kubernetes": "^4.35.2",
     "@pulumi/netbird": "file:sdks/netbird",
