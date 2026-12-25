@@ -20,7 +20,8 @@
 //   + EpisodeResolver --> final season/episode numbers (dated talk shows placed by air date)
 //   --LibraryPlanner--> desired files (relative path -> content)
 //   --StreamChecker--> minus .strm URLs the provider answers 404 for (HEAD only; vod_stream_check;
-//                      new URLs checked in the pass, those on disk by StreamSweeper between passes)
+//                      a few new URLs checked in the pass, those on disk a trickle at a time by
+//                      StreamSweeper, and 404s hit by someone pressing play read by PlaybackWatcher)
 //   --VodStore.PublishCatalog--> vod_catalog_movie / _series / _series_alias / _episode (for xcproxy),
 //                                without those dead streams
 //   + VodStore (Postgres: what was written last time) --LibraryWriter--> LIBRARY_DIR
@@ -43,8 +44,9 @@
 // Safety:
 //   - Only .strm and .nfo files, and item folders vodlib planned before, are ever deleted.
 //   - A .strm already on disk is dropped for a dead stream only after two 404s in a row, an hour
-//     or more apart; when most fresh checks come back dead (the provider, not the titles) they
-//     count as unknown. One HEAD request at a time (STREAM_CHECK_CONCURRENCY).
+//     or more apart (a check or a failed play); when most fresh checks come back dead (the
+//     provider, not the titles) they count as unknown. One HEAD request at a time, and few of them:
+//     the provider blocks the whole account, playback included, after a few hundred.
 //   - A title TMDb has not been asked about yet (or whose lookup failed) keeps the folder it
 //     had last pass (vod_item); a series whose episodes could not be resolved is left as is.
 //   - Deletes are skipped for a whole kind (movies or series) when they would remove more than
@@ -94,6 +96,7 @@ builder.Services.AddSingleton<StreamChecker>();
 builder.Services.AddSingleton<LibrarySync>();
 builder.Services.AddHostedService<SyncScheduler>();
 builder.Services.AddHostedService<StreamSweeper>();
+builder.Services.AddHostedService<PlaybackWatcher>();
 builder.Services.AddMemoryCache();
 // TMDb lookups are cached in memory and in Postgres (table tmdb_cache in the vodlib database),
 // so a restart does not re-ask TMDb about 18k titles. Without Postgres: memory only.
@@ -117,6 +120,7 @@ if (config.PostgresConnectionString.Length > 0)
 }
 builder.Services.AddHttpClient(VodLibrary.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
 builder.Services.AddHttpClient(JellyfinNotifier.Name, c => c.Timeout = TimeSpan.FromMinutes(1));
+builder.Services.AddHttpClient(PlaybackWatcher.Name, c => c.Timeout = TimeSpan.FromSeconds(30));
 // HEAD only, redirects followed by StreamChecker itself (the provider sends https -> http).
 builder.Services.AddHttpClient(StreamChecker.Name, c => c.Timeout = TimeSpan.FromSeconds(20))
   .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
@@ -196,6 +200,16 @@ public sealed record VodLibConfiguration
   public required int StreamRecheckAfterHours { get; init; }
   /// <summary>Milliseconds between two stream checks, in a pass and in StreamSweeper.</summary>
   public required int StreamCheckPauseMs { get; init; }
+  /// <summary>Seconds between two StreamSweeper runs.</summary>
+  public required int StreamSweepIntervalSeconds { get; init; }
+  /// <summary>URLs StreamSweeper asks about per run.</summary>
+  public required int StreamSweepBatch { get; init; }
+  /// <summary>New URLs a pass checks at most; the rest are written unchecked and left to StreamSweeper.</summary>
+  public required int StreamCheckPassMax { get; init; }
+  /// <summary>Loki's base URL, for PlaybackWatcher. Empty: 404s hit during playback are not noticed.</summary>
+  public required string LokiUrl { get; init; }
+  /// <summary>LogQL stream selector of the players whose ffmpeg/ffprobe errors PlaybackWatcher reads.</summary>
+  public required string LokiSelector { get; init; }
   public required bool DryRun { get; init; }
   /// <summary>Empty: no scan is requested after a pass.</summary>
   public required string JellyfinUrl { get; init; }
@@ -240,6 +254,11 @@ public sealed record VodLibConfiguration
       StreamCheckConcurrency = int.TryParse(env["STREAM_CHECK_CONCURRENCY"], out var sc) && sc >= 0 ? sc : 1,
       StreamRecheckAfterHours = int.TryParse(env["STREAM_RECHECK_AFTER"], out var ra) && ra > 0 ? ra : 24,
       StreamCheckPauseMs = int.TryParse(env["STREAM_CHECK_PAUSE_MS"], out var pm) && pm >= 0 ? pm : 3000,
+      StreamSweepIntervalSeconds = int.TryParse(env["STREAM_SWEEP_INTERVAL"], out var swi) && swi > 0 ? swi : 900,
+      StreamSweepBatch = int.TryParse(env["STREAM_SWEEP_BATCH"], out var swb) && swb > 0 ? swb : 1,
+      StreamCheckPassMax = int.TryParse(env["STREAM_CHECK_PASS_MAX"], out var spm) && spm >= 0 ? spm : 10,
+      LokiUrl = ( env["LOKI_URL"] ?? "" ).Trim().TrimEnd('/'),
+      LokiSelector = ( env["LOKI_SELECTOR"] ?? "" ).Trim() is { Length: > 0 } sel ? sel : """{namespace="equestria", app="jellyfin"}""",
       JellyfinUrl = ( env["JELLYFIN_URL"] ?? "" ).Trim().TrimEnd('/'),
       JellyfinApiKey = ( env["JELLYFIN_API_KEY"] ?? "" ).Trim(),
     };
@@ -2165,8 +2184,9 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
   /// <summary>
   /// Drops dead streams (with their .nfo) from the plan:
   ///   - every URL not on disk yet (a new title or version, or a changed URL) is checked here, before
-  ///     it is written, unless it answered 200 in the last day; a dead one is not written this pass;
-  ///   - a URL already on disk is judged by what StreamSweeper found between passes: it is removed
+  ///     it is written, unless it answered 200 in the last day; a dead one is not written this pass.
+  ///     At most STREAM_CHECK_PASS_MAX of them: the rest are written unchecked, for StreamSweeper;
+  ///   - a URL already on disk is judged by what StreamSweeper and PlaybackWatcher found: it is removed
   ///     after DeadConfirmations dead answers in a row.
   /// An item folder left with no .strm loses its other files too, so the writer removes it.
   /// Unknown answers (timeouts, 403, 429, 5xx) never drop anything.
@@ -2194,6 +2214,11 @@ public sealed class StreamChecker(IHttpClientFactory http, VodLibConfiguration c
       .Where(s => previous.GetValueOrDefault(s.Sha) is not { State: StreamState.Alive } p || now - p.CheckedAt > FreshAlive)
       .DistinctBy(s => s.Sha)
       .ToList();
+    if (toCheck.Count > cfg.StreamCheckPassMax)
+    {
+      logger.LogInformation("{New} new streams; checking {Max}, the rest are written unchecked", toCheck.Count, cfg.StreamCheckPassMax);
+      toCheck = toCheck.Take(cfg.StreamCheckPassMax).ToList();
+    }
 
     var raw = new ConcurrentDictionary<string, (StreamState State, int? Status)>(StringComparer.Ordinal);
     var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -2337,8 +2362,10 @@ public sealed class ProviderThrottle(VodStore store, ILogger<ProviderThrottle> l
 }
 
 /// <summary>
-/// Re-checks the .strm URLs already on disk between passes, one HEAD at a time (STREAM_CHECK_PAUSE_MS
-/// apart), so a title the provider still lists but no longer serves is found without slowing a pass.
+/// Keeps an eye on the .strm URLs already on disk: STREAM_SWEEP_BATCH HEAD requests every
+/// STREAM_SWEEP_INTERVAL. Deliberately a trickle: sweeping as fast as the per-minute limit allowed got
+/// the account blocked for 24 h every night after a few hundred requests (2026-12-23 to 12-25), and a
+/// blocked account plays nothing. What it misses, PlaybackWatcher catches when someone presses play.
 /// Order: dead or unknown answers due again (DeadRetry after the last), then URLs never checked,
 /// then the least recently checked once STREAM_RECHECK_AFTER has passed. It waits while a pass runs,
 /// and only records answers: the next pass removes what has been dead DeadConfirmations times.
@@ -2346,7 +2373,6 @@ public sealed class ProviderThrottle(VodStore store, ILogger<ProviderThrottle> l
 sealed class StreamSweeper(StreamChecker checker, VodStore store, LibrarySync sync, VodLibConfiguration cfg, ILogger<StreamSweeper> logger)
   : BackgroundService
 {
-  const int BatchSize = 200;
   static readonly TimeSpan IdleWait = TimeSpan.FromMinutes(10);
   static readonly TimeSpan SuspectBackoff = TimeSpan.FromMinutes(30);
 
@@ -2362,7 +2388,7 @@ sealed class StreamSweeper(StreamChecker checker, VodStore store, LibrarySync sy
         if (sync.Running) { await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); continue; }
         try
         {
-          var due = await store.LoadDueStreamsAsync(BatchSize, StreamChecker.DeadRetry, TimeSpan.FromHours(cfg.StreamRecheckAfterHours), stoppingToken);
+          var due = await store.LoadDueStreamsAsync(cfg.StreamSweepBatch, StreamChecker.DeadRetry, TimeSpan.FromHours(cfg.StreamRecheckAfterHours), stoppingToken);
           if (due.Count == 0) { await Task.Delay(IdleWait, stoppingToken); continue; }
           var raw = new Dictionary<string, (StreamState State, int? Status)>(StringComparer.Ordinal);
           var previous = new Dictionary<string, StreamCheckRecord>(StringComparer.Ordinal);
@@ -2384,6 +2410,7 @@ sealed class StreamSweeper(StreamChecker checker, VodStore store, LibrarySync sy
             logger.LogInformation("Stream sweep: {Checked} checked, {Dead} dead, {Unknown} unknown",
               results.Count, dead, results.Count(r => r.Value.State == StreamState.Unknown));
           if (suspect) await Task.Delay(SuspectBackoff, stoppingToken);
+          await Task.Delay(TimeSpan.FromSeconds(cfg.StreamSweepIntervalSeconds), stoppingToken);
           while (checker.RateLimited) await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -2394,6 +2421,94 @@ sealed class StreamSweeper(StreamChecker checker, VodStore store, LibrarySync sy
       }
     }
     catch (OperationCanceledException) { }
+  }
+}
+
+/// <summary>One 404 a player got from the provider for a stream URL, and when.</summary>
+public sealed record PlaybackMiss(string Url, DateTimeOffset At);
+
+/// <summary>
+/// Notices a missing title when someone tries to play it. Jellyfin probes a .strm's URL with ffprobe
+/// on every play, and logs ffprobe's own error with the URL in it ("URL: Server returned 404 Not
+/// Found"); this reads those lines from Loki and marks the URL dead in vod_stream_check. That costs the
+/// provider no request. One such 404 is one dead answer, however many retries it took: StreamSweeper
+/// asks again first thing once DeadRetry has passed (or a later play fails too), and the next pass then
+/// removes the file or switches it to its next variant.
+/// </summary>
+/// <remarks>
+/// Polls rather than tails (/loki/api/v1/tail is a websocket that drops lines across a reconnect).
+/// Windows overlap, and the first one reaches back a day: SavePlaybackMissesAsync ignores a line it
+/// has seen, so re-reading is harmless. The URL carries the provider credentials: never log it.
+/// </remarks>
+sealed partial class PlaybackWatcher(IHttpClientFactory http, VodStore store, VodLibConfiguration cfg, ILogger<PlaybackWatcher> logger)
+  : BackgroundService
+{
+  public const string Name = "loki";
+  const int LineLimit = 1000;
+  static readonly TimeSpan Poll = TimeSpan.FromMinutes(1);
+  static readonly TimeSpan Lookback = TimeSpan.FromDays(1);
+  /// <summary>Lines reach Loki late and out of order; each window starts this much before the last one ended.</summary>
+  static readonly TimeSpan Overlap = TimeSpan.FromMinutes(5);
+
+  [GeneratedRegex(@"(https?://\S+): Server returned 404\b")]
+  private static partial Regex MissRegex();
+
+  protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+  {
+    if (cfg.LokiUrl.Length == 0 || !store.Enabled) return;
+    try
+    {
+      // The first pass creates the tables; let it start first.
+      await Task.Delay(TimeSpan.FromSeconds(cfg.StartupDelaySeconds + 60), stoppingToken);
+      var from = DateTimeOffset.UtcNow - Lookback;
+      var failing = false;
+      while (!stoppingToken.IsCancellationRequested)
+      {
+        try
+        {
+          var now = DateTimeOffset.UtcNow;
+          using var res = await http.CreateClient(Name).GetAsync(QueryUrl(cfg, from, now), stoppingToken);
+          res.EnsureSuccessStatusCode();
+          var (misses, lines, last) = Parse(await res.Content.ReadAsStringAsync(stoppingToken));
+          foreach (var path in await store.SavePlaybackMissesAsync(misses, StreamChecker.DeadRetry, stoppingToken))
+            logger.LogInformation("Playback got a 404, marked missing: {Path}", path);
+          // A full page: carry on from its last line. Otherwise everything up to now was read.
+          from = lines >= LineLimit && last is { } l && l > from ? l : now - Overlap;
+          failing = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+          // The window stays where it was, so nothing is missed. Once per outage, not once a minute.
+          if (!failing) logger.LogWarning("Could not read playback errors from Loki: {Error}", ex.Message);
+          failing = true;
+        }
+        await Task.Delay(Poll, stoppingToken);
+      }
+    }
+    catch (OperationCanceledException) { }
+  }
+
+  public static string QueryUrl(VodLibConfiguration cfg, DateTimeOffset from, DateTimeOffset to) =>
+    cfg.LokiUrl + "/loki/api/v1/query_range?direction=forward&limit=" + LineLimit +
+    "&start=" + from.ToUnixTimeMilliseconds() + "000000&end=" + to.ToUnixTimeMilliseconds() + "000000" +
+    "&query=" + Uri.EscapeDataString(cfg.LokiSelector + " |= `: Server returned 404`");
+
+  /// <returns>The 404s in a query_range answer, how many lines it held, and the time of the newest.</returns>
+  public static (IReadOnlyList<PlaybackMiss> Misses, int Lines, DateTimeOffset? Last) Parse(string json)
+  {
+    var misses = new List<PlaybackMiss>();
+    var lines = 0;
+    DateTimeOffset? last = null;
+    using var doc = JsonDocument.Parse(json);
+    foreach (var stream in doc.RootElement.GetProperty("data").GetProperty("result").EnumerateArray())
+      foreach (var entry in stream.GetProperty("values").EnumerateArray())
+      {
+        lines++;
+        var at = DateTimeOffset.FromUnixTimeMilliseconds(long.Parse(entry[0].GetString()!, CultureInfo.InvariantCulture) / 1_000_000);
+        if (last is null || at > last) last = at;
+        if (MissRegex().Match(entry[1].GetString() ?? "") is { Success: true } m) misses.Add(new PlaybackMiss(m.Groups[1].Value, at));
+      }
+    return (misses, lines, last);
   }
 }
 
@@ -2467,7 +2582,8 @@ public static class CatalogStreams
 ///   vod_file      one row per file vodlib wrote: sha256 of its content and, for a .strm, the URL
 ///   vod_sync_run  one row per pass: counts, deletes held back, errors
 ///   vod_change    one row per file a pass created, updated or deleted, with old and new .strm URL
-///   vod_stream_check  the last HEAD check of each .strm URL: alive | dead | unknown, and the dead streak
+///   vod_stream_check  the last answer for each .strm URL: alive | dead | unknown, and the dead streak;
+///                     from a HEAD check, or a 404 someone hit pressing play (playback_404_at)
 ///   vod_provider_pause  until when the provider asked us to wait (ProviderThrottle), across restarts
 /// vodlib owns every column. Runs (and their changes) older than 90 days are purged.
 /// </summary>
@@ -2544,7 +2660,9 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
       first_dead_at timestamptz,
       last_alive_at timestamptz
     );
-    comment on table vod_stream_check is 'Last HEAD check of each .strm URL (keyed by sha256 of the URL, as in vod_file.strm_url). Written by vodlib only.';
+    alter table vod_stream_check add column if not exists playback_404_at timestamptz;
+    comment on column vod_stream_check.playback_404_at is 'When a player last got a 404 for this URL (read from Loki). Null: never.';
+    comment on table vod_stream_check is 'Last answer for each .strm URL, from a HEAD check or a failed play (keyed by sha256 of the URL, as in vod_file.strm_url). Written by vodlib only.';
 
     create table if not exists vod_provider_pause (
       id           int         primary key default 1 check (id = 1),
@@ -2662,7 +2780,48 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
     await cmd.ExecuteNonQueryAsync(ct);
   }
 
-  /// <summary>Stores this pass's checks; rows no pass has checked for 30 days (URLs long gone) are purged.</summary>
+  /// <summary>
+  /// Marks the .strm URLs a player got a 404 for as dead. Dead answers less than <paramref name="retry"/>
+  /// apart count once (a player retries within seconds), and one no newer than what is stored is
+  /// ignored, so the same log line can be passed in again. A URL that is in no .strm is ignored too.
+  /// </summary>
+  /// <returns>The paths of the files whose row changed.</returns>
+  public async Task<IReadOnlyList<string>> SavePlaybackMissesAsync(IReadOnlyList<PlaybackMiss> misses, TimeSpan retry, CancellationToken ct)
+  {
+    var paths = new List<string>();
+    if (!Enabled || misses.Count == 0) return paths;
+    // The first 404 of a burst: a later one in it would only push the re-check back.
+    var first = misses.GroupBy(m => m.Url, StringComparer.Ordinal).Select(g => g.MinBy(m => m.At)!).ToList();
+    await using var conn = await OpenAsync(ct);
+    await using var cmd = new Npgsql.NpgsqlCommand("""
+      with hit as (
+        select encode(sha256(convert_to(m.url, 'UTF8')), 'hex') as sha, m.at, min(f.path) as path
+          from unnest(@urls, @ats) as m (url, at) join vod_file f on f.strm_url = m.url
+         group by m.url, m.at),
+      saved as (
+        insert into vod_stream_check as c (url_sha, state, status, dead_streak, checked_at, first_dead_at, playback_404_at)
+        select sha, 'dead', 404, 1, at, at, at from hit
+        on conflict (url_sha) do update set
+          state = 'dead', status = 404, checked_at = excluded.checked_at, playback_404_at = excluded.playback_404_at,
+          dead_streak = case when c.state = 'dead' then c.dead_streak + 1 else 1 end,
+          first_dead_at = case when c.state = 'dead' then coalesce(c.first_dead_at, excluded.checked_at) else excluded.checked_at end
+        where excluded.checked_at > c.checked_at + case when c.state = 'dead' then @retry else interval '0' end
+        returning c.url_sha)
+      select h.path from saved s join hit h on h.sha = s.url_sha
+      """, conn);
+    cmd.Parameters.AddWithValue("urls", first.Select(m => m.Url).ToArray());
+    cmd.Parameters.AddWithValue("ats", first.Select(m => m.At.UtcDateTime).ToArray());
+    cmd.Parameters.AddWithValue("retry", retry);
+    await using var reader = await cmd.ExecuteReaderAsync(ct);
+    while (await reader.ReadAsync(ct)) paths.Add(reader.GetString(0));
+    return paths;
+  }
+
+  /// <summary>
+  /// Stores checks. Dead and unknown rows not asked about for 30 days are purged, so a removed title gets
+  /// another chance; alive ones are kept for a year, as StreamSweeper needs far longer than 30 days to
+  /// get round the library and would otherwise start over on them.
+  /// </summary>
   public async Task SaveStreamChecksAsync(IReadOnlyList<StreamCheckResult> results, CancellationToken ct)
   {
     if (!Enabled || results.Count == 0) return;
@@ -2677,7 +2836,7 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
         dead_streak = case when excluded.state = 'dead' then c.dead_streak + 1 else 0 end,
         first_dead_at = case when excluded.state = 'dead' then coalesce(c.first_dead_at, now()) when excluded.state = 'alive' then null else c.first_dead_at end,
         last_alive_at = case when excluded.state = 'alive' then now() else c.last_alive_at end;
-      delete from vod_stream_check where checked_at < now() - interval '30 days';
+      delete from vod_stream_check where checked_at < now() - case when state = 'alive' then interval '1 year' else interval '30 days' end;
       """, conn);
     cmd.Parameters.AddWithValue("shas", results.Select(r => r.UrlSha).ToArray());
     cmd.Parameters.AddWithValue("states", results.Select(r => r.State.ToString().ToLowerInvariant()).ToArray());
@@ -2704,7 +2863,7 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
        where c.url_sha is null
           or (c.state <> 'alive' and c.checked_at < now() - @retry)
           or (c.state = 'alive' and c.checked_at < now() - @recheck)
-       order by case when c.state is null then 1 when c.state = 'alive' then 2 else 0 end, c.checked_at
+       order by case when c.state is null then 1 when c.state = 'alive' then 2 else 0 end, c.checked_at, random()
        limit @limit
       """, conn);
     cmd.Parameters.AddWithValue("retry", retry);
