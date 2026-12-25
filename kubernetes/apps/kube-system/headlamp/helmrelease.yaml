@@ -28,7 +28,7 @@ spec:
   chart:
     spec:
       chart: headlamp
-      version: 0.46.0
+      version: 0.47.0
       sourceRef:
         kind: HelmRepository
         name: *app
@@ -66,16 +66,16 @@ spec:
       capabilities:
         drop:
           - ALL
-    volumeMounts:
-      - name: config
-        mountPath: /home/headlamp/.config
-      - name: tmp
-        mountPath: /tmp
-    volumes:
-      - name: config
-        emptyDir: {}
-      - name: tmp
-        emptyDir: {}
+    # No volumes here: since 0.47.0 the root filesystem is read-only and the
+    # chart mounts its own emptyDir at /tmp in both containers, with the XDG
+    # config, cache and data directories under it. It refuses to render with a
+    # mount at the old /home/headlamp/.config.
+    #
+    # Since 0.47.0 the default only KEEPS a binding an earlier release made; a
+    # fresh install gets none. Explicit, so a rebuild matches what runs now.
+    clusterRoleBinding:
+      create: true
+      clusterRoleName: cluster-admin
     resources:
       limits:
         memory: 512Mi
