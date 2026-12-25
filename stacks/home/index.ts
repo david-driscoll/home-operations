@@ -206,7 +206,7 @@ const celestiaHost = new ProxmoxHost("celestia", {
   },
   tailscaleSubnetRoutes: [Tailscale.subnets.home],
   vmIdRange: { start: 302, end: 399 },
-  // 15 GiB host carrying celestia-dockge (6 GiB). It was held at 1 GiB while the
+  // 15 GiB host carrying celestia-dockge (up to 12 GiB). It was held at 1 GiB while the
   // milky-way VM ran here; moving that VM back needs this and the LXC's memory
   // lowered first (docs/runbooks/milky-way-to-twilight-sparkle.md).
   zfsArcMaxBytes: 4 * 1024 ** 3,
@@ -266,10 +266,11 @@ const celestiaDockgeRuntime = new DockgeLxc("celestia-dockge", {
   credential: dockgeCredential,
   host: celestiaHost,
   vmId: 300,
-  // celestia has 16 threads and 15 GB. The containers here used 2.7 GB on
-  // 2026-11-06, when the limit was cut to 4 GiB for the milky-way VM. That VM
-  // has moved to twilight-sparkle.
-  memory: 6144,
+  // A ceiling, not a reservation. At 4 GiB the containers (~3 GB of their own
+  // memory) had no room left for file cache and re-read their binaries from the
+  // boot SSD until the host's load hit 300 (2026-12-25). celestia has 15 GiB, so
+  // this and the 4 GiB ZFS ARC above cannot both fill up; the ARC gives way.
+  memory: 12 * 1024,
   cores: 12,
   cluster: celestiaCluster,
   tailscaleArgs: { acceptRoutes: false },
