@@ -50,9 +50,9 @@ spec:
           # dies with the pod.
           downscaler/exclude: "true"
         # Parked at 0 with media/soulbeet until it is tested: the volsync
-        # volume, the credentials, the LoadBalancer IP and the WAN forward
-        # (stacks/unifi-network/media-port-forwards.ts) all stay. Delete this
-        # line to bring it back.
+        # volume, the credentials and the LoadBalancer IP stay. Delete this
+        # line to bring it back, and uncomment its WAN forward in
+        # stacks/unifi-network/media-port-forwards.ts.
         replicas: 0
         # SQLite under /app on a RWO volume: never two pods at once.
         strategy: Recreate
