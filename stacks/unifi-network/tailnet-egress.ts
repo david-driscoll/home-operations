@@ -32,16 +32,22 @@
  *                      bao-dumps:2023     the nightly replication receiver
  *     dockge-celestia  garage-admin:3903  the operator's route to the Garage Admin API
  *
- *     dns-celestia     admin:53443        the Technitium admin API. components/globals.ts
+ *     dns-primary      admin:53443        the Technitium admin API, through the
+ *                      dns-tcp:53         svc:dns-primary VIP (stacks/unifi-network/
+ *                                         dns-primary.ts). components/globals.ts
  *                                         builds ONE technitiumProvider against
- *                                         `dns-celestia.<tailnet>` and PINGS it while
+ *                                         `dns-primary.<tailnet>` and PINGS it while
  *                                         constructing GlobalResources -- which every
  *                                         stack does before it creates anything. So if
  *                                         this Service is missing, no stack can run,
  *                                         including the one that would recreate it.
  *                                         That is not hypothetical: it is exactly what
- *                                         happened when the cutover below pruned it, and
- *                                         only a hand-applied Service broke the deadlock.
+ *                                         happened to dns-celestia, its predecessor,
+ *                                         when the cutover below pruned it, and only a
+ *                                         hand-applied Service broke the deadlock.
+ *     dns-celestia     admin:53443        celestia's own node name. The bootstrap path
+ *                                         until alpha-site was promoted (2026-12-25);
+ *                                         it returns to the generated set a week later.
  *
  *   services/equestria-kubeproxy.yaml
  *     equestria-kubeproxy https:443       the operator's route to the API SERVER.
@@ -59,8 +65,8 @@
  * The carve-out is per SERVICE, not per port: a Service cannot be half-owned by
  * Flux and half by Pulumi without the two fighting over `spec.ports`.
  * `proxmox-celestia` and `pbs-celestia` are separate objects and are managed here
- * as normal. `dns-celestia` used to be too, and that was the bug -- see its entry
- * above.
+ * as normal. `dns-celestia` used to be too, and that was the bug -- see the
+ * `dns-primary` entry above.
  *
  * ONE-TIME CUTOVER
  * ----------------
