@@ -133,3 +133,7 @@ graphify-out/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
 .agents/skills/hk-debug
 graphify-out/.graph.html.stale
 graphify-out/.graphify_partition_cache.json
+
+# The Windows PCs' Stack is private: home-operations/windows on the forge. Its
+# README has you copy it here to preview it.
+/stacks/windows/
