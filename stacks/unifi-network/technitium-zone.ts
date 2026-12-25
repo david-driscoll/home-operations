@@ -45,7 +45,13 @@ export function configureTechnitiumZones(globals: GlobalResources) {
       // With the override ON, this list is the WHOLE policy, so it must also
       // admit the cluster's own secondaries: they sign with the catalog key,
       // and equestria's node is on the LAN, outside the tailnet range.
-      allowTransfers: ["100.64.0.0/10", "10.10.206.202"],
+      //
+      // 127.0.0.1: external-dns reaches the primary through the svc:dns-primary
+      // VIP, and `tailscale serve` forwards 53 to 127.0.0.1:53 in the node's
+      // netns, so its AXFR arrives FROM localhost and was REFUSED after the
+      // 2026-12-25 cutover. Safe because the TSIG list below is still enforced:
+      // an unsigned AXFR from 127.0.0.1 is refused (checked live).
+      allowTransfers: ["100.64.0.0/10", "10.10.206.202", "127.0.0.1"],
       zoneTransferTsigKeyNames: ["external-dns", `cluster-catalog.dns.${root}`],
     },
     { ...cro, protect: true, retainOnDelete: true },
