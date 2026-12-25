@@ -25,6 +25,7 @@ Raspberry Pi 4 Dockge LXC at 10.10.10.9, to primary, and to put a stable alias,
 | Move | How the advertiser moves in the window | **By hand** in the serve files: off Celestia first, then on Alpha Site. Git follows |
 | Health gate | Before the cutover | Alpha Site's exporters fixed, the full swap explained, about a week of history |
 | Memory | Pi memory cgroup | **Enable it in the cutover window**: reboot first, promote only once the Pi comes back healthy |
+| Docker | Alpha Site runs Docker 29.0.2, Celestia 29.6.1 | **Upgrade Alpha Site to 29.6.1 in the cutover window**, before the cgroup reboot, so the Pi restarts its containers once |
 | Limits | Compose `mem_limit` in the window | technitium `2g` (Celestia's 7-day peak as primary). authentik server and worker at **1.5× peak RSS** sampled from `/proc` in phase 0 |
 | Carve-outs | Bootstrap-critical egress | Only `dns-primary` is hand-maintained. No `dns-alpha-site` carve-out. `dns-celestia` returns to the generated set a week after the cutover |
 | Fleet restart | Adding `TS_SERVE_CONFIG` to `_common` | One daytime home-stack run, then a per-host check |
@@ -73,8 +74,18 @@ node's own name. Technitium manages that, not the VIP.
 
 ### 0. Gate (must pass before the cutover is scheduled)
 
-1. Get Alpha Site's node-exporter and pve-exporter scraping again. Explain the full swap and fix it if needed.
+1. Get Alpha Site's exporters scraping again. Explain the full swap and fix it if needed.
    Collect about a week of load and memory history.
+   - **node-exporter** (diagnosed 2026-12-25) is healthy but unreachable. It runs with
+     `network_mode: host`, and Prometheus reaches it through `extra_hosts:
+     node-exporter:host-gateway`. Alpha Site's Docker 29.0.2 wrote `invalid IP` for that entry
+     when Prometheus was recreated on 2026-12-12, while Celestia's 29.6.1 wrote `172.17.0.1`.
+     The fix PR scrapes `${ipAddress}:9100` instead, with no dependency on host-gateway.
+   - **pve-exporter** has been commented out on every Dockge host since 2026-05-25, and its
+     `PVE_USER` / `PVE_TOKEN_*` variables were never set anywhere. It is being re-enabled on
+     Alpha Site alone as a trial (its own host-only stack, plus a hand-made PVEAuditor token in
+     OpenBao). It is not needed for this gate: the LXC's limits can be read from the
+     Proxmox API.
 2. Sample peak RSS for `technitium`, `authentik-server` and `authentik-worker` from `/proc`
    across that week. Limits are 1.5× each peak, and technitium is fixed at `2g`.
 3. Check that the pinned tailscale image's containerboot advertises a `Services` entry
@@ -115,8 +126,10 @@ node's own name. Technitium manages that, not the VIP.
 
 1. **Freeze writers:** suspend the Pulumi operator Stacks and scale `external-dns-technitium`
    to 0.
-2. **Pi first:** enable the memory cgroup and reboot the Pi. Celestia is still primary and
-   still advertising the VIP. **If authentik, bao-transit or technitium don't come back
+2. **Pi first:** upgrade Docker on the Alpha Site LXC to 29.6.1 (Celestia's version), enable
+   the memory cgroup, and reboot the Pi once for both. Celestia is still primary and
+   still advertising the VIP. Afterwards, check that Prometheus's `extra_hosts` entries resolve
+   (no `invalid IP` in its `/etc/hosts`). **If authentik, bao-transit or technitium don't come back
    clean, call off the cutover**, unfreeze, and stop here.
 3. Add the `mem_limit`s: technitium `2g`, authentik server and worker at 1.5× their phase-0 peaks.
    They go in Alpha Site's host-override compose or `_common` with variables; choose in PR A's review.
@@ -161,6 +174,6 @@ node's own name. Technitium manages that, not the VIP.
   outage still fails every Pulumi stack (the fail-hard ping is kept) and stalls external-dns.
 - **Load concentration.** The Pi already runs authentik, bao-transit, the authentik PG
   standby and the VIP. Phase 0 and the new memory limits cover this.
-- **The cgroup reboot** takes authentik and bao-transit down along with DNS. Stopping the cutover if the Pi doesn't come back clean
+- **The Docker upgrade and the cgroup reboot** take authentik and bao-transit down along with DNS. Stopping the cutover if the Pi doesn't come back clean
   limits the damage to one reboot.
 - **No rehearsal.** The undocumented promote behaviour is checked live in steps 2.5 and 2.7.
