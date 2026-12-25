@@ -33,7 +33,7 @@
 # cannot read the secrets bundle), and this template refuses to render without
 # it rather than rendering an empty key.
 {{- $secretbox := env "TALOS_SECRETBOX_ENCRYPTION_SECRET" }}
-{{- if not $secretbox }}{{ fail "TALOS_SECRETBOX_ENCRYPTION_SECRET is unset -- run through `mise run talos:...`, which reads it from talsecret.sops.yaml" }}{{ end }}
+{{- if not $secretbox }}{{ template "TALOS_SECRETBOX_ENCRYPTION_SECRET is unset -- run through `mise run talos:...`, which reads it from talsecret.sops.yaml" }}{{ end }}
 apiVersion: v1alpha1
 kind: KubeEtcdEncryptionConfig
 config:
