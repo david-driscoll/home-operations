@@ -1,0 +1,8 @@
+# The `default` module, which the `proxmox` scrape job asks for. It uses a
+# read-only PVEAuditor token on the alpha-site Proxmox host (see compose.yaml).
+default:
+  user: ref+openbao://secrets/clusters/${CLUSTER_KEY}/apps/${APP}/api-token#/user
+  token_name: ref+openbao://secrets/clusters/${CLUSTER_KEY}/apps/${APP}/api-token#/token_name
+  token_value: ref+openbao://secrets/clusters/${CLUSTER_KEY}/apps/${APP}/api-token#/token_value
+  # Proxmox serves its own self-signed certificate on :8006.
+  verify_ssl: false
