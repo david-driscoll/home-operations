@@ -15,12 +15,21 @@ keep what they want before it goes.
 | --- | --- | --- | --- |
 | Skip | up | none | you, for this visit only (kept in the browser) |
 | Ignore | left | adds it to your private playlist **Ignored** | you |
-| Save | right | marks it a favorite for you | everyone |
+| Save | right | adds it to your private playlist **Saved** | everyone |
 
 On a desktop, the arrow keys do the same (→ Save, ← Ignore, ↑ or Space Skip).
 
-**Save is what keeps a title.** The Leaving Soon rule groups exclude favorites.
-At Maintainerr's next rule run the title leaves the collection and its deletion
+The **Movies & TV / Movies / TV** switch at the top limits which titles are
+shown and counted. It works entirely in the browser, which remembers the choice
+between visits. It does not filter My picks.
+
+**Save is what keeps a title.** The Leaving Soon rule groups (Movies and TV)
+exclude any title in a playlist named `Saved`, whoever owns it (condition
+`Jellyfin.playlist_names NOT_CONTAINS Saved`; Maintainerr reads every user's
+playlists, private ones too). That condition lives in Maintainerr, not in git,
+so rename the playlist in both places or saves stop protecting anything. The
+rules also still exclude Jellyfin favorites, but the app no longer reads or sets
+them. At Maintainerr's next rule run the title leaves the collection and its deletion
 is cancelled. The app hides a saved title from everyone straight away, without
 waiting for that run.
 
@@ -30,7 +39,7 @@ schedule. It only stops being shown to you.
 Every Save and Ignore gets an Undo bar. **My picks** lists your saves and
 ignores that are still in Leaving Soon, and each one can be undone there. A save
 drops off that list once Maintainerr's rule run takes the title out of the
-collection. After that, unfavorite it in Jellyfin instead.
+collection. After that, remove it from the Saved playlist in Jellyfin instead.
 
 ## Where the data comes from
 
@@ -41,17 +50,17 @@ Nothing is stored in the app, and it has no database or PVC.
   "Leaving Soon - TV". The DO_NOTHING "TV seasons (preview)" group is skipped.
   Items come from `GET /api/collections/media/<id>/content/<page>` and are
   ordered by deletion date: `addDate` + the collection's `deleteAfterDays`.
-- **Hidden:** any title anyone has favorited (every enabled Jellyfin user is
-  read), plus the titles in your own Ignored playlist.
+- **Hidden:** any title in anyone's Saved playlist (every enabled Jellyfin user
+  is read), plus the titles in your own Ignored playlist.
 - **Cards:** Jellyfin item details for you (overview, genres, rating, watched
   state). The poster, backdrop and logo are proxied through `/img/<id>/<type>`,
   so the admin key never reaches the browser.
 - **Caches:** the Maintainerr list and the user list are cached for 5 minutes.
-  Favorites and Ignored playlists are cached for 1 minute, and your own are
+  Saved and Ignored playlists are cached for 1 minute, and your own are
   dropped as soon as you act.
 
 A series added to a Jellyfin 12 playlist is stored as all of its episodes.
-Ignoring a 278-episode show therefore adds 278 entries to Ignored. The app
+Ignoring or saving a 278-episode show therefore adds 278 entries. The app
 matches entries by `SeriesId`, and removes them in batches of 40 when you undo.
 
 ## Who is signed in
@@ -89,7 +98,7 @@ request through Traefik carries headers the outpost has overwritten.
 - The setup guide (Forgejo `docs/setup`) has a Leaving Soon page and Holm tile,
   and setup-status lists it in `AUTHENTIK_APPS` for the "My apps" status.
 - Settings are env vars in `helmrelease.yaml`: `COLLECTION_PREFIX`,
-  `IGNORED_PLAYLIST_NAME`, `JELLYFIN_URL` and `MAINTAINERR_URL`.
+  `IGNORED_PLAYLIST_NAME`, `SAVED_PLAYLIST_NAME`, `JELLYFIN_URL` and `MAINTAINERR_URL`.
   `JELLYFIN_API_KEY` comes from OpenBao `clusters/equestria/apps/jellyfin/api-key`.
 - To run it locally against the live APIs (from a host that resolves
   `*.svc.cluster.local`): export `JELLYFIN_API_KEY`,

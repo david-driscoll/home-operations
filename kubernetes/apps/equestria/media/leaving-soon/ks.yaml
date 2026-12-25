@@ -29,8 +29,8 @@ spec:
     namespace: flux-system
   components:
     - ../../../../components/failover/fast-node-eviction
-    # No volsync, no postgres: the app stores nothing. Saves are Jellyfin
-    # favorites, ignores a Jellyfin playlist, skips live in the browser.
+    # No volsync, no postgres: the app stores nothing. Saves and ignores
+    # are Jellyfin playlists, skips live in the browser.
   postBuild:
     substitute:
       APP: *app

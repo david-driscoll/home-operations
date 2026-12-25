@@ -6,12 +6,13 @@
 //   Skip    next card. Remembered only in the browser, for this visit.
 //   Ignore  adds the title to the caller's private Jellyfin playlist "Ignored".
 //           Hides it for that person only; Maintainerr still deletes it.
-//   Save    marks it a Jellyfin favorite for the caller. The Leaving Soon rules
-//           exclude favorites, so Maintainerr drops it at its next rule run; the
-//           app hides it from EVERYONE at once.
+//   Save    adds it to the caller's private Jellyfin playlist "Saved". The
+//           Leaving Soon rules exclude anything in a playlist of that name
+//           (Maintainerr reads every user's), so Maintainerr drops it at its
+//           next rule run; the app hides it from EVERYONE at once.
 //
 // Nothing is stored here. The queue is Maintainerr's collections minus every
-// user's favorites minus the caller's Ignored playlist, all read from the two
+// user's Saved playlist minus the caller's Ignored playlist, all read from the two
 // APIs and cached for a minute or so.
 //
 // WHO: the caller is X-authentik-email, injected by the authentik outpost on
@@ -140,7 +141,7 @@ api.MapPost("/item/{id}/save", async (string id, HttpContext ctx, LeavingSoon ls
   if (!Ids.IsItemId(id)) return Results.NotFound();
   var me = await ls.Caller(ctx);
   if (me is null) return NotLinked(ctx);
-  // Only what is actually leaving: this is not a general favorite button.
+  // Only what is actually leaving: this is not a general playlist button.
   if (!await ls.IsLeaving(id)) return Results.NotFound();
   await ls.Save(me, id);
   return Results.NoContent();
@@ -208,6 +209,7 @@ sealed record AppConfig(
   string MaintainerrUrl,
   string CollectionPrefix,
   string IgnoredPlaylistName,
+  string SavedPlaylistName,
   string SsoPluginId,
   string SsoProvider,
   string AssetsDir)
@@ -227,6 +229,8 @@ sealed record AppConfig(
       // DO_NOTHING, so it is left out without naming it.
       Env("COLLECTION_PREFIX", "Leaving Soon"),
       Env("IGNORED_PLAYLIST_NAME", "Ignored"),
+      // The Maintainerr rules name this playlist too; change both together.
+      Env("SAVED_PLAYLIST_NAME", "Saved"),
       // SSO-Auth (MaxRink/jellyfin-plugin-sso) and its provider name, as in
       // stacks/system/jellyfin-sso.ts.
       Env("SSO_PLUGIN_ID", "505ce9d1d91642fa86ca673ef241d7df"),
@@ -252,8 +256,8 @@ sealed record JellyfinUser(string Id, string Name);
 /// carries both ids.
 sealed record PlaylistEntry(string EntryId, string ItemId, string? SeriesId);
 
-/// The caller's Ignored playlist (null until their first Ignore) and its entries.
-sealed record IgnoredList(string? PlaylistId, List<PlaylistEntry> Entries)
+/// One user's Saved or Ignored playlist (null until its first title) and its entries.
+sealed record TitleList(string? PlaylistId, List<PlaylistEntry> Entries)
 {
   public HashSet<string> Ids => Entries.SelectMany(e => e.SeriesId is null ? new[] { e.ItemId } : new[] { e.ItemId, e.SeriesId }).ToHashSet();
 }
@@ -362,20 +366,6 @@ sealed class Jellyfin(HttpClient http)
     return result;
   }
 
-  /// Ids of the user's favorite movies and series.
-  public async Task<HashSet<string>> Favorites(string userId)
-  {
-    var body = await http.GetFromJsonAsync<JsonObject>(
-      $"Items?userId={userId}&isFavorite=true&recursive=true&includeItemTypes=Movie,Series&enableImages=false&enableUserData=false");
-    return (body?["Items"]?.AsArray() ?? []).Select(i => Ids.Norm((string?)i?["Id"])).ToHashSet();
-  }
-
-  public async Task SetFavorite(string userId, string itemId, bool favorite)
-  {
-    using var req = new HttpRequestMessage(favorite ? HttpMethod.Post : HttpMethod.Delete, $"UserFavoriteItems/{itemId}?userId={userId}");
-    (await http.SendAsync(req)).EnsureSuccessStatusCode();
-  }
-
   public async Task<JsonObject?> Item(string userId, string itemId)
   {
     var body = await http.GetFromJsonAsync<JsonObject>(
@@ -415,8 +405,18 @@ sealed class Jellyfin(HttpClient http)
       .ToList();
   }
 
-  public async Task AddToPlaylist(string userId, string playlistId, string itemId) =>
-    (await http.PostAsync($"Playlists/{playlistId}/Items?ids={itemId}&userId={userId}", null)).EnsureSuccessStatusCode();
+  /// Retried, because Jellyfin answers 500 (duplicate key) when an add lands
+  /// while it is still refreshing the playlist, as it does right after creating
+  /// one. Adding twice is harmless: Jellyfin skips titles already in it.
+  public async Task AddToPlaylist(string userId, string playlistId, string itemId)
+  {
+    for (var attempt = 1; ; attempt++)
+    {
+      using var res = await http.PostAsync($"Playlists/{playlistId}/Items?ids={itemId}&userId={userId}", null);
+      if ((int)res.StatusCode < 500 || attempt == 4) { res.EnsureSuccessStatusCode(); return; }
+      await Task.Delay(TimeSpan.FromSeconds(attempt));
+    }
+  }
 
   /// In batches: an ignored series is stored as every one of its episodes
   /// (Jellyfin expands a folder added to a playlist), and a few hundred entry
@@ -460,33 +460,67 @@ sealed class LeavingSoon(AppConfig config, Jellyfin jf, Maintainerr mt, Cache ca
 
   public async Task<bool> IsLeaving(string id) => (await Leaving()).Any(i => i.Id == id);
 
-  /// Every user's favorites, so one person's Save takes a title off everyone's queue.
-  Task<HashSet<string>> AnyonesFavorites() => cache.Get("favorites:all", Short, async () =>
+  /// Every user's Saved playlist, so one person's Save takes a title off everyone's queue.
+  Task<HashSet<string>> AnyonesSaved() => cache.Get("saved:all", Short, async () =>
   {
     var users = await cache.Get("users", Long, jf.Users);
-    var sets = await Task.WhenAll(users.Select(u => MyFavorites(u)));
-    return sets.SelectMany(s => s).ToHashSet();
+    var lists = await Task.WhenAll(users.Select(MySaved));
+    return lists.SelectMany(l => l.Ids).ToHashSet();
   });
 
-  Task<HashSet<string>> MyFavorites(JellyfinUser me) => cache.Get($"favorites:{me.Id}", Short, () => jf.Favorites(me.Id));
+  Task<TitleList> MySaved(JellyfinUser me) => MyList("saved", config.SavedPlaylistName, me);
+  Task<TitleList> MyIgnored(JellyfinUser me) => MyList("ignored", config.IgnoredPlaylistName, me);
 
-  /// Ids in the caller's Ignored playlist -- entries and, for expanded series, their series.
-  Task<IgnoredList> MyIgnored(JellyfinUser me) =>
-    cache.Get($"ignored:{me.Id}", Short, async () =>
+  Task<TitleList> MyList(string kind, string playlistName, JellyfinUser me) =>
+    cache.Get($"{kind}:{me.Id}", Short, async () =>
     {
-      var playlistId = await jf.FindPlaylist(me.Id, config.IgnoredPlaylistName);
+      var playlistId = await jf.FindPlaylist(me.Id, playlistName);
       return playlistId is null
-        ? new IgnoredList(null, [])
-        : new IgnoredList(playlistId, await jf.PlaylistEntries(me.Id, playlistId));
+        ? new TitleList(null, [])
+        : new TitleList(playlistId, await jf.PlaylistEntries(me.Id, playlistId));
     });
+
+  void DropList(string kind, JellyfinUser me)
+  {
+    cache.Drop($"{kind}:{me.Id}");
+    cache.Drop($"{kind}:all");
+  }
+
+  /// One write at a time per playlist: two quick first adds would each find no
+  /// playlist and create one.
+  static readonly ConcurrentDictionary<string, SemaphoreSlim> Writes = new();
+
+  async Task Write(string kind, JellyfinUser me, Func<Task> change)
+  {
+    var gate = Writes.GetOrAdd($"{kind}:{me.Id}", _ => new SemaphoreSlim(1, 1));
+    await gate.WaitAsync();
+    try { await change(); }
+    finally { DropList(kind, me); gate.Release(); }
+  }
+
+  Task Add(string kind, string playlistName, JellyfinUser me, string id) => Write(kind, me, async () =>
+  {
+    var list = await MyList(kind, playlistName, me);
+    if (list.Ids.Contains(id)) return;
+    if (list.PlaylistId is null) await jf.CreatePlaylist(me.Id, playlistName, id);
+    else await jf.AddToPlaylist(me.Id, list.PlaylistId, id);
+  });
+
+  Task Remove(string kind, string playlistName, JellyfinUser me, string id) => Write(kind, me, async () =>
+  {
+    DropList(kind, me);
+    var (playlistId, entries) = await MyList(kind, playlistName, me);
+    if (playlistId is null) return;
+    await jf.RemoveFromPlaylist(playlistId, entries.Where(e => e.ItemId == id || e.SeriesId == id).Select(e => e.EntryId));
+  });
 
   public async Task<object> Queue(JellyfinUser me)
   {
     var leaving = await Leaving();
-    var favorites = await AnyonesFavorites();
+    var saved = await AnyonesSaved();
     var ignored = (await MyIgnored(me)).Ids;
     var items = leaving
-      .Where(i => !favorites.Contains(i.Id) && !ignored.Contains(i.Id))
+      .Where(i => !saved.Contains(i.Id) && !ignored.Contains(i.Id))
       .Select(i => new { id = i.Id, type = i.Type, title = i.Title, year = i.Year, leavesAt = i.LeavesAt })
       .ToList();
     return new { total = leaving.Count, items };
@@ -533,49 +567,22 @@ sealed class LeavingSoon(AppConfig config, Jellyfin jf, Maintainerr mt, Cache ca
     };
   }
 
-  public async Task Save(JellyfinUser me, string id)
-  {
-    await jf.SetFavorite(me.Id, id, true);
-    cache.Drop($"favorites:{me.Id}");
-    cache.Drop("favorites:all");
-  }
-
-  public async Task Unsave(JellyfinUser me, string id)
-  {
-    await jf.SetFavorite(me.Id, id, false);
-    cache.Drop($"favorites:{me.Id}");
-    cache.Drop("favorites:all");
-  }
-
-  public async Task Ignore(JellyfinUser me, string id)
-  {
-    var ignored = await MyIgnored(me);
-    if (ignored.Ids.Contains(id)) return;
-    if (ignored.PlaylistId is null) await jf.CreatePlaylist(me.Id, config.IgnoredPlaylistName, id);
-    else await jf.AddToPlaylist(me.Id, ignored.PlaylistId, id);
-    cache.Drop($"ignored:{me.Id}");
-  }
-
-  public async Task Unignore(JellyfinUser me, string id)
-  {
-    cache.Drop($"ignored:{me.Id}");
-    var (playlistId, entries) = await MyIgnored(me);
-    if (playlistId is null) return;
-    await jf.RemoveFromPlaylist(playlistId, entries.Where(e => e.ItemId == id || e.SeriesId == id).Select(e => e.EntryId));
-    cache.Drop($"ignored:{me.Id}");
-  }
+  public Task Save(JellyfinUser me, string id) => Add("saved", config.SavedPlaylistName, me, id);
+  public Task Unsave(JellyfinUser me, string id) => Remove("saved", config.SavedPlaylistName, me, id);
+  public Task Ignore(JellyfinUser me, string id) => Add("ignored", config.IgnoredPlaylistName, me, id);
+  public Task Unignore(JellyfinUser me, string id) => Remove("ignored", config.IgnoredPlaylistName, me, id);
 
   /// The caller's saves and ignores that are still in Leaving Soon. A save
   /// drops out of this list once Maintainerr's next rule run removes it.
   public async Task<object> Picks(JellyfinUser me)
   {
     var leaving = await Leaving();
-    var mine = await MyFavorites(me);
+    var saved = (await MySaved(me)).Ids;
     var ignored = (await MyIgnored(me)).Ids;
     object Row(LeavingItem i) => new { id = i.Id, type = i.Type, title = i.Title, year = i.Year, leavesAt = i.LeavesAt };
     return new
     {
-      saved = leaving.Where(i => mine.Contains(i.Id)).Select(Row).ToList(),
+      saved = leaving.Where(i => saved.Contains(i.Id)).Select(Row).ToList(),
       ignored = leaving.Where(i => ignored.Contains(i.Id)).Select(Row).ToList(),
     };
   }
@@ -611,6 +618,9 @@ static class Page
   header h1 { font-size:1.05rem; margin:0; font-weight:650; flex:1; }
   header .count { color:var(--muted); font-size:.85rem; }
   header button { background:rgba(255,255,255,.1); color:var(--fg); border:0; border-radius:999px; padding:.4rem .8rem; font:inherit; font-size:.85rem; }
+  #filter { position:relative; z-index:1; align-self:center; display:flex; gap:.2rem; margin:.1rem 1rem .4rem; padding:.2rem; border-radius:999px; background:rgba(255,255,255,.1); }
+  #filter button { background:none; color:var(--muted); border:0; border-radius:999px; padding:.4rem .9rem; font:inherit; font-size:.85rem; }
+  #filter button[aria-pressed="true"] { background:var(--fg); color:var(--bg); font-weight:650; }
   main { flex:1; display:flex; align-items:center; justify-content:center; padding:.25rem 1rem; min-height:0; }
   .card { width:min(100%, 420px); max-height:100%; display:flex; flex-direction:column; background:rgba(23,23,31,.82); border-radius:20px; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,.5); touch-action:none; user-select:none; will-change:transform; position:relative; }
   .card.anim { transition:transform .28s ease, opacity .28s ease; }
@@ -667,6 +677,11 @@ static class Page
   <span class="count" id="count"></span>
   <button id="picks" type="button">My picks</button>
 </header>
+<div id="filter" role="group" aria-label="Show">
+  <button type="button" data-type="all" aria-pressed="true">Movies &amp; TV</button>
+  <button type="button" data-type="movie" aria-pressed="false">Movies</button>
+  <button type="button" data-type="show" aria-pressed="false">TV</button>
+</div>
 <main id="main"><div class="state">Loading…</div></main>
 <footer>
   <button id="skip" type="button" disabled>Skip<small>next</small></button>
@@ -683,7 +698,12 @@ static class Page
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const state = { queue: [], skipped: [], total: 0, current: null, details: new Map(), busy: false, undo: null, toastTimer: 0 };
+const state = { queue: [], skipped: [], total: 0, current: null, details: new Map(), busy: false, undo: null, toastTimer: 0, filter: "all", loaded: false };
+// The queue and the skipped list always hold every type; the filter only
+// decides what is shown and counted, so switching never loses a title.
+const FILTER_KEY = "leaving-soon.filter";
+const NOUNS = { all: "titles", movie: "movies", show: "TV shows" };
+const shown = q => state.filter === "all" || q.type === state.filter;
 const DAY = 86400000;
 
 async function api(path, opts = {}) {
@@ -707,7 +727,7 @@ function years(d) { return d.type === "show" && d.endYear && d.endYear !== d.yea
 
 function setButtons(on) { for (const b of ["skip","ignore","save"]) $(b).disabled = !on; }
 function updateCount() {
-  const left = state.queue.length + state.skipped.length + (state.current ? 1 : 0);
+  const left = [...state.queue, ...state.skipped, ...(state.current ? [state.current] : [])].filter(shown).length;
   $("count").textContent = left ? `${left} to review` : "";
 }
 
@@ -716,7 +736,7 @@ async function details(id) {
   return state.details.get(id);
 }
 function prefetch() {
-  for (const q of state.queue.slice(0, 2)) {
+  for (const q of state.queue.filter(shown).slice(0, 2)) {
     details(q.id).then(d => { if (d.hasPoster) new Image().src = img(d.id, "Primary", 700); }).catch(() => {});
   }
 }
@@ -728,22 +748,43 @@ function showState(html) {
 }
 
 async function next() {
-  if (!state.queue.length) {
-    if (state.skipped.length) {
-      showState(`<h2>That's everything for now</h2><p>You skipped ${state.skipped.length} title${state.skipped.length === 1 ? "" : "s"}.</p><button id="again" type="button">Go through skipped again</button>`);
-      $("again").onclick = () => { state.queue = state.skipped; state.skipped = []; next(); };
+  const at = state.queue.findIndex(shown);
+  if (at < 0) {
+    const skipped = state.skipped.filter(shown);
+    if (skipped.length) {
+      showState(`<h2>That's everything for now</h2><p>You skipped ${skipped.length} title${skipped.length === 1 ? "" : "s"}.</p><button id="again" type="button">Go through skipped again</button>`);
+      $("again").onclick = () => {
+        state.queue.push(...state.skipped.filter(shown));
+        state.skipped = state.skipped.filter(q => !shown(q));
+        next();
+      };
+    } else if (state.queue.length || state.skipped.length) {
+      const other = state.filter === "movie" ? "show" : "movie";
+      showState(`<h2>All caught up on ${NOUNS[state.filter]}</h2><p>There are still ${NOUNS[other]} to review.</p><button id="other" type="button">Show ${NOUNS[other]}</button>`);
+      $("other").onclick = () => setFilter(other);
     } else {
       showState(`<h2>All caught up</h2><p>Nothing in Leaving Soon is waiting on you. Of ${state.total} titles, everything is saved, ignored or already kept by someone.</p>`);
     }
     return;
   }
-  const q = state.queue.shift();
+  const [q] = state.queue.splice(at, 1);
   state.current = q; updateCount(); setButtons(false);
   let d;
   try { d = await details(q.id); }
   catch { d = { ...q, hasPoster: true, genres: [] }; }
   if (state.current !== q) return;
   render(q, d); setButtons(true); prefetch();
+}
+
+function setFilter(type) {
+  state.filter = type;
+  try { localStorage.setItem(FILTER_KEY, type); } catch {}
+  for (const b of $("filter").children) b.setAttribute("aria-pressed", String(b.dataset.type === type));
+  // Mid-swipe, act() calls next() itself; before the queue loads, startup does.
+  if (!state.loaded || state.busy) return;
+  if (state.current && shown(state.current)) { updateCount(); prefetch(); return; }
+  if (state.current) { state.queue.unshift(state.current); state.current = null; }
+  next();
 }
 
 function render(q, d) {
@@ -860,7 +901,14 @@ function attachSwipe(card) {
 $("skip").onclick = () => act("skip");
 $("ignore").onclick = () => act("ignore");
 $("save").onclick = () => act("save");
+$("filter").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  setFilter(b.dataset.type);
+  if (e.detail) b.blur(); // a mouse click must not leave Space on the filter instead of Skip
+};
 document.addEventListener("keydown", e => {
+  if (e.key === " " && e.target.closest?.("#filter")) return;
   if ($("sheet").classList.contains("open")) { if (e.key === "Escape") closeSheet(); return; }
   if (e.key === "ArrowRight") act("save");
   else if (e.key === "ArrowLeft") act("ignore");
@@ -902,11 +950,14 @@ $("closeSheet").onclick = closeSheet;
 $("sheet").onclick = e => { if (e.target === $("sheet")) closeSheet(); };
 
 (async () => {
+  let saved = null;
+  try { saved = localStorage.getItem(FILTER_KEY); } catch {}
+  if (Object.hasOwn(NOUNS, saved)) setFilter(saved);
   try {
     const me = await api("/api/me");
     document.querySelector("header h1").textContent = `Leaving Soon · ${me.name}`;
     const q = await api("/api/queue");
-    state.total = q.total; state.queue = q.items;
+    state.total = q.total; state.queue = q.items; state.loaded = true;
     next();
   } catch (e) {
     if (e.message === "not-linked") {

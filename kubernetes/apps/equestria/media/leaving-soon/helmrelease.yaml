@@ -75,8 +75,11 @@ spec:
               # Active Maintainerr collections with this title prefix that
               # delete something (the DO_NOTHING preview group is skipped).
               COLLECTION_PREFIX: "Leaving Soon"
-              # Each person's private Jellyfin playlist that Ignore adds to.
+              # Each person's private Jellyfin playlists that Ignore and Save
+              # add to. The Maintainerr "Leaving Soon" rules exclude titles in
+              # any playlist named "Saved", so rename it in both places.
               IGNORED_PLAYLIST_NAME: "Ignored"
+              SAVED_PLAYLIST_NAME: "Saved"
               # `dotnet run` writes everything under HOME: first-run state,
               # the NuGet cache and the compiled app itself. /work is an
               # emptyDir, so the root filesystem can stay read-only.
