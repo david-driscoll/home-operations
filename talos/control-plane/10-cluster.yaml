@@ -21,8 +21,14 @@ cluster:
       listen-metrics-urls: http://0.0.0.0:2381
       quota-backend-bytes: 4294967296
       election-timeout: 5000
+    # The exclusion is the Authentik VIP, which keepalived
+    # (kubernetes/apps/network/authentik-vip) puts on one control plane's NIC.
+    # Talos leaves out only its own VIP, so without this the node holding it
+    # advertises it as an etcd peer URL, and when the VIP moves the new holder
+    # fails MemberUpdate every minute (2026-11-23).
     advertisedSubnets:
       - 10.10.0.0/16
+      - "!10.10.255.10/32"
 ---
 # Was `.cluster.coreDNS.disabled: true`. The cluster runs its own CoreDNS, so
 # Talos must not deploy one. LOAD-BEARING under TOPF: a generated 1.14 config

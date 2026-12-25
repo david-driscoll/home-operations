@@ -156,6 +156,10 @@ _Avoid_: Topology, inventory, CMDB
 One physical or virtual computer, appearing once in the network map however many networks it is on. A container or VM with its own network presence (a NetBird gateway container, an LXC) is its own machine, hosted on another.
 _Avoid_: Device, host, node (when you mean the computer itself)
 
+**Physical host**:
+The physical machine that a machine runs on: itself for bare metal, the Proxmox box for a VM or container. Machines on one physical host fail together, so copies of the same data belong on different ones.
+_Avoid_: Zone (the Kubernetes label that records it), hypervisor, server
+
 **Interface**:
 A machine's presence on one network, with its address there: a UniFi client on one VLAN, a Tailscale device, a NetBird peer. A machine has one interface per network it is on.
 _Avoid_: Membership, NIC, peer (when you mean the presence rather than the machine)

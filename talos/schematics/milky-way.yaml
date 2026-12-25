@@ -1,5 +1,5 @@
-# Image Factory schematic for milky-way, a control plane rebuilt as a VM on the
-# celestia Proxmox host (2026-11-02): the control-plane.yaml kernel arguments
+# Image Factory schematic for milky-way, a control plane that is a Proxmox VM
+# (rebuilt 2026-11-02): the control-plane.yaml kernel arguments
 # minus the Intel-only ones (i915.enable_guc, intel_iommu, iommu=pt), and
 # qemu-guest-agent in place of i915/intel-ucode -- there is no Intel GPU.
 # Hashed locally by TOPF into 847c39de...; see control-plane.yaml for how.
