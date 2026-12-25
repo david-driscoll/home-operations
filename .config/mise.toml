@@ -68,7 +68,7 @@ node = "26.15.1"
 pulumi = "3.283.0"
 "github:microsoft/apm" = { version = "v1.0.0", bin = "apm" }
 "github:eljulians/skillfile" = { version = "v1.10.0", bin = "skillfile" }
-"github:home-operations/flate" = "v0.8.2"
+"github:home-operations/flate" = "v0.8.3"
 dotnet = { version = "11.0.101" }
 # Secret-reference resolver for ref+openbao:// inside documents
 # (components/store/refs.ts, PLAN §D.1). Keep this version in step with the
