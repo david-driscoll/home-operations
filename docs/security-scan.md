@@ -117,11 +117,31 @@ Therefore:
 
 ### Bumping a scanner
 
-Renovate raises the version in `scripts/security-scan.env`, but it cannot fill
-in the checksum, so its PR fails until a person does:
+Renovate raises the version and the checksum in `scripts/security-scan.env`
+together. It copies the checksum from the release's own checksum file and does
+not check who signed that file. A green PR therefore proves the download
+matches the release, not that the release is genuine. Only Trivy's signature is
+checked in CI, so verify the others before merging:
 
 ```bash
-# Trivy: verify the release's checksum file, then copy the tarball's line.
+# cosign: check the checksum file with the cosign already pinned.
+gh release download vX.Y.Z -R sigstore/cosign -p 'cosign_checksums.txt*'
+cosign verify-blob cosign_checksums.txt --bundle cosign_checksums.txt.sigstore.json \
+  --certificate-oidc-issuer https://accounts.google.com \
+  --certificate-identity keyless@projectsigstore.iam.gserviceaccount.com
+grep ' cosign-linux-amd64$' cosign_checksums.txt
+
+# osv-scanner: check the binary against the release's build provenance.
+gh release download vX.Y.Z -R google/osv-scanner -p osv-scanner_linux_amd64 -p multiple.intoto.jsonl
+cosign verify-blob-attestation osv-scanner_linux_amd64 --bundle multiple.intoto.jsonl \
+  --type slsaprovenance \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github.com/slsa-framework/slsa-github-generator/\.github/workflows/generator_generic_slsa3\.yml@refs/tags/v[0-9.]+$' \
+  --certificate-github-workflow-repository google/osv-scanner \
+  --certificate-github-workflow-ref refs/tags/vX.Y.Z
+sha256sum osv-scanner_linux_amd64
+
+# Trivy: the same check on its checksum file.
 gh release download vX.Y.Z -R aquasecurity/trivy -p 'trivy_X.Y.Z_checksums.txt*'
 cosign verify-blob trivy_X.Y.Z_checksums.txt --bundle trivy_X.Y.Z_checksums.txt.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
