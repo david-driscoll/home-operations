@@ -81,6 +81,11 @@ services:
     restart: unless-stopped
     image: technitium/dns-server:15.6.2@sha256:eb48ac5c135f4ab936b536f74f853d53e15ab39ef37fdbc9598a089b90d9f245
     container_name: technitium
+    # 2g: celestia's 7-day working-set peak while it was the cluster primary
+    # (secondaries sit near 700 MB). .NET sizes its GC heap to the cgroup
+    # limit. Enforced on every host but alpha-site's Pi until its kernel's
+    # memory cgroup is enabled (docs/plans/technitium-primary-alpha-site.md).
+    mem_limit: 2g
     network_mode: service:tailscale
     depends_on:
       tailscale:

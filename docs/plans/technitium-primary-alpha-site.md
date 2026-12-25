@@ -1,6 +1,7 @@
 # Plan: make Alpha Site the Technitium cluster primary
 
-Status: **draft, not started**. Decisions settled in a grilling round on 2026-12-25.
+Status: **cutover in progress, 2026-12-25**. Decisions settled in a grilling round the same day;
+what the rollout changed is under [As run](#as-run-2026-12-25).
 
 Today `dns-celestia` is the primary of the Technitium cluster. Luna, Skystar, Alpha Site
 and equestria are secondaries. The goal is to promote `dns-alpha-site`, the node on the
@@ -228,3 +229,49 @@ node's own name. Technitium manages that, not the VIP.
   stop (OOM, `docker kill`, a containerboot `log.Fatalf`), its advertisement can outlive it. A
   later move then needs a drain on that node once it is back. Phase 0.3 records what actually
   happens.
+
+## As run (2026-12-25)
+
+What the rollout did differently from the phases above, and why.
+
+- **PR A became three PRs.** #3717 created `svc:dns-primary` and its auto-approval (unifi-network).
+  #3718 made the sidecar advertise it. a third PR repointed the writers. The selector is a
+  `servesDnsPrimary` argument on `DockgeLxc` (default `false`), not `DNS_CLUSTER_IS_PRIMARY`.
+  That variable is still unread and is left alone, because changing `.env` recreates the sidecar.
+- **The VIP was proven on Alpha Site, a secondary, and stayed there.** A containerboot crash
+  there takes down one host's DNS, not the primary that every stack pings. The VIP was
+  already on the node being promoted, so step 2.6 (move the VIP by hand) went away. The writers
+  were repointed inside the freeze, together with the promote.
+- **Phase 0.3 (the live test on a scratch container) was skipped.** Approval, the certificate and
+  TUN serving were proven in production on Alpha Site instead: `approved:auto`, a Let's Encrypt
+  certificate for `dns-primary.<tailnet>`, and both probes green.
+- **The week of history and the post-milky-way soak were waived.**
+- **Limits.** technitium gets `mem_limit: 2g` in `_common` (every host). The authentik
+  limits already in `docker/alpha-site/authentik` (server 1500m, worker 1g) are well above
+  1.5× the 6-day `VmHWM` peaks (545 MiB and 295 MiB), so they stay as they are.
+- **The TLS name moved into code.** `technitiumTlsServerName` is now `dns-primary.<tailnet>`,
+  tailscale serve's own certificate, rather than the OpenBao item's `hostname`. That field is
+  still edited by hand, for query-logs-sync.
+- **Alerts.** Blackbox results carry `job="probe/tailscale-system/<name>"` and no `probe` label,
+  so every alert in `bootstrap.yaml` had matched nothing. All four now match on `job`, and
+  `TechnitiumPrimaryVipDown` is critical.
+- **Pi window.** Docker went to 29.6.1, with containerd 2.2.5 and compose 5.3.0 pinned to Celestia's versions.
+  The memory cgroup was enabled by adding `cgroup_enable=memory` to `/boot/firmware/cmdline.txt`; the
+  Raspberry Pi firmware puts `cgroup_disable=memory` ahead of it, and the later flag wins. Docker had
+  **dropped** every `mem_limit` when these containers were created on the old kernel, so the stacks
+  that carry one were force-recreated: authentik, authentik-pg-standby, postgres, backrest and
+  garage-backup. authentik-vip was left alone, so its 64m limit waits for the next recreate. PatchMon's
+  boot-time CIS scan (`oscap`) held the Pi's load near 24 for 20+ minutes, and authentik took ~6 min
+  to come up until the scan was reniced.
+- **The promote dropped the `<root domain>` zone's options.** The records (447) and both TSIG keys
+  survived, but the transfer override, transfer ACL, TSIG names, `update: Allow` with its two
+  external-dns security policies, and `queryAccess` reset to the defaults. They were restored from
+  the phase-0 snapshot with `zones/options/set`. Pulumi re-applies only the ACL and TSIG names.
+- **Re-joining Celestia** needed three fixes:
+  1. delete its leftover `dns.<root domain>` zone, which blocks `initJoin`;
+  2. pass `ignoreCertificateErrors=true`: DANE validation of the primary fails, because the node's
+     resolver is MagicDNS, which strips RRSIGs ("missing RRSIG for . DNSKEY"); the join runs over
+     the tailnet;
+  3. delete its old local `<root domain>` Forwarder zone, which the join kept outside the catalog,
+     then run `admin/cluster/secondary/resync`. Celestia served no internal overrides for those
+     ~2 minutes.

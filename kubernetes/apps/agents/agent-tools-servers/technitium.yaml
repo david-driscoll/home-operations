@@ -2,8 +2,8 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/external-secrets.io/externalsecret_v1.json
 #
 # The Technitium MCP's credential: an API token for the non-admin `mcp` user,
-# which stacks/unifi-network creates (technitium-mcp-token.ts) on the primary,
-# dns-celestia, and writes to apps/technitium/mcp. The secondaries join the
+# which stacks/unifi-network creates (technitium-mcp-token.ts) on the primary
+# (through svc:dns-primary), and writes to apps/technitium/mcp. The secondaries join the
 # primary's cluster and take its accounts, tokens and zone permissions, so the
 # one token works against every node below. The user has View on each zone and
 # no Settings section (settings/get carries the TSIG keys), so it reads records,

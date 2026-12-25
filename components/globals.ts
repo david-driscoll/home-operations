@@ -18,6 +18,7 @@ import { rootDomain } from "./domains.ts";
 import { chooseToken, NETBIRD_AUTOMATION_BAO_PATH, NETBIRD_OWNER_BAO_PATH, NETBIRD_OWNER_PAT_BAO_PATH, type StoredToken, type TokenCandidate } from "./netbird/tokens.ts";
 import { BaoStore } from "./store/bao.ts";
 import type { VaultStore } from "./store/index.ts";
+import { dnsPrimaryHostname, TECHNITIUM_ADMIN_PORT } from "./technitiumServe.ts";
 
 export type GlobalResourcesArgs = object;
 
@@ -129,16 +130,23 @@ export class GlobalResources extends ComponentResource {
       },
       cro,
     );
-    // hostname is host:port (cluster primary's admin TLS endpoint); writes replicate cluster-wide
+    // The cluster primary's admin API, through the `svc:dns-primary` Tailscale
+    // VIP. Whichever node is primary advertises it (`servesDnsPrimary` on its
+    // DockgeLxc, components/technitiumServe.ts), so a move of the primary never
+    // touches this line. Writes replicate cluster-wide from the primary.
     //
-    // The cluster primary's tailnet name resolves everywhere: MagicDNS
-    // returns the tailscale IP for local runs, and the tailscale operator's
-    // nameserver (dnsrecords ConfigMap) returns the dns-celestia egress
-    // service IP for pulumi-operator workspace pods.
-    this.technitiumServerUrl = interpolate`https://dns-celestia.${this.tailscaleDomain}:53443`;
-    // The tailnet name doesn't match the LE certificate — validate TLS
-    // against the real hostname from the credential item (sans port).
-    this.technitiumTlsServerName = this.technitiumCredential.hostname.apply(h => h.split(":")[0]);
+    // The name resolves everywhere: MagicDNS returns the VIP for local runs,
+    // and the tailscale operator's nameserver (dnsrecords ConfigMap) returns
+    // the dns-primary egress Service IP for pulumi-operator workspace pods
+    // (kubernetes/apps/tailscale-system/services/bootstrap.yaml).
+    const technitiumPrimaryHost = this.tailscaleDomain.apply(dnsPrimaryHostname);
+    this.technitiumServerUrl = interpolate`https://${technitiumPrimaryHost}:${TECHNITIUM_ADMIN_PORT}`;
+    // tailscale serve terminates TLS on the VIP with its own Let's Encrypt
+    // certificate for `dns-primary.<tailnet>`, so the URL's host is also the
+    // name to validate. (Until the 2026-12-25 cutover this was the hostname
+    // field of the credential item: the node's own `<node>.dns.<root domain>`
+    // certificate, which the per-node tailnet name didn't match.)
+    this.technitiumTlsServerName = technitiumPrimaryHost;
     this.technitiumProvider = new TechnitiumProvider(
       "technitium",
       {
