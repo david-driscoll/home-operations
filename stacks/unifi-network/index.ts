@@ -2,6 +2,7 @@ import * as k8s from "@pulumi/kubernetes";
 import * as pulumi from "@pulumi/pulumi";
 import { GlobalResources } from "../../components/globals.ts";
 import { assignTailscaleAcls } from "./acl-manager.ts";
+import { createDnsPrimaryService } from "./dns-primary.ts";
 import { KubernetesTailscaleAuthKeyComponent } from "./KubernetesTailscaleAuthKey.ts";
 import { configureLocalDns } from "./local-dns.ts";
 import { configureMediaPortForwards } from "./media-port-forwards.ts";
@@ -17,6 +18,8 @@ import { configureTechnitiumZones } from "./technitium-zone.ts";
 const globals = new GlobalResources({}, {});
 createTailscaleAttDropFirewallRule(globals);
 const tailscaleAcls = assignTailscaleAcls(globals);
+// The Technitium primary's VIP; its auto-approver is set in acl-manager.ts.
+createDnsPrimaryService(globals);
 configureLocalDns(globals);
 configureTechnitiumZones(globals);
 // The read-only Technitium MCP's user and token, with View on every zone.
