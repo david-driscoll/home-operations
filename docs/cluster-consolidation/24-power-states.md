@@ -372,6 +372,11 @@ allowVolumeExpansion: true
 volumeBindingMode: WaitForFirstConsumer
 ```
 
+> **Corrected 2026-12-25.** The zone claim below is wrong. Longhorn reads the zone from the
+> Kubernetes Node label `topology.kubernetes.io/zone` and reports it in the Longhorn node's
+> `status.zone`; there is no `spec.zone` to patch. That label now names each node's physical host
+> (`talos/topf.yaml`), not `critical`/`bulk`.
+
 This class carries **no `nodeSelector`** — zone spread is a Longhorn *node*
 setting, not a StorageClass parameter. It requires labeling nodes with a zone
 (Longhorn reads `node.longhorn.io/zone` off `nodes.longhorn.io`, distinct from

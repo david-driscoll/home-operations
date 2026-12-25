@@ -4,7 +4,7 @@ import type { ProxmoxHost } from "./ProxmoxHost.ts";
 
 // A Talos Linux node as a Proxmox VM. Pulumi owns the VM's shape (CPU, memory,
 // NIC, passed-through PCI devices) and the install ISO; Talos itself is still
-// configured from talos/talconfig.yaml, and upgrades still go through tuppr.
+// configured from talos/topf.yaml, and upgrades still go through tuppr.
 //
 // Built from `qm` over SSH rather than the proxmoxve VM resource, like every
 // other guest in this repo: hostpci with a raw PCI address is root@pam-only,
@@ -22,14 +22,26 @@ export interface TalosVmArgs {
   /** Proxmox storage for the boot and EFI disks. */
   storage: string;
   bridge: string;
-  /** Fixed so talconfig.yaml's deviceSelector.hardwareAddr can match it. */
+  /** Fixed so topf.yaml's `data.mac` can match it. */
   macAddress: string;
   /** factory.talos.dev ISO for the node's schematic; only used to install. */
   isoUrl: string;
   /** Host PCI addresses passed through whole, e.g. an NVMe for Longhorn. */
   pciDevices?: string[];
+  /**
+   * A second virtual disk (scsi1) for Longhorn. Like the boot disk it is only
+   * created with the VM: changing it here does nothing to an existing VM.
+   */
+  dataDisk?: TalosVmDataDisk;
   /** Power the VM on. Leave false until the host has the memory for it. */
   start?: boolean;
+}
+
+export interface TalosVmDataDisk {
+  sizeGiB: number;
+  storage: string;
+  /** Write cap in MB/s, so a Longhorn rebuild cannot starve etcd on the same pool. */
+  maxWriteMBps?: number;
 }
 
 export class TalosVm extends ComponentResource {
@@ -76,6 +88,10 @@ export class TalosVm extends ComponentResource {
       "--ostype l26",
     ].join(" ");
 
+    const dataDisk =
+      args.dataDisk &&
+      [`--scsi1 ${args.dataDisk.storage}:${args.dataDisk.sizeGiB},ssd=1,discard=on,iothread=1,backup=0`, ...(args.dataDisk.maxWriteMBps === undefined ? [] : [`mbps_wr=${args.dataDisk.maxWriteMBps}`])].join(",");
+
     const vm = new remote.Command(
       `${name}-vm`,
       {
@@ -85,6 +101,7 @@ export class TalosVm extends ComponentResource {
           `qm create ${args.vmId} --machine q35 --bios ovmf`,
           `--efidisk0 ${args.storage}:1,efitype=4m,pre-enrolled-keys=0`,
           `--scsihw virtio-scsi-single --scsi0 ${args.storage}:${args.diskGiB},ssd=1,discard=on,iothread=1`,
+          ...(dataDisk ? [dataDisk] : []),
           settings,
         ].join(" "),
         // A changed `create` runs `update` in place. No `triggers`: they would

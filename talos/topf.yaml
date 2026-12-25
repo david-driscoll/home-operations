@@ -74,6 +74,7 @@ data:
 #   mac          30-network.yaml.tpl      the NIC, selected by hardware address
 #   installDisk  00-install.yaml.tpl      CEL disk selector for the system disk
 #   longhornDisk 31-user-volumes.yaml.tpl CEL disk selector for u-longhorn
+#   longhornSize 31-user-volumes.yaml.tpl u-longhorn's size; optional, 1TB if unset
 #   labels       32-node-labels.yaml.tpl  Kubernetes node labels
 #   annotations  32-node-labels.yaml.tpl  Kubernetes node annotations
 #
@@ -81,6 +82,13 @@ data:
 # hardware class or role. Every node's address is its `ip` with a /16 (see
 # 30-network.yaml.tpl). Each `schematicId` names a file under schematics/; TOPF
 # hashes it locally into the same Image Factory ID talhelper computed.
+#
+# `topology.kubernetes.io/zone` names the PHYSICAL HOST a node runs on (its own
+# name for bare metal). shining-armor and milky-way are both VMs on
+# twilight-sparkle, so they share a zone, and Longhorn prefers to put a volume's
+# replicas in different zones (replica-zone-soft-anti-affinity is on, so it is a
+# preference, not a rule). A node with no zone counts as one shared "" zone:
+# label every node, all at once -- docs/runbooks/milky-way-to-twilight-sparkle.md.
 nodes:
   - host: shining-armor
     ip: 10.10.206.10
@@ -90,8 +98,10 @@ nodes:
       mac: "bc:24:11:4c:62:fc"
       installDisk: disk.dev_path == "/dev/sda"
       longhornDisk: disk.dev_path == "/dev/sdb"
-      labels: &nodeLabels
-        node.longhorn.io/create-default-disk: "config"
+      labels:
+        <<: &nodeLabels
+          node.longhorn.io/create-default-disk: "config"
+        topology.kubernetes.io/zone: twilight-sparkle # a VM on that host
       annotations:
         # Longhorn node tag, re-seeded automatically on a full node rebuild.
         # Only read while Node.spec.tags is empty — a live tag set by kubectl
@@ -165,7 +175,9 @@ nodes:
       mac: "bc:24:11:11:7d:6a"
       installDisk: disk.model == "KINGSTON SNV3S1000G"
       longhornDisk: &samsung990 disk.model == "Samsung SSD 990 EVO Plus 1TB"
-      labels: *nodeLabels
+      labels:
+        <<: *nodeLabels
+        topology.kubernetes.io/zone: hard-hat
       annotations: &bulkAnnotations
         node.longhorn.io/default-node-tags: '["bulk"]'
         node.longhorn.io/default-disks-config: *bulkDisksConfig
@@ -184,6 +196,7 @@ nodes:
       longhornDisk: *samsung990
       labels:
         <<: *nodeLabels
+        topology.kubernetes.io/zone: fluttershy
         # EPHEMERAL (/var, the install disk /dev/sda) on these two is a
         # DRAM-less PNY 500GB SATA SSD that saturates around 40 MiB/s. The
         # Samsung NVMe holds only u-longhorn. Pulumi workspace pods keep off
@@ -203,26 +216,32 @@ nodes:
     data:
       <<: *intel_un1290_data
       mac: "58:47:ca:7a:07:b4" # No VIP on purpose -- see the note on hard-hat.
+      labels:
+        <<: *nodeLabels
+        topology.kubernetes.io/zone: kerfuffle
+        driscoll.dev/ephemeral-disk: "sata" # see the note on fluttershy
 
-  # A VM on the celestia Proxmox host since 2026-11-02. The original milky-way
-  # (an Intel N-series mini PC like othalla/pegasus) lost its board on
-  # 2026-11-01; the name and IP were kept so talosconfig endpoints and the
-  # authentik-vip address list did not have to change.
+  # A VM on the twilight-sparkle Proxmox host, moved there from celestia
+  # (docs/runbooks/milky-way-to-twilight-sparkle.md). The original milky-way (an
+  # Intel N-series mini PC like othalla/pegasus) lost its board on 2026-11-01;
+  # the name and IP were kept so talosconfig endpoints and the authentik-vip
+  # address list did not have to change.
   #
   # What differs from the bare-metal control planes, all of it deliberate:
-  # - Boot/EPHEMERAL (and so etcd) is a virtio-scsi disk on celestia's
+  # - Boot/EPHEMERAL (and so etcd) is a virtio-scsi disk on twilight-sparkle's
   #   local-lvm, `/dev/sda`.
-  # - Longhorn gets celestia's spare Samsung 990 EVO Plus, passed through as a
-  #   PCIe device (IOMMU group 16 on the host, alone in it), so the guest sees
-  #   a real NVMe and the model selector below matches -- same as hard-hat's.
+  # - Longhorn gets a second, 500 GiB virtual disk on the same pool, with its
+  #   writes capped in Proxmox so a rebuild cannot starve etcd. Selected by size,
+  #   not `/dev/sdX`, which is probe order; shining-armor's disk is another drive.
+  #   535GB leaves room for the partition table on 500 GiB (536.87 GB).
   # - No `technitium-dns` label: Technitium's NAD hardcodes `master: enp3s0`,
   #   and this node's NIC is virtio (`ens18`). Plex/Jellyfin omit `master`
   #   and need an Intel GPU, so they simply never land here.
   # - No Intel GPU, so its own schematic: qemu-guest-agent instead of
   #   i915/intel-ucode (schematics/milky-way.yaml).
-  # - 4 vCPU / 7 GiB is all celestia (15 GiB total) can spare. The old board
-  #   had 16 GiB and used ~9.5, with kube-apiserver alone at ~3.8 -- watch
-  #   memory on this node.
+  # - 4 vCPU / 12 GiB, against 16 GiB on the other two, which have peaked at
+  #   11.7 and 13.5. Loki, Grafana, crowdsec-ui and the Authentik database are
+  #   kept off this node for that reason.
   - host: milky-way
     ip: 10.10.209.10
     role: control-plane
@@ -232,8 +251,11 @@ nodes:
       # virtio=bc:24:11:20:91:10,bridge=vmbr0`) so this never drifts.
       mac: "bc:24:11:20:91:10"
       installDisk: disk.dev_path == "/dev/sda"
-      longhornDisk: *samsung990
-      labels: *nodeLabels
+      longhornDisk: "!system_disk && disk.size == 500u * GiB"
+      longhornSize: 535GB
+      labels:
+        <<: *nodeLabels
+        topology.kubernetes.io/zone: twilight-sparkle # a VM on that host
       annotations: &criticalAnnotations
         # `critical` = D6's low-power survivors: Tier-1 data must live on the
         # control planes. See docs/cluster-consolidation/12-longhorn-critical-tier.md.
@@ -258,6 +280,7 @@ nodes:
       longhornDisk: disk.dev_path == "/dev/sda"
       labels:
         <<: *nodeLabels
+        topology.kubernetes.io/zone: othalla
         # Technitium DNS runs on the bare-metal control planes (they carry
         # enp3s0, which the ipvlan L2 NAD binds). Moved here from hard-hat
         # 2026-08-19 so the LAN resolver survives a low-power window with every
@@ -272,3 +295,7 @@ nodes:
     data:
       <<: *cp_data
       mac: "e0:51:d8:19:d2:b2"
+      labels:
+        <<: *nodeLabels
+        topology.kubernetes.io/zone: pegasus
+        technitium-dns: "true" # see the note on othalla
