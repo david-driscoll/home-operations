@@ -1427,6 +1427,23 @@
       enabled: false,
     },
     {
+      // The generic annotation manager's copy of each pin in this file knows
+      // the version but not the checksum on the next line. Its updates would
+      // share a branch with the "Security scanner pins" manager's and bump the
+      // version without the hash.
+      description: "Scanner pins: checksum manager only",
+      matchManagers: [
+        "custom.regex"
+      ],
+      matchDatasources: [
+        "github-releases"
+      ],
+      matchFileNames: [
+        "scripts/security-scan.env"
+      ],
+      enabled: false,
+    },
+    {
       // Talos/Kubernetes upgrade manifests carry a plain `version: vX.Y.Z`
       // field (TalosUpgrade/KubernetesUpgrade) extracted via the custom regex
       // manager. A digest does not belong in that field, so suppress the
@@ -1501,7 +1518,8 @@
     },
     {
       matchDatasources: [
-        "github-releases"
+        "github-releases",
+        "github-release-attachments"
       ],
       semanticCommitScope: "github-release",
       commitMessageTopic: "release {{depName}}",
@@ -1556,7 +1574,8 @@
     },
     {
       matchDatasources: [
-        "github-releases"
+        "github-releases",
+        "github-release-attachments"
       ],
       addLabels: [
         "renovate/github-release"
@@ -2031,8 +2050,9 @@
       // THE SCANNERS NEVER MERGE THEMSELVES. An update to the thing that
       // decides whether updates are safe is read by a person: Trivy's own
       // release channel was compromised in March 2026 (CVE-2026-33634). The
-      // pins in scripts/security-scan.env also need their checksum filled in
-      // by hand, so their pull requests fail until someone does.
+      // checksums in scripts/security-scan.env now move with the version (the
+      // "Security scanner pins" customManager), so a green pull request there
+      // says the download matches its release, not that the release is good.
       description: "Security scanners: never automerge (by name)",
       matchPackageNames: [
         "aquasecurity/trivy",
@@ -2304,6 +2324,28 @@
     },
   ],
   customManagers: [
+    {
+      // scripts/security-scan.env pins each scanner as a version AND the
+      // SHA-256 of its Linux binary. `github-release-attachments` moves both:
+      // it finds the current checksum in the current release's checksum file,
+      // then reads the same asset's line from the new release's.
+      //
+      // The generic "Process annotated dependencies" manager below matches
+      // these annotations too, and would raise the version alone; the
+      // "Scanner pins: checksum manager only" packageRule drops that copy.
+      //
+      // If the asset cannot be found (upstream renamed it), the old checksum
+      // stays and `security-scan install` fails the pull request.
+      description: "Security scanner pins: version and checksum together",
+      customType: "regex",
+      managerFilePatterns: [
+        "/^scripts/security-scan\\.env$/",
+      ],
+      matchStrings: [
+        "# renovate: datasource=github-releases depName=(?<depName>\\S+)\\n[A-Z_]+_VERSION=(?<currentValue>\\S+)\\n[A-Z_]+_SHA256=(?<currentDigest>[a-f0-9]{64})",
+      ],
+      datasourceTemplate: "github-release-attachments",
+    },
     {
       // The root Pulumi.yaml `packages:` block is the real pin for every
       // bridged Terraform provider in sdks/. `pulumi package add` writes the

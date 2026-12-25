@@ -122,3 +122,6 @@ standy = "standy"
 # equestria/home/opencloud's app-registry comments. typos splits the acronym
 # and reads it as a misspelt "OF".
 ODF = "ODF"
+# in-toto, the attestation format: osv-scanner's release asset is named
+# `multiple.intoto.jsonl` (docs/security-scan.md).
+intoto = "intoto"
