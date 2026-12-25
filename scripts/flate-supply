@@ -29,6 +29,7 @@ placeholder() {
     LOADBALANCER_RANGE) echo "10.0.0" ;; # used as "${LOADBALANCER_RANGE}.100"
     *_NETWORK) echo "10.0.0.0/16" ;;
     *_IP | *_VIP) echo "10.0.0.1" ;;
+    *_PORT) echo "10000" ;; # containerPort's schema wants an integer
     *_EMAIL) echo "admin@example.com" ;;
     *_DOMAIN | *_CNAME | *_SERVICE) echo "example.com" ;;
     OIDC_ISSUER) echo "https://auth.example.com/application/o/example/" ;;

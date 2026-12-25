@@ -9,8 +9,10 @@
 #   - media/soulbeet, the only API client;
 #   - the node (`host`), for kubelet probes.
 #
-# The Soulseek listen port (50300) is open to the world, through the
-# LoadBalancer in ./helmrelease.yaml: `world` is what peers on the internet are.
+# The Soulseek listen port (SLSKD_PORT in the SOPS cluster-secrets) is open to
+# the world, through the LoadBalancer in ./helmrelease.yaml and the WAN forward
+# in stacks/unifi-network/media-port-forwards.ts: `world` is what peers on the
+# internet are.
 #
 # Selecting the pod puts it into default-deny for ingress, so a port missing
 # here is a port nobody can reach.
@@ -49,5 +51,6 @@ spec:
         - cluster
       toPorts:
         - ports:
-            - port: "50300"
+            # The container port's name (./helmrelease.yaml), not its number.
+            - port: soulseek
               protocol: TCP

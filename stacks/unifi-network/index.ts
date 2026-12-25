@@ -4,6 +4,7 @@ import { GlobalResources } from "../../components/globals.ts";
 import { assignTailscaleAcls } from "./acl-manager.ts";
 import { KubernetesTailscaleAuthKeyComponent } from "./KubernetesTailscaleAuthKey.ts";
 import { configureLocalDns } from "./local-dns.ts";
+import { configureMediaPortForwards } from "./media-port-forwards.ts";
 import { configureNetbirdHomeRelay } from "./netbird-relay.ts";
 import { createRegionExitAuthKey } from "./region-exit-authkey.ts";
 import { createTailnetEgressServices, discoverServerKinds } from "./tailnet-egress.ts";
@@ -21,6 +22,7 @@ configureTechnitiumZones(globals);
 // The read-only Technitium MCP's user and token, with View on every zone.
 configureTechnitiumMcpToken(globals);
 configureNetbirdHomeRelay(globals);
+configureMediaPortForwards(globals);
 configureTechnitiumServerSettings(globals);
 // Re-mints on every run of this stack (every 5 minutes,
 // kubernetes/apps/pulumi/unifi-network/stack.yaml's resyncFrequencySeconds)
