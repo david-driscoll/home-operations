@@ -980,7 +980,8 @@ Each numbered item is one PR unless marked otherwise.
 - **Some skills describe infrastructure this repo doesn't have.** The `network-policy`,
   `gateway-routing` and `security-testing` skills describe Istio, Coraza and
   `kubernetes/platform/`. They are APM-vendored from another repo, so they are not edited here.
-- **The qBittorrent WAN forward (18289) is not in Pulumi.**
+- **The qBittorrent WAN forward is not in Pulumi.** Done since: stacks/unifi-network/media-port-forwards.ts
+  manages it and slskd's, on random ports kept in the SOPS cluster-secrets.
 - **The `proxies` Role's Secret reads.** No admission policy can gate a GET. Closing it means
   narrowing the operator chart's Role (for example with a HelmRelease postRenderer), or an
   upstream request for per-proxy RBAC.

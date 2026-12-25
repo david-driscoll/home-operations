@@ -156,7 +156,7 @@ default `224.0.0.1` all-hosts membership.
 
 | Service | Why not |
 |---|---|
-| **qbittorrent** | BitTorrent LSD *would* use `239.192.152.143:6771`, but the running pod has not joined it — only its torrent port `18289` is bound, so LSD is off in its config. Even enabled it finds local peers for the same torrents, of which there are none here, and LAN-attaching it would put the WebUI on the LAN outside Traefik's auth. Negative value. |
+| **qbittorrent** | BitTorrent LSD *would* use `239.192.152.143:6771`, but the running pod has not joined it — only its torrent port (`QBITTORRENT_PORT`) is bound, so LSD is off in its config. Even enabled it finds local peers for the same torrents, of which there are none here, and LAN-attaching it would put the WebUI on the LAN outside Traefik's auth. Negative value. |
 | **dispatcharr** | Does HDHomeRun emulation, but the running pod binds **no UDP at all** — the emulation is HTTP-only here. Its consumers (plex, jellyfin) are in-cluster anyway, and entering the HDHR URL by hand is the documented, more robust path. |
 | **rustdesk** | `rustdesk-server` (hbbs/hbbr) is a rendezvous/relay that clients reach by configured address; LAN peer discovery is a *client* feature. Also already has a LoadBalancer IP. Not inspectable (distroless), but not a candidate on design. |
 | **emby**, **ersatztv** | Both would qualify — Emby shares Jellyfin's `7359`, ErsatzTV emulates HDHomeRun on UDP `65001` — but both are commented out of their `kustomization.yaml` and have no HelmRelease or pod. Revisit if either is ever enabled. |

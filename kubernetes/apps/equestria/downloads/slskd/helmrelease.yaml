@@ -64,7 +64,10 @@ spec:
             env:
               TZ: ${TIMEZONE}
               SLSKD_HTTP_PORT: &port 5030
-              SLSKD_SLSK_LISTEN_PORT: &port-slsk 50300
+              # Random, and kept out of this public repo: SLSKD_PORT in
+              # kubernetes/flux/meta/cluster-secrets.sops.yaml. See the
+              # soulseek Service below for the WAN forward that matches it.
+              SLSKD_SLSK_LISTEN_PORT: &port-slsk ${SLSKD_PORT}
               SLSKD_APP_DIR: /app
               # The SAME path media/soulbeet mounts as DOWNLOAD_PATH, so a file
               # slskd reports is where Soulbeet looks for it.
@@ -81,6 +84,13 @@ spec:
               SLSKD_NO_LOGO: "true"
               # Group-writable, so whatever runs as group 568 can move the files.
               SLSKD_UMASK: "0002"
+            # Named so ./ciliumnetworkpolicy.yaml can open it by name: kustomize
+            # strips the quotes off a "SLSKD_PORT" placeholder there, and the
+            # number it substitutes fails Cilium's string-typed `port` field.
+            ports:
+              - name: soulseek
+                containerPort: *port-slsk
+                protocol: TCP
             probes:
               liveness: &probes
                 enabled: true
@@ -164,10 +174,11 @@ spec:
         ports:
           http:
             port: *port
-      # Inbound Soulseek peer connections. ${SLSKD_IP} lives in
-      # kubernetes/flux/meta/cluster-secrets.sops.yaml beside ${QBITTORRENT_IP};
-      # the WAN port forward to it (TCP 50300) is set on the UniFi gateway by
-      # hand, like qBittorrent's.
+      # Inbound Soulseek peer connections. SLSKD_IP and SLSKD_PORT live in
+      # kubernetes/flux/meta/cluster-secrets.sops.yaml beside qBittorrent's.
+      # stacks/unifi-network/media-port-forwards.ts reads this Service's IP and
+      # port and forwards the same port on the WAN to it, so slskd advertises
+      # the port peers can actually reach.
       soulseek:
         controller: app
         type: LoadBalancer

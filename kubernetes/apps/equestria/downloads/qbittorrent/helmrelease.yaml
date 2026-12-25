@@ -52,7 +52,13 @@ spec:
               UMASK: "0022"
               QBT_LEGAL_NOTICE: confirm
               QBT_WEBUI_PORT: &port 8080
-              QBT_TORRENTING_PORT: &port-bt 18289
+              # qbittorrent-nox's --torrenting-port, applied on every start. The
+              # value is QBITTORRENT_PORT in kubernetes/flux/meta/
+              # cluster-secrets.sops.yaml, kept out of this public repo; the WAN
+              # forward that matches it is stacks/unifi-network/
+              # media-port-forwards.ts, which reads it back off the
+              # qbittorrent-bittorrent Service.
+              QBT_TORRENTING_PORT: &port-bt ${QBITTORRENT_PORT}
               # QBT_CONFIG_PATH: /config
               # QBT_DOWNLOADS_PATH: /media/downloads/torrents
               # QBT_BitTorrent__Session__DefaultSavePath: /media/downloads/completed
