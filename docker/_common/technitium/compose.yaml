@@ -16,6 +16,14 @@ services:
       TS_ACCEPT_DNS: "true"
       # TS_AUTHKEY and TS_HOSTNAME must be set in .env
       # TS_HOSTNAME should be unique per cluster, e.g. technitium-celestia
+      # The svc:dns-primary VIP on whichever host serves it, `{}` on the rest
+      # (components/technitiumServe.ts). init.sh renames it into ./serve; a
+      # DIRECTORY mount, so the rename reaches the container (a single-file
+      # mount would stay on the old inode).
+      TS_SERVE_CONFIG: /serve/serve.json
+    # containerboot un-advertises its services on stop and then waits 20 s for
+    # clients to move; Docker's default 10 s would SIGKILL it mid-wait.
+    stop_grace_period: 30s
     cap_add:
       - NET_ADMIN
       - NET_RAW
@@ -23,6 +31,7 @@ services:
       - /dev/net/tun:/dev/net/tun
     volumes:
       - /opt/stacks-data/${APP}/tailscale:/var/lib/tailscale
+      - ./serve:/serve:ro
     networks:
       - dockge_default
     # Ports live here because technitium shares this network namespace

@@ -297,6 +297,12 @@ const alphaSiteDockgeRuntime = new DockgeLxc("alpha-site-dockge", {
   sftpKey: sftpClientKey,
   legacyTun: true, // jiangcuo ARM64 Proxmox port stubs out mknod; dev2 passthrough is unusable
   monitor,
+  // svc:dns-primary is proven here, on a SECONDARY, before anything uses it:
+  // if the serve config takes technitium-ts down, only this host's DNS goes
+  // with it, not the primary every stack's GlobalResources pings. Once it
+  // checks out it moves to celestia (the primary today), and only then are
+  // the writers repointed. docs/plans/technitium-primary-alpha-site.md.
+  servesDnsPrimary: true,
   // This host runs authentik itself, so it uses the server's embedded outpost
   // rather than the authentik-outpost sidecar, which is suppressed by
   // docker/alpha-site/authentik-outpost/.ignore. Step 4 of section 4 in
