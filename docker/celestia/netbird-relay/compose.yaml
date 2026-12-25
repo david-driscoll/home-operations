@@ -28,7 +28,7 @@
 services:
   netbird-relay:
     # Same release as the Azure relays and the gateways (the NetBird Renovate group).
-    image: netbirdio/relay:0.85.2@sha256:c10728680e58e79ca57bfb3d9f30dd1995221c5d18c23e787813b7f9959eba29
+    image: netbirdio/relay:0.86.0@sha256:cf8a3c4a1ea4a83b98385cfccd4fc1cbbc814cb2580e8efbcc95cadf1067578b
     container_name: netbird-relay
     restart: unless-stopped
     env_file:

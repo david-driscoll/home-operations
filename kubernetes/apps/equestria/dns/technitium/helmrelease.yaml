@@ -249,7 +249,7 @@ spec:
             # listeners on its overlay address, with no home gateway in the path.
             image:
               repository: netbirdio/netbird
-              tag: 0.85.2@sha256:51e03e12652d24976bdb6655fc5acb9434700d8db109a54d6cdd3c7d7ae217c2
+              tag: 0.86.0@sha256:7f81a50e7c72d5c5503316cf1515052519defda2a291794f52d3bc2b0bac32d7
             # The image's entrypoint exits when `netbird up` fails (management
             # unreachable, say), and a crashlooping sidecar would take the pod
             # out of the dns Service. So it is rerun in place instead, and it
