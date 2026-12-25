@@ -44,9 +44,10 @@
 // Safety:
 //   - Only .strm and .nfo files, and item folders vodlib planned before, are ever deleted.
 //   - A .strm already on disk is dropped for a dead stream only after two 404s in a row, an hour
-//     or more apart (a check or a failed play); when most fresh checks come back dead (the
-//     provider, not the titles) they count as unknown. One HEAD request at a time, and few of them:
-//     the provider blocks the whole account, playback included, after a few hundred.
+//     or more apart, or a failed play the provider confirms with a second 404; when most fresh
+//     checks come back dead (the provider, not the titles) they count as unknown. One HEAD request
+//     at a time, and few of them: the provider blocks the whole account, playback included, after a
+//     few hundred.
 //   - A title TMDb has not been asked about yet (or whose lookup failed) keeps the folder it
 //     had last pass (vod_item); a series whose episodes could not be resolved is left as is.
 //   - Deletes are skipped for a whole kind (movies or series) when they would remove more than
@@ -2427,20 +2428,24 @@ sealed class StreamSweeper(StreamChecker checker, VodStore store, LibrarySync sy
 /// <summary>One 404 a player got from the provider for a stream URL, and when.</summary>
 public sealed record PlaybackMiss(string Url, DateTimeOffset At);
 
+/// <summary>A .strm just marked dead by a failed play. Url carries the provider credentials: never log it.</summary>
+public sealed record MissingStream(string Url, string Path, int DeadStreak);
+
 /// <summary>
 /// Notices a missing title when someone tries to play it. Jellyfin probes a .strm's URL with ffprobe
 /// on every play, and logs ffprobe's own error with the URL in it ("URL: Server returned 404 Not
-/// Found"); this reads those lines from Loki and marks the URL dead in vod_stream_check. That costs the
-/// provider no request. One such 404 is one dead answer, however many retries it took: StreamSweeper
-/// asks again first thing once DeadRetry has passed (or a later play fails too), and the next pass then
-/// removes the file or switches it to its next variant.
+/// Found"); this reads those lines from Loki and marks the URL dead in vod_stream_check. One such 404 is
+/// one dead answer, however many retries it took. It then asks the provider itself, once: a second 404
+/// confirms it, and a pass is started right away to remove the title (or switch it to its next
+/// variant) here, in the catalog and in Jellyfin. A 200 clears the mark. Any other answer leaves it to
+/// StreamSweeper, which asks again once DeadRetry has passed.
 /// </summary>
 /// <remarks>
 /// Polls rather than tails (/loki/api/v1/tail is a websocket that drops lines across a reconnect).
 /// Windows overlap, and the first one reaches back a day: SavePlaybackMissesAsync ignores a line it
 /// has seen, so re-reading is harmless. The URL carries the provider credentials: never log it.
 /// </remarks>
-sealed partial class PlaybackWatcher(IHttpClientFactory http, VodStore store, VodLibConfiguration cfg, ILogger<PlaybackWatcher> logger)
+sealed partial class PlaybackWatcher(IHttpClientFactory http, VodStore store, StreamChecker checker, LibrarySync sync, VodLibConfiguration cfg, ILogger<PlaybackWatcher> logger)
   : BackgroundService
 {
   public const string Name = "loki";
@@ -2449,6 +2454,8 @@ sealed partial class PlaybackWatcher(IHttpClientFactory http, VodStore store, Vo
   static readonly TimeSpan Lookback = TimeSpan.FromDays(1);
   /// <summary>Lines reach Loki late and out of order; each window starts this much before the last one ended.</summary>
   static readonly TimeSpan Overlap = TimeSpan.FromMinutes(5);
+  /// <summary>Least time between two passes started here: a pass reads the provider's lists and checks new URLs.</summary>
+  static readonly TimeSpan PassGap = TimeSpan.FromMinutes(15);
 
   [GeneratedRegex(@"(https?://\S+): Server returned 404\b")]
   private static partial Regex MissRegex();
@@ -2462,6 +2469,8 @@ sealed partial class PlaybackWatcher(IHttpClientFactory http, VodStore store, Vo
       await Task.Delay(TimeSpan.FromSeconds(cfg.StartupDelaySeconds + 60), stoppingToken);
       var from = DateTimeOffset.UtcNow - Lookback;
       var failing = false;
+      var removalDue = false;
+      var nextPass = DateTimeOffset.MinValue;
       while (!stoppingToken.IsCancellationRequested)
       {
         try
@@ -2470,8 +2479,11 @@ sealed partial class PlaybackWatcher(IHttpClientFactory http, VodStore store, Vo
           using var res = await http.CreateClient(Name).GetAsync(QueryUrl(cfg, from, now), stoppingToken);
           res.EnsureSuccessStatusCode();
           var (misses, lines, last) = Parse(await res.Content.ReadAsStringAsync(stoppingToken));
-          foreach (var path in await store.SavePlaybackMissesAsync(misses, StreamChecker.DeadRetry, stoppingToken))
-            logger.LogInformation("Playback got a 404, marked missing: {Path}", path);
+          foreach (var missing in await store.SavePlaybackMissesAsync(misses, StreamChecker.DeadRetry, stoppingToken))
+          {
+            logger.LogInformation("Playback got a 404, marked missing: {Path}", missing.Path);
+            removalDue |= await ConfirmAsync(missing, stoppingToken);
+          }
           // A full page: carry on from its last line. Otherwise everything up to now was read.
           from = lines >= LineLimit && last is { } l && l > from ? l : now - Overlap;
           failing = false;
@@ -2482,10 +2494,36 @@ sealed partial class PlaybackWatcher(IHttpClientFactory http, VodStore store, Vo
           if (!failing) logger.LogWarning("Could not read playback errors from Loki: {Error}", ex.Message);
           failing = true;
         }
+        // While a pass runs this waits for the next poll: that pass read the checks before this one was stored.
+        if (removalDue && DateTimeOffset.UtcNow >= nextPass && sync.TryStartInBackground())
+        {
+          logger.LogInformation("Started a pass to remove what playback found missing");
+          removalDue = false;
+          nextPass = DateTimeOffset.UtcNow + PassGap;
+        }
         await Task.Delay(Poll, stoppingToken);
       }
     }
     catch (OperationCanceledException) { }
+  }
+
+  /// <summary>Asks the provider about a URL a player got a 404 for, and stores the answer.</summary>
+  /// <returns>True when it is confirmed dead, so the next pass removes it.</returns>
+  async Task<bool> ConfirmAsync(MissingStream missing, CancellationToken ct)
+  {
+    if (!checker.Enabled) return false; // a pass removes nothing with the checks off
+    if (missing.DeadStreak >= StreamChecker.DeadConfirmations) return true;
+    var (state, status) = await checker.CheckAsync(missing.Url, ct);
+    if (state == StreamState.Unknown)
+    {
+      // Paused, blocked or timed out: not recorded, so the mark stays for StreamSweeper to follow up.
+      logger.LogInformation("Could not confirm it with the provider ({Status}); asking again later: {Path}", status, missing.Path);
+      return false;
+    }
+    await store.SaveStreamChecksAsync([new StreamCheckResult(LibraryWriter.Sha256(missing.Url), state, status)], ct);
+    logger.LogInformation("The provider answered {Status}, {Outcome}: {Path}", status,
+      state == StreamState.Dead ? "confirmed missing" : "so it stays", missing.Path);
+    return state == StreamState.Dead;
   }
 
   public static string QueryUrl(VodLibConfiguration cfg, DateTimeOffset from, DateTimeOffset to) =>
@@ -2785,17 +2823,17 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
   /// apart count once (a player retries within seconds), and one no newer than what is stored is
   /// ignored, so the same log line can be passed in again. A URL that is in no .strm is ignored too.
   /// </summary>
-  /// <returns>The paths of the files whose row changed.</returns>
-  public async Task<IReadOnlyList<string>> SavePlaybackMissesAsync(IReadOnlyList<PlaybackMiss> misses, TimeSpan retry, CancellationToken ct)
+  /// <returns>The files whose row changed.</returns>
+  public async Task<IReadOnlyList<MissingStream>> SavePlaybackMissesAsync(IReadOnlyList<PlaybackMiss> misses, TimeSpan retry, CancellationToken ct)
   {
-    var paths = new List<string>();
-    if (!Enabled || misses.Count == 0) return paths;
+    var missing = new List<MissingStream>();
+    if (!Enabled || misses.Count == 0) return missing;
     // The first 404 of a burst: a later one in it would only push the re-check back.
     var first = misses.GroupBy(m => m.Url, StringComparer.Ordinal).Select(g => g.MinBy(m => m.At)!).ToList();
     await using var conn = await OpenAsync(ct);
     await using var cmd = new Npgsql.NpgsqlCommand("""
       with hit as (
-        select encode(sha256(convert_to(m.url, 'UTF8')), 'hex') as sha, m.at, min(f.path) as path
+        select encode(sha256(convert_to(m.url, 'UTF8')), 'hex') as sha, m.url, m.at, min(f.path) as path
           from unnest(@urls, @ats) as m (url, at) join vod_file f on f.strm_url = m.url
          group by m.url, m.at),
       saved as (
@@ -2806,15 +2844,15 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
           dead_streak = case when c.state = 'dead' then c.dead_streak + 1 else 1 end,
           first_dead_at = case when c.state = 'dead' then coalesce(c.first_dead_at, excluded.checked_at) else excluded.checked_at end
         where excluded.checked_at > c.checked_at + case when c.state = 'dead' then @retry else interval '0' end
-        returning c.url_sha)
-      select h.path from saved s join hit h on h.sha = s.url_sha
+        returning c.url_sha, c.dead_streak)
+      select h.url, h.path, s.dead_streak from saved s join hit h on h.sha = s.url_sha
       """, conn);
     cmd.Parameters.AddWithValue("urls", first.Select(m => m.Url).ToArray());
     cmd.Parameters.AddWithValue("ats", first.Select(m => m.At.UtcDateTime).ToArray());
     cmd.Parameters.AddWithValue("retry", retry);
     await using var reader = await cmd.ExecuteReaderAsync(ct);
-    while (await reader.ReadAsync(ct)) paths.Add(reader.GetString(0));
-    return paths;
+    while (await reader.ReadAsync(ct)) missing.Add(new MissingStream(reader.GetString(0), reader.GetString(1), reader.GetInt32(2)));
+    return missing;
   }
 
   /// <summary>

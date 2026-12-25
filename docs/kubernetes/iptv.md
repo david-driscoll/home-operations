@@ -565,13 +565,16 @@ downloaded. Dead answers come from three places:
 - **Someone pressing play:** Jellyfin probes the URL with ffprobe on every
   play and logs `<url>: Server returned 404 Not Found`. vodlib reads those
   lines from Loki every minute (`LOKI_URL`, `LOKI_SELECTOR`) and marks the URL
-  dead, with `playback_404_at` set. It costs the provider no request, and
-  retries within an hour count once. TiviMate plays through xcproxy's redirect,
-  so its 404s are not seen.
+  dead, with `playback_404_at` set; retries within an hour count once. It then
+  asks the provider once itself. A second 404 confirms it, and a pass starts
+  right away to remove the title (at most one such pass every 15 min); a 200
+  clears the mark; anything else leaves it to the sweeper an hour later.
+  TiviMate plays through xcproxy's redirect, so its 404s are not seen.
 
-All three only record answers. The next pass removes a file (or switches it to
-its next variant) once its stream has been dead twice in a row, at least an
-hour apart; after a failed play the sweeper asks that second time. A folder
+A pass removes a file (or switches it to its next variant) once its stream has
+been dead twice in a row: two checks at least an hour apart, or a failed play
+and the check that confirms it. It leaves the disk, the catalog and, through
+`POST /Library/Media/Updated`, Jellyfin. A folder
 left with no `.strm` is removed whole. Only 404/410 count as dead: a timeout,
 403, 429 or 5xx (a connection limit, a ban, an outage) never removes anything,
 and when over half of 100+ fresh checks come back dead they are stored as
