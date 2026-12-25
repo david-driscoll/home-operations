@@ -4,7 +4,8 @@ milky-way is one of Equestria's three control planes and a Proxmox VM (id 210). 
 8 GiB, and etcd and the apiserver stall when it runs out. This moves the VM to twilight-sparkle with
 12 GiB, on memory and CPU given up by the two VMs already there.
 
-Planned 2026-12-25. Run it in the daytime, one part at a time. Each part ends in a safe place to stop.
+Planned 2026-12-25. Run it in the daytime, one part at a time. Parts 1 and 2 were done on
+2026-12-25. Each part ends in a safe place to stop.
 
 | VM | Host | Before | After |
 |---|---|---|---|
@@ -64,8 +65,11 @@ archiving and Thanos uploads wait. They resume by themselves.
 
 ## Part 2: resize shining-armor
 
-1. Run the health check.
-2. Drain it. If the drain hangs, look at what it names before forcing anything.
+1. Run the health check. If an agent in Paseo runs these steps, check that its own pod is not on
+   shining-armor, because the drain would stop it halfway. Cordon the node, delete the pod, and go on
+   once it is back on another worker.
+2. Drain it. Longhorn's `instance-manager` pods refuse eviction until the volumes have moved, and the
+   drain retries by itself. If it hangs on anything else, look at what it names before forcing it.
 
    ```sh
    kubectl drain shining-armor --ignore-daemonsets --delete-emptydir-data --timeout=15m
@@ -83,6 +87,8 @@ archiving and Thanos uploads wait. They resume by themselves.
 
    ```sh
    kubectl wait --for=condition=Ready node/shining-armor --timeout=15m
+   # Wait for the GPU plugin too: this must print 1. Proxmox warns that it cannot reset the GPU; that is harmless.
+   kubectl get node shining-armor -o jsonpath='{.status.allocatable.amd\.com/gpu}{"\n"}'
    kubectl uncordon shining-armor
    ```
 
