@@ -40,7 +40,10 @@ interface MediaPortForward {
 
 const MEDIA_PORT_FORWARDS: readonly MediaPortForward[] = [
   { name: "qbittorrent", service: { namespace: "equestria", name: "qbittorrent-bittorrent" }, protocol: "tcp_udp" },
-  { name: "slskd", service: { namespace: "equestria", name: "slskd-soulseek" }, protocol: "tcp" },
+  // slskd is parked at 0 replicas until it is tested, so its WAN port stays
+  // closed rather than forwarding to nothing. Uncomment with the app; the
+  // Service, its IP and SLSKD_PORT are all still in place.
+  // { name: "slskd", service: { namespace: "equestria", name: "slskd-soulseek" }, protocol: "tcp" },
 ];
 
 interface ForwardTarget {
