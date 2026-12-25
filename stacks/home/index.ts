@@ -206,41 +206,41 @@ const celestiaHost = new ProxmoxHost("celestia", {
   },
   tailscaleSubnetRoutes: [Tailscale.subnets.home],
   vmIdRange: { start: 302, end: 399 },
-  // 15 GiB host carrying celestia-dockge (4 GiB) plus the milky-way control
-  // plane (8 GiB). ZFS's default of half of RAM left no room for the VM, and
-  // even 1.5 GiB left ~6.9 GiB available, short of the VM plus QEMU overhead.
-  zfsArcMaxBytes: 1 * 1024 ** 3,
+  // 15 GiB host carrying celestia-dockge (6 GiB). It was held at 1 GiB while the
+  // milky-way VM ran here; moving that VM back needs this and the LXC's memory
+  // lowered first (docs/runbooks/milky-way-to-twilight-sparkle.md).
+  zfsArcMaxBytes: 4 * 1024 ** 3,
 });
 
 // Replacement for milky-way, an equestria control plane whose board died
 // 2026-11-01. Same hostname and IP; its Talos config is the `milky-way` entry in
-// talos/talconfig.yaml. VM id 210 sits outside vmIdRange so the provider's
-// random ids can never collide with it.
+// talos/topf.yaml. VM id 210 sits outside vmIdRange so the provider's random ids
+// can never collide with it. Moved here from celestia, which had 8 GiB to give:
+// docs/runbooks/milky-way-to-twilight-sparkle.md.
 const _milkyWayVm = new TalosVm(
   "milky-way",
   {
-    host: celestiaHost,
+    host: twilightSparkleHost,
     vmId: 210,
     cores: 4,
-    // 8 GiB, not 7: at 7 the node idled with 1-1.5 GB available, and a dip to
-    // 0.6 GB on 2026-11-06 took its Longhorn instance-manager with it (every
-    // replica here rebuilt). The GiB came from celestia-dockge, which uses ~2.7.
+    // At 8 GiB the apiserver and etcd stalled whenever the page cache ran out
+    // (2026-12-24). The memory came from two VMs on this host that Pulumi does
+    // not size: spike (now 14 GiB) and shining-armor (now 38 GiB).
     // A change needs a VM restart: let Longhorn's rebuilds settle first.
-    memoryMiB: 8 * 1024,
+    memoryMiB: 12 * 1024,
     diskGiB: 64,
     storage: "local-lvm",
     bridge: "vmbr0",
     macAddress: "bc:24:11:20:91:10",
-    // Install media only: talhelper's schematic for the milky-way entry
-    // (`talhelper genurl image -n milky-way`). Later upgrades go through tuppr.
+    // Install media only: an image factory build of
+    // talos/schematics/milky-way.yaml. Later upgrades go through tuppr.
     isoUrl: "https://factory.talos.dev/image/847c39de8e6eda418acf32739379b76b06f1f82f8fcae9fa64bd78bb3e19b3e5/v1.14.4/metal-amd64.iso",
-    // The spare Samsung 990 EVO Plus, alone in IOMMU group 16. Longhorn's disk.
-    pciDevices: ["0000:05:00.0"],
-    // Fits since celestia-dockge dropped to 4 GiB / 12 cores (#2986, then
-    // 2026-11-06) and the PBS LXC went (#2982).
+    // Longhorn's disk, on the same pool as etcd's, hence the write cap.
+    // talos/topf.yaml selects it by its size, so the two must change together.
+    dataDisk: { sizeGiB: 500, storage: "local-lvm", maxWriteMBps: 100 },
     start: true,
   },
-  { dependsOn: [celestiaHost] },
+  { dependsOn: [twilightSparkleHost] },
 );
 const celestiaBackupMount = celestiaHost.addNfsMount(spikeVm.ipAddress, "/mnt/stash/backup/");
 const celestiaDataMount = celestiaHost.addNfsMount(spikeVm.ipAddress, "/mnt/stash/data/");
@@ -266,11 +266,10 @@ const celestiaDockgeRuntime = new DockgeLxc("celestia-dockge", {
   credential: dockgeCredential,
   host: celestiaHost,
   vmId: 300,
-  // celestia (16 threads, 15 GB) also hosts the 4 vCPU milky-way
-  // control-plane VM, so this LXC gets the other 12. The containers here use
-  // ~3 GB RSS since hermes and neo4j left (2026-11-01); 2.7 GB on
-  // 2026-11-06, when 1 GiB of the limit moved to milky-way.
-  memory: 4096,
+  // celestia has 16 threads and 15 GB. The containers here used 2.7 GB on
+  // 2026-11-06, when the limit was cut to 4 GiB for the milky-way VM. That VM
+  // has moved to twilight-sparkle.
+  memory: 6144,
   cores: 12,
   cluster: celestiaCluster,
   tailscaleArgs: { acceptRoutes: false },

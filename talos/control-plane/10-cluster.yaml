@@ -61,7 +61,7 @@ extraArgs:
 # the static pod, and the runtime lets the heap grow to that before collecting
 # harder. At 4Gi the two busy apiservers sat at 3.6 GiB RSS (GC target 2.9 GiB)
 # with GC cost near zero, on control planes that have little to spare --
-# milky-way is an 8 GiB VM on a 15 GiB host (2026-12-04). 3Gi puts GOMEMLIMIT
+# milky-way was an 8 GiB VM then, 12 GiB now (2026-12-04). 3Gi puts GOMEMLIMIT
 # at ~2.85 GiB. If kube-apiserver starts OOM-killing or its CPU climbs, the
 # limit is too tight for the live heap: raise it, do not remove it.
 #
