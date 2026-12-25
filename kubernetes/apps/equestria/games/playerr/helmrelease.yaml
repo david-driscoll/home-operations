@@ -37,6 +37,32 @@ spec:
         annotations:
           reloader.stakater.com/auto: "true"
         strategy: Recreate
+        initContainers:
+          # Creates downloads/playerr as 568 before the app container mounts
+          # it. Left to kubelet, a missing subPath is created as root on the
+          # node, which the NFS export may squash or leave root-owned.
+          init-dirs:
+            image:
+              repository: maikboarder/playerr
+              tag: v0.4.8@sha256:908a903ae6602bcdd915a95c026b816ae8c8ab5538cc074ba3308431a3d2d1a7
+              pullPolicy: IfNotPresent
+            command:
+              - /bin/sh
+              - -c
+              - mkdir -p /media/downloads/playerr
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 568
+              runAsGroup: 568
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
         containers:
           app:
             image:
@@ -114,13 +140,25 @@ spec:
           - path: /app/config/postdownload.json
             subPath: postdownload.json
             readOnly: true
+      # Playerr sees only its own downloads folder, at the same path
+      # qBittorrent and SABnzbd write it (their `playerr` categories save to
+      # /media/downloads/playerr), so the client paths still map 1:1. Every
+      # other app's downloads are absent from this pod; Playerr's processor
+      # skips any path it cannot see, so it cannot touch them even with
+      # post-download processing back on.
       media:
         existingClaim: truenas-media
-        globalMounts:
-          - path: /media/downloads
-            subPath: downloads
-          - path: /media/games
-            subPath: games
+        advancedMounts:
+          app:
+            app:
+              - path: /media/downloads/playerr
+                subPath: downloads/playerr
+              - path: /media/games
+                subPath: games
+            # The downloads root, for init-dirs only.
+            init-dirs:
+              - path: /media/downloads
+                subPath: downloads
 
     route:
       internal:
