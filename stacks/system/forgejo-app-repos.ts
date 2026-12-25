@@ -11,9 +11,9 @@
  *   - a read grant for the forge's `flux` account (forgejo-renovate.ts), the
  *     credential its GitRepository clones with
  *     (clusters/equestria/apps/forgejo/flux);
- *   - the Actions secrets its image workflow needs: ESTATE_IMAGES_TOKEN to
- *     push to estate-images, PRIVATE_DOMAIN_ROOT to name the registry host
- *     without writing it in git;
+ *   - if it builds images, the Actions secrets its workflow needs:
+ *     ESTATE_IMAGES_TOKEN to push to estate-images, PRIVATE_DOMAIN_ROOT to name
+ *     the registry host without writing it in git;
  *   - a push webhook to a Flux Receiver on equestria, so a push reaches Flux
  *     at once instead of on the GitRepository's interval.
  *
@@ -21,6 +21,8 @@
  * (forgejo-renovate.ts) covers repositories created later.
  *
  * The first one is the region picker (docs/plans/wonderbolts-nuxt.md, phase 8).
+ * `windows` is not an app but a Pulumi Stack, private because it says what runs
+ * on the PCs; the same grant and webhook feed it.
  */
 
 import * as k8s from "@kubernetes/client-node";
@@ -51,15 +53,34 @@ const RECEIVER = { name: "forgejo-webhook", namespace: "flux-system", tokenSecre
  */
 const RECEIVER_SERVICE = "http://webhook-receiver.flux-system.svc.cluster.local";
 
+/** David's own login on the forge. */
+const OWNER_LOGIN = "david";
+
 interface AppRepository {
   name: string;
   description: string;
+  /** Has a workflow that pushes images to estate-images. */
+  buildsImages: boolean;
+  /**
+   * Only {@link OWNER_LOGIN} can push to or merge into main. For a repository
+   * whose main runs with the estate's Pulumi credentials: every agent session
+   * can write to this organization's repositories (forgejo-renovate.ts).
+   */
+  ownerOnlyMain: boolean;
 }
 
 const APP_REPOSITORIES: readonly AppRepository[] = [
   {
     name: "wonderbolts",
     description: "The region picker (wonderbolts.<root domain>) and the region exits' agent: source, CI, images and the manifests Flux deploys. Managed by stacks/system.",
+    buildsImages: true,
+    ownerOnlyMain: false,
+  },
+  {
+    name: "windows",
+    description: "The Windows PCs: their software lists, scripts, runbook and Pulumi Stack. Managed by stacks/system.",
+    buildsImages: false,
+    ownerOnlyMain: true,
   },
 ];
 
@@ -123,7 +144,7 @@ export class ForgejoAppRepositoriesComponent extends ComponentResource {
           private: true,
           autoInit: false,
           defaultBranch: "main",
-          hasActions: true,
+          hasActions: app.buildsImages,
           hasIssues: true,
           hasPullRequests: true,
           hasPackages: false,
@@ -143,11 +164,31 @@ export class ForgejoAppRepositoriesComponent extends ComponentResource {
 
       new forgejo.Collaborator(`forgejo-app-repository-${app.name}-flux`, { repositoryId: repository.repositoryId, user: args.forgejo.fluxReader.user.login, permission: "read" }, { provider, parent: repository });
 
+      if (app.ownerOnlyMain) {
+        // Forgejo silently drops an allow-listed user who cannot write to the
+        // repository.
+        new forgejo.BranchProtection(
+          `forgejo-app-repository-${app.name}-main`,
+          {
+            repositoryId: repository.repositoryId,
+            branchName: "main",
+            enablePush: true,
+            enablePushWhitelist: true,
+            pushWhitelistUsernames: [OWNER_LOGIN],
+            enableMergeWhitelist: true,
+            mergeWhitelistUsernames: [OWNER_LOGIN],
+          },
+          { provider, parent: repository },
+        );
+      }
+
       // Forgejo refuses secret names starting FORGEJO_, GITHUB_ or GITEA_.
-      const secrets: Record<string, pulumi.Input<string>> = {
-        ESTATE_IMAGES_TOKEN: args.imagesPushToken,
-        PRIVATE_DOMAIN_ROOT: args.globals.searchDomain,
-      };
+      const secrets: Record<string, pulumi.Input<string>> = app.buildsImages
+        ? {
+            ESTATE_IMAGES_TOKEN: args.imagesPushToken,
+            PRIVATE_DOMAIN_ROOT: args.globals.searchDomain,
+          }
+        : {};
       for (const [name, data] of Object.entries(secrets)) {
         new forgejo.RepositoryActionSecret(`forgejo-app-repository-${app.name}-secret-${name.toLowerCase().replaceAll("_", "-")}`, { repositoryId: repository.repositoryId, name, data }, { provider, parent: repository });
       }
