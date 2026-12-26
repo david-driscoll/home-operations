@@ -34,7 +34,6 @@
 resources:
   - ./docs.yaml
   - ./kubernetes.yaml
-  - ./pulumi.yaml
   - ./unifi-network.yaml
   - ./unifi-protect.yaml
   - ./unifi-access.yaml

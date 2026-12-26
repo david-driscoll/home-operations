@@ -126,7 +126,7 @@ spec:
       # the next request carrying an old Mcp-Session-Id gets `404 Session not
       # found` (pkg/transport/proxy/transparent/transparent_proxy.go). toolport
       # never re-initializes after that 404 (../toolport's watchdog sidecar
-      # explains), and the github, pulumi, openbao and tailscale backends
+      # explains), and the github, openbao and tailscale backends
       # restart every 20-60 minutes by design -- Reloader rolls them as their
       # short-lived tokens rotate -- which restarts their proxy too. With a
       # shared store the proxy that comes back still knows the session.

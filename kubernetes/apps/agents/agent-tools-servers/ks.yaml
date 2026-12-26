@@ -34,7 +34,7 @@ spec:
     # that self-healing.
     - name: agent-debug-rbac
       namespace: *namespace
-    # For every ExternalSecret this installs (pulumi/unifi-*/github's token
+    # For every ExternalSecret this installs (unifi-*/github's token
     # reflection/openbao/postgres's reflected Secret/tailscale/proxmox).
     - name: external-secrets
       namespace: kube-system

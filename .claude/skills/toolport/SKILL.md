@@ -1,6 +1,6 @@
 ---
 name: toolport
-description: Use when you need homelab tools through the toolport-* MCP servers -- toolport-infrastructure, toolport-networking, toolport-home, toolport-media, toolport-postgres, toolport-research, toolport-browser or toolport-finance (Kubernetes, Docker, UniFi, Tailscale, NetBird, homelable, Technitium, the network map's Neo4j, Cloudflare, GitHub, Forgejo, Pulumi, OpenBao, Home Assistant, the *arr stack, ECM, Teamarr, every Postgres database, docs search, the logged-in agent browser, Sure personal finance). Which server holds which tools, how tools are named, and how to script many calls at once; read it before concluding a capability is unavailable.
+description: Use when you need homelab tools through the toolport-* MCP servers -- toolport-infrastructure, toolport-networking, toolport-home, toolport-media, toolport-postgres, toolport-research, toolport-browser or toolport-finance (Kubernetes, Docker, UniFi, Tailscale, NetBird, homelable, Technitium, the network map's Neo4j, Cloudflare, GitHub, Forgejo, OpenBao, Home Assistant, the *arr stack, ECM, Teamarr, every Postgres database, docs search, the logged-in agent browser, Sure personal finance). Which server holds which tools, how tools are named, and how to script many calls at once; read it before concluding a capability is unavailable.
 ---
 
 # The toolport-* MCP servers
@@ -19,7 +19,7 @@ translate with the naming rule below.
 
 | Server | Backends | Tool names |
 | --- | --- | --- |
-| `toolport-infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` | `toolhive-<backend>_<tool>` |
+| `toolport-infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `openbao` | `toolhive-<backend>_<tool>` |
 | `toolport-networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird`, `homelable`, `technitium`, `neo4j` | `toolhive-<backend>_<tool>` |
 | | `cloudflare`, `homelab-diagram` | `<backend>_<tool>` |
 | `toolport-media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex`, `silo` | `toolhive-<backend>_<tool>` |

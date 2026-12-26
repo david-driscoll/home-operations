@@ -4,15 +4,15 @@
 # The `infrastructure` door, at https://toolport-infrastructure.agents.${ROOT_DOMAIN}/mcp. One of eight files
 # cut from the same template -- ./kustomization.yaml explains the shape.
 #
-# Nine MCPServers from ../agent-tools-servers: kubernetes, docker-{celestia,
-# luna,skystar,alpha-site}, github, forgejo, pulumi, openbao. `prefix`, because
+# Eight MCPServers from ../agent-tools-servers: kubernetes, docker-{celestia,
+# luna,skystar,alpha-site}, github, forgejo, openbao. `prefix`, because
 # the four Docker servers are the same image and github/forgejo share names.
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPGroup
 metadata:
   name: toolport-infrastructure
 spec:
-  description: Kubernetes, Docker x4, GitHub, Forgejo, Pulumi and OpenBao, for the toolport-infrastructure doors
+  description: Kubernetes, Docker x4, GitHub, Forgejo and OpenBao, for the toolport-infrastructure doors
 ---
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPOIDCConfig

@@ -10,7 +10,6 @@
   "docker-alpha-site": { "tool": "docker_alpha_site__list_networks", "args": {} },
   "github": { "tool": "github__get_me", "args": {} },
   "forgejo": { "tool": "forgejo__get_gitea_mcp_server_version", "args": {} },
-  "pulumi": { "tool": "pulumi__pulumi_registry_list_functions", "args": {} },
   "openbao": { "tool": "openbao__openbao_mcp_logical", "args": {} },
   "unifi-network": { "tool": "unifi_network__unifi_tool_index", "args": {} },
   "unifi-protect": { "tool": "unifi_protect__protect_tool_index", "args": {} },
