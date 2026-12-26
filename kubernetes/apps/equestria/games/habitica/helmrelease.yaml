@@ -52,16 +52,24 @@ spec:
                         values: ["true"]
         containers:
           app:
-            image: &image
+            # The chiseled build of the same release: no Debian userland, which
+            # is where most of the regular image's critical CVEs live. It has
+            # node, dash and cron but no `sleep`, so `team-cron` below stays on
+            # the regular image. Keep both tags on the same version; Renovate
+            # groups them ("Habitica Group").
+            image:
               repository: docker.io/awinterstein/habitica-server
-              tag: 5.55.4@sha256:299fd7386ca20265af7b4ee1f01205546627296dcdfcd66b490ad8baf1fe9d9a
-            # The image's own CMD is `printenv >> /etc/environment &&
-            # /etc/init.d/cron start && node ...`, and both of the first two
-            # need root: as uid 1000 it died with "cannot create
-            # /etc/environment: Permission denied". They exist only to feed an
+              tag: 5.55.4-chiseled@sha256:f73d99d9eb5cf871a765df267c23d05b53131d20da3250b5cf232d34dfea5fb4
+            # The chiseled image's entrypoint is `pebble enter`, which starts
+            # the server AND a root `cron -f`; the regular image's CMD likewise
+            # runs `printenv >> /etc/environment && /etc/init.d/cron start`
+            # first, and as uid 1000 that died with "cannot create
+            # /etc/environment: Permission denied". Both exist only to feed an
             # in-container cron, which is the `team-cron` container below, so
-            # run the server by itself and stay non-root.
+            # run the server by itself and stay non-root. The working dir is
+            # the one pebble's own service definition uses.
             command: ["node", "/var/lib/habitica/website/transpiled-babel/index.js"]
+            workingDir: /var/lib/habitica
             env: &env
               BASE_URL: https://${APP}.${ROOT_DOMAIN}
               NODE_ENV: production
@@ -124,7 +132,11 @@ spec:
           # run is logged and retried the next hour rather than restarting
           # the container.
           team-cron:
-            image: *image
+            # The regular (Debian) image: this loop needs `sleep`, which the
+            # chiseled one lacks. Same version as the server above.
+            image:
+              repository: docker.io/awinterstein/habitica-server
+              tag: 5.55.4@sha256:299fd7386ca20265af7b4ee1f01205546627296dcdfcd66b490ad8baf1fe9d9a
             workingDir: /var/lib/habitica
             command:
               - sh
@@ -225,6 +237,15 @@ spec:
             mongo:
               - path: /data/db
                 subPath: mongo
+      # The chiseled server image ships no /tmp at all, and uid 1000 cannot
+      # create one in its root-owned /. Nothing was seen writing there, but
+      # node's os.tmpdir() defaults to it.
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          app:
+            app:
+              - path: /tmp
       # (An emptyDir used to be mounted at /etc/environment in every container.
       # That path is a FILE in the habitica-server and mongo images, so runc
       # refused to start them: "error mounting ... not a directory". Nothing

@@ -526,6 +526,25 @@
       },
     },
     {
+      // One release, two tags: the server runs `X.Y.Z-chiseled`, its
+      // team-cron sidecar the regular `X.Y.Z` (it needs `sleep`). Default
+      // docker versioning keeps each on its own suffix; this keeps them in
+      // one PR so they never drift apart.
+      description: "Habitica Group",
+      groupName: "Habitica",
+      matchDatasources: [
+        "docker"
+      ],
+      matchPackageNames: [
+        "docker.io/awinterstein/habitica-server",
+        "awinterstein/habitica-server",
+      ],
+      group: {
+        commitMessageTopic: "{{{groupName}}} group {{#if isDigest}}( {{{currentDigestShort}}} → {{{newDigestShort}}} ){{else}}( {{{currentVersion}}} → {{{newVersion}}} ){{/if}}",
+        commitMessageExtra: "",
+      },
+    },
+    {
       // The controller chart and the runner scale-set chart ship from the same
       // ARC release and are versioned in lockstep; a scale set on a different
       // release than its controller is not a supported combination.
