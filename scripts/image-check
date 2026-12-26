@@ -21,8 +21,9 @@
 # (`repo:tag@sha256:...`), and offer linux/amd64 -- every node and Docker host
 # in the estate is amd64. References still holding `${...}` are skipped: Flux
 # and Compose substitute those at apply time, so there is nothing to look up.
-# So are references whose host a render already emptied (`git./owner/app`, a
-# `${ROOT_DOMAIN}` with no value in CI): the forge's own registry.
+# So are references whose host a render filled in without the real name: the
+# forge's own registry, `git.${ROOT_DOMAIN}`. scripts/flate-supply makes that
+# `git.example.com`; a render given no value leaves `git.`.
 #
 # Needs `crane` (go-containerregistry) and `jq`; `docker` only for `compose`.
 # Exit codes: 0 every image checked out (or none changed), 1 at least one did
@@ -73,7 +74,14 @@ check_ref() {
   # A registry host with an empty label (`git./owner/app`) is a `${ROOT_DOMAIN}`
   # the render already substituted -- with nothing, because the private names
   # live only in SOPS and CI renders without them. There is no host to ask.
+  # `git.example.com` is the same thing with scripts/flate-supply's placeholder
+  # for `*_DOMAIN`; example.com is reserved (RFC 2606), so no real registry is
+  # ever under it.
   local host="${ref%%/*}"
+  if [[ "$ref" == */* && ( "$host" == example.com || "$host" == *.example.com ) ]]; then
+    echo "| \`$ref\` | skipped (private registry host, a placeholder in this render) |" >>"$summary"
+    return 0
+  fi
   if [[ "$ref" == */* && "$host" == *.* && ( "$host" == *. || "$host" == .* || "$host" == *..* ) ]]; then
     echo "| \`$ref\` | skipped (private registry host, empty in this render) |" >>"$summary"
     return 0
