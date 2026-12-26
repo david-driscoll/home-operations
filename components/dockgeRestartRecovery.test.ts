@@ -49,6 +49,17 @@ describe("technitium", () => {
     }
   });
 
+  it("keeps outgoing connections off every fixed port in the shared namespace", () => {
+    const { tailscale } = compose("technitium").services;
+    const setting = tailscale.sysctls.find((s: string) => s.startsWith("net.ipv4.ip_local_reserved_ports="));
+    const reserved = setting.split("=")[1].split(",");
+
+    const netbirdEnv = readFileSync(join(COMMON, "technitium/netbird.env"), "utf8");
+    const published = tailscale.ports.map((port: string) => port.split("/")[0].split(":").at(-1));
+    const needed = [...published, netbirdEnv.match(/^NB_WIREGUARD_PORT="?(\d+)/m)?.[1], netbirdEnv.match(/^NB_DNS_RESOLVER_ADDRESS="?[\d.]+:(\d+)/m)?.[1]].filter(port => Number(port) >= 1024 || port === undefined);
+    assert.deepEqual([...new Set(needed)].sort(), [...reserved].sort());
+  });
+
   const entrypoint = (serveConfig: string, tailscale: string, env: Record<string, string> = {}) => {
     const bin = fakeBin({ tailscale, containerboot: 'echo containerboot >>"$CALLS"; sleep 1' });
     writeFileSync(join(bin.dir, "serve.json"), serveConfig);
