@@ -172,7 +172,7 @@ sound.
 | Alert | Fires when |
 | --- | --- |
 | `PatchMonMetricsMissing` | No host metrics for 30 minutes |
-| `PatchMonHostNotReporting` | A host's last report is over 3 hours old |
+| `PatchMonHostNotReporting` | A host's last report is over 13 hours old (agents report every 6) |
 | `PatchMonHostNotEnrolled` | Proxmox lists a node or Dockge LXC that PatchMon does not, for 2 hours (Thanos ruler) |
 | `PatchMonSecurityUpdatesPending` | Security updates have been waiting for 7 days |
 | `PatchMonRebootPending` | A reboot has been needed for 7 days |
