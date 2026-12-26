@@ -192,23 +192,6 @@ spec:
                 memory: 1Gi
               limits:
                 memory: 4Gi
-          streamwatchdog:
-            image:
-              repository: sergeantpanda/streamwatchdog
-              tag: v2.2.1@sha256:0a778af10cbd11ebb38cbc280ebc77ef6d66799b285dcb66c7213ed1d7c55dbd
-            env:
-              SERVER_URL: http://127.0.0.1:9191
-              USERNAME:
-                secretKeyRef:
-                  name: ${APP}
-                  key: username
-              PASSWORD:
-                secretKeyRef:
-                  name: ${APP}
-                  key: password
-              MODULE: Dispatcharr
-              ERROR_THRESHOLD: "3"
-              TZ: ${TIMEZONE}
 
     # -- Configures service settings for the chart.
     defaultPodOptions:
