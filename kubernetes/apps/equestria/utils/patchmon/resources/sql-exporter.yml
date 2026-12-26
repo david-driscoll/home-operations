@@ -12,7 +12,7 @@
 global:
   scrape_timeout: 10s
   scrape_timeout_offset: 500ms
-  # Agents report hourly, so there is nothing to gain from querying per scrape.
+  # Agents report every 6 hours, so there is nothing to gain from querying per scrape.
   min_interval: 1m
   max_connections: 1
   max_idle_connections: 1

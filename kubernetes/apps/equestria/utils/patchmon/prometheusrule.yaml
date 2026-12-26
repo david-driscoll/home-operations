@@ -33,7 +33,9 @@ spec:
             severity: warning
             source: patchmon
 
-        # Agents report every 60 minutes, so this is three missed reports.
+        # Agents report every 6 hours (PatchMon Settings -> update interval,
+        # 360 min, which the server pushes to every agent), so this is two
+        # missed reports plus an hour's grace. Change it with that setting.
         - alert: PatchMonHostNotReporting
           annotations:
             description: >-
@@ -42,7 +44,7 @@ spec:
               status patchmon-agent` on it.
             summary: "{{ $labels.host }} has stopped reporting to PatchMon."
           expr: |
-            time() - max by (host) (patchmon_host_last_report_timestamp_seconds{namespace="equestria"}) > 3 * 3600
+            time() - max by (host) (patchmon_host_last_report_timestamp_seconds{namespace="equestria"}) > 13 * 3600
           for: 15m
           labels:
             severity: warning
