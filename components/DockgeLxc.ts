@@ -28,8 +28,8 @@ import { type PostgresTenantDeclaration, type PostgresTenantResources, parseData
 import type { GlobalResources } from "./globals.ts";
 import { getContainerHostnames } from "./helpers.ts";
 import { runCommunityScriptLxc } from "./lxc.ts";
-import { installPatchmonAgent } from "./patchmon.ts";
 import type { ProxmoxHost } from "./ProxmoxHost.ts";
+import { installPatchmonAgent } from "./patchmon.ts";
 import { StandardDns } from "./StandardDns.ts";
 import type { ClusterDefinition, PasswordDefinition, SshKeyDefinition } from "./store/index.ts";
 
