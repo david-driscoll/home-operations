@@ -104,7 +104,7 @@ spec:
     name: toolport-home
 
   podTemplateSpec:
-    # On the pod template, not the Secret: see ../pulumi.yaml for why that is
+    # On the pod template, not the Secret: see ../github.yaml for why that is
     # the only place Reloader acts on.
     metadata:
       annotations:

@@ -4,7 +4,7 @@
 # `spec` is genuinely this small -- verified against the live CRD
 # (toolhive-operator-crds 0.46.0, already deployed): MCPGroupSpec has exactly
 # one field, `description`. Membership is declared from the MEMBER side --
-# each backend MCPServer in ../agent-tools-servers/{kubernetes,pulumi,unifi-*} carries
+# each backend MCPServer in ../agent-tools-servers/{kubernetes,unifi-*} carries
 # `spec.groupRef.name: agent-tools`, not the other way around. The
 # controller populates `status.servers` by watching for that.
 #

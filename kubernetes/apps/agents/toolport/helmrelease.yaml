@@ -154,7 +154,7 @@ spec:
           # Fatal transport error, not a health failure, so its reconnect path
           # never runs). ToolHive proxies forget sessions after 2h idle, and on
           # restart unless ../toolhive-operator's defaultRedis is set; the
-          # github, pulumi, openbao and tailscale backends restart every
+          # github, openbao and tailscale backends restart every
           # 20-60 minutes by design, as their short-lived tokens rotate.
           #
           # Every 10 minutes ./resources/watchdog.mjs calls one read-only canary

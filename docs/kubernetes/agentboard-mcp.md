@@ -118,7 +118,7 @@ own names.
 
 | Profile | Servers | Names |
 |---|---|---|
-| `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `pulumi`, `openbao` | prefixed |
+| `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `openbao` | prefixed |
 | `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map), `cloudflare`\* (read-only token, hosted), `homelab-diagram`\* (relays to an open editor tab) | prefixed |
 | `home` | `ha-mcp`, `home-assistant`\* | own |
 | `media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex`, `silo`, `arr-plex`\*, `arr-jellyfin`\*, `ecm`\*, `crosswatch`\* | prefixed |
@@ -193,11 +193,10 @@ Verified by direct read-only tool calls on 2026-09-05:
 | `toolhive-openbao_` | not probed — both tools read secret material |
 | `toolhive-github_` | 401 after ~1h; fixed by a periodic restart |
 | `toolhive-tailscale_` | API calls failed on two counts — wrong tailnet name and a stale key; both fixed |
-| `toolhive-pulumi_` | read-only plugin cache; fixed by setting `PULUMI_HOME` |
 
 ### One trap worth knowing about
 
-Two of the three failures reported a cause that was not the cause.
+Both failures reported a cause that was not the cause.
 
 `list_devices` returned `spawn tailscale ENOENT`, which reads as "this image
 needs a Tailscale binary". It does not. That package calls the REST API first
@@ -224,7 +223,7 @@ resolves once at container start and that credential is re-minted hourly.
 When a backend misbehaves, prefer the tool whose failure is **not** wrapped in a
 fallback: `get_version` over `list_devices`, a direct `curl` probe over either.
 
-### The three fixes
+### The two fixes
 
 - **`toolhive-github_`** — `GITHUB_PERSONAL_ACCESS_TOKEN` comes from a
   `secretKeyRef`, resolved once at start, while `github-token` is an App
@@ -248,10 +247,6 @@ fallback: `get_version` over `list_devices`, a direct `curl` probe over either.
   Tailscale's alias for the credential's default tailnet, matching what
   `stacks/unifi-network/tailscale-drop-firewall-rule.ts` already does against
   the same endpoint.
-- **`toolhive-pulumi_`** — the `pulumi` CLI resolved its plugin root to
-  `/home/node/.pulumi` on a read-only rootfs despite `HOME=/tmp`. `PULUMI_HOME`
-  now points into the writable emptyDir. Whether plugin *download* then
-  succeeds depends on egress and is unverified.
 
 
 ### The option not taken: a remote backend with header injection
@@ -331,7 +326,6 @@ changes — but silently fatal for anything that rotates:
   faults behind its `spawn tailscale ENOENT`; the other was a wrong tailnet
   name. See [One trap worth knowing about](#one-trap-worth-knowing-about).
 - `toolhive-openbao` — a `VaultDynamicSecret`, dynamic by definition.
-- `toolhive-pulumi` — pulls the same hourly `github-token` via `secretKeyRef`.
 
 The fix is `reloader.stakater.com/auto` on `spec.podTemplateSpec.metadata.annotations`,
 which reaches the operator-owned StatefulSet's pod template. It is applied to
@@ -368,8 +362,8 @@ Three things combine to cause it:
    before initialization was complete`. mcp 2.x moved it to
    `mcp/server/runner.py` (`ServerRunner._on_request`) and **logs nothing**, so
    the only trace in the backend log is the error response itself. The
-   TypeScript SDK and the Go SDKs github and pulumi are built on do not check,
-   which is why github, pulumi and tailscale survive the same restarts under
+   TypeScript SDK and the Go SDK github is built on do not check,
+   which is why github and tailscale survive the same restarts under
    stdio. context7 and tdarr are TypeScript too. nuget (.NET) has not been
    restart-tested. The official Go SDK (modelcontextprotocol/go-sdk) DOES check,
    at least from v1.8.0 (`mcp/server.go`, `handle()`: "method is invalid during
@@ -429,7 +423,7 @@ nuget's proxy made nuget answer the vMCP's 2026-07-28 `server/discover` with
 all of nuget's tools left the door until its pods were restarted (2026-12-22).
 
 **So do not probe a stdio backend's proxy directly** with an old protocol
-version; probe the door. github, pulumi, tailscale and tdarr tolerated it, nuget
+version; probe the door. github, tailscale and tdarr tolerated it, nuget
 (.NET) does not. The fix is to delete both of the server's pods.
 
 ## Adding a backend
