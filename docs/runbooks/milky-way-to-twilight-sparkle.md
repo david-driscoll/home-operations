@@ -290,14 +290,14 @@ In this order, one VM at a time, with the health check clean before each:
    qm set 100 --affinity 10-11,26-27
    ```
 
-3. **Restart milky-way.** Stage the Talos config first, so the same boot picks up the apiserver's
+3. **Restart milky-way.** Below, `MILKY_WAY`, `CP2` and `CP3` are the three control-plane addresses from the health check at the top, in that order. Stage the Talos config first, so the same boot picks up the apiserver's
    memory limit (the diff should show that and nothing else):
 
    ```sh
-   mise run talos:apply-node 10.10.209.10 --mode staged
-   talosctl -n 10.10.209.10 etcd forfeit-leadership     # harmless if it is not the leader
+   mise run talos:apply-node "$MILKY_WAY" --mode staged
+   talosctl -n "$MILKY_WAY" etcd forfeit-leadership     # harmless if it is not the leader
    kubectl drain milky-way --ignore-daemonsets --delete-emptydir-data --timeout=15m
-   talosctl -n 10.10.209.10 shutdown
+   talosctl -n "$MILKY_WAY" shutdown
    ```
 
    On twilight-sparkle, wait for `qm status 210` to say `stopped`, then:
@@ -312,11 +312,11 @@ In this order, one VM at a time, with the health check clean before each:
    static pod. Run the health check between them:
 
    ```sh
-   mise run talos:diff 10.10.209.11       # only the kube-apiserver memory limit
-   mise run talos:apply-node 10.10.209.11
+   mise run talos:diff "$CP2"       # only the kube-apiserver memory limit
+   mise run talos:apply-node "$CP2"
    ```
 
-   Then the same for `10.10.209.12`.
+   Then the same for `$CP3`.
 5. **Restart shining-armor** in a quiet daytime window, as in [Part 2](#part-2-resize-shining-armor)
    steps 1 to 4 but with `qm set 101 --delete cpulimit && qm start 101` in step 3. Not near the 4 AM
    backups or the 7 AM downscaler wake-up, when it is busiest. `taskset -cp` on its pid must print
