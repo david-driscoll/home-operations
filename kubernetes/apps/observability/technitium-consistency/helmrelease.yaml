@@ -1,0 +1,140 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# Compares the DNS answers of every Technitium node with the primary's, and
+# serves the result as technitium_consistency_* metrics (./prometheusrule.yaml).
+#
+# The existing checks (the dns-<node> SOA probes, the zone serials the
+# Technitium MCP compares) say a node is up and claims the right zone version.
+# They do not say what it answers, and a node can serve an old copy of a zone
+# while its zone version looks current. This asks every record of the zones,
+# over DNS, the way a client would.
+#
+# How it reaches each node (bootstrap/RUNBOOK.md, Scenario F):
+#   REFERENCE   the svc:dns-primary VIP, which follows the cluster primary, so a
+#               primary move changes nothing here.
+#   SERVERS     each node through its own tailnet egress Service, so all five
+#               see the same client (the tailnet-inbound proxy); and Equestria
+#               a second time through technitium-dns, the in-cluster Service
+#               CoreDNS forwards the root domain to -- the path pods use.
+# All TCP: the VIP is TCP-only, and TCP never truncates.
+#
+# The record list comes from the primary's admin API through the same VIP
+# (zones/records/get), so a new record is checked from the next round on
+# without touching this file.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app technitium-consistency
+spec:
+  maxHistory: 2
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    controllers:
+      technitium-consistency:
+        annotations:
+          # Restarts the pod when the token or ./resources/check.py changes.
+          reloader.stakater.com/auto: "true"
+        pod:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          # Estate DNS is tier 1, so its check runs on the control planes too and
+          # keeps working in low-power mode with the workers off.
+          tolerations:
+            - key: node-role.kubernetes.io/control-plane
+              operator: Exists
+              effect: NoSchedule
+        containers:
+          app:
+            image:
+              # Same pin as ../../equestria/dns/technitium/query-logs-sync.yaml.
+              # Standard library only, so nothing is installed at start.
+              repository: docker.io/library/python
+              tag: 3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+            command: ["python3", "-I", "/script/check.py"]
+            env:
+              TZ: ${TIMEZONE}
+              PYTHONDONTWRITEBYTECODE: "1"
+              METRICS_PORT: "8080"
+              INTERVAL_SECONDS: "120"
+              TECHNITIUM_API_URL: "https://dns-primary.${TAILSCALE_DOMAIN}:53443"
+              # The <root domain> zone holds the internal overrides (a Forwarder
+              # zone: what it does not hold goes to the public resolvers, so only
+              # its own records are asked). dns.<root domain> holds the nodes.
+              ZONES: "dns.${ROOT_DOMAIN},${ROOT_DOMAIN}"
+              # Only a zone the nodes are authoritative for: a Forwarder zone's
+              # SOA query is forwarded, and would report the public serial.
+              SOA_ZONES: "dns.${ROOT_DOMAIN}"
+              CHECK_TYPES: A,AAAA,CNAME,TXT,MX,SRV,CAA,PTR
+              REFERENCE: dns-primary.tailscale-system.svc.cluster.local:53
+              SERVERS: >-
+                alpha-site=dns-alpha-site.tailscale-system.svc.cluster.local:53,
+                celestia=dns-celestia.tailscale-system.svc.cluster.local:53,
+                luna=dns-luna.tailscale-system.svc.cluster.local:53,
+                skystar=dns-skystar.tailscale-system.svc.cluster.local:53,
+                equestria=dns-equestria.tailscale-system.svc.cluster.local:53,
+                equestria-cluster=technitium-dns.network.svc.cluster.local:53
+            envFrom:
+              - secretRef:
+                  name: *app
+            probes:
+              # /healthz says the loop's HTTP side is up, not that rounds
+              # succeed; TechnitiumConsistencyCheckStale covers that.
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 3
+              readiness: *probe
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+    service:
+      app:
+        controller: *app
+        ports:
+          metrics:
+            port: 8080
+    serviceMonitor:
+      app:
+        serviceName: *app
+        endpoints:
+          - port: metrics
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s
+    persistence:
+      script:
+        type: configMap
+        name: technitium-consistency-script
+        globalMounts:
+          - path: /script
+            readOnly: true

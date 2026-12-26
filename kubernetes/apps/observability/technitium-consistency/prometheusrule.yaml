@@ -1,0 +1,117 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+#
+# technitium_consistency_* comes from ./helmrelease.yaml, one round every 2
+# minutes. `server` is the node compared with the primary (the svc:dns-primary
+# VIP); `equestria-cluster` is Equestria again through the in-cluster Service.
+#
+# A record change reaches the secondaries within seconds to a couple of minutes
+# (NOTIFY, then the cluster's zone sync), so one round can catch a node
+# mid-propagation. 10m is five rounds: a lag clears well inside it, a node
+# serving an old copy of the zone does not.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: technitium-consistency-rules
+spec:
+  groups:
+    - name: technitium-consistency
+      rules:
+        - alert: TechnitiumAnswersDiffer
+          annotations:
+            summary: "Technitium {{ $labels.server }} answers {{ $value }} names differently from the primary."
+            description: >-
+              For 10 minutes {{ $labels.server }} has given DNS answers that differ
+              from the primary's for {{ $value }} of the records it was asked,
+              while its zone serial may well look current. The names are in
+              technitium_consistency_mismatch{server="{{ $labels.server }}"}, and
+              each difference is a DIFF line in the technitium-consistency log
+              (observability).
+          expr: |
+            technitium_consistency_mismatched_queries > 0
+          for: 10m
+          labels:
+            severity: warning
+
+        - alert: TechnitiumServingStaleZone
+          annotations:
+            summary: "Technitium {{ $labels.server }} differs from the primary on {{ $value | humanizePercentage }} of records."
+            description: >-
+              Not a record or two in flight: most of what {{ $labels.server }}
+              answers is not what the primary answers, as when a node serves an
+              old copy of the zone. Every client resolving through it gets the
+              old answers. Compare the node's zone with the primary's, or take it
+              out of service until it resyncs.
+          expr: |
+            technitium_consistency_mismatched_queries / technitium_consistency_compared_queries > 0.25
+          for: 5m
+          labels:
+            severity: critical
+
+        - alert: TechnitiumConsistencyNodeUnanswered
+          annotations:
+            summary: "Technitium {{ $labels.server }} cannot be compared with the primary."
+            description: >-
+              {{ $labels.server }} has not answered most of the checker's queries
+              for 30 minutes, so TechnitiumAnswersDiffer cannot fire for it. If
+              the node is down, TechnitiumDnsUnhealthy says so too;
+              if not, check its tailnet egress Service in tailscale-system.
+          expr: |
+            technitium_consistency_query_errors
+              / (technitium_consistency_query_errors + technitium_consistency_compared_queries) > 0.5
+          for: 30m
+          labels:
+            severity: warning
+
+        - alert: TechnitiumConsistencyCheckFailing
+          annotations:
+            summary: "The Technitium answer check cannot reach the primary."
+            description: >-
+              The primary (the svc:dns-primary VIP over TCP) has not answered the
+              checker for 15 minutes, so no node is being compared. See the
+              technitium-consistency log in observability, and
+              TechnitiumPrimaryVipDown.
+          expr: |
+            technitium_consistency_run_success == 0
+          for: 15m
+          labels:
+            severity: warning
+
+        - alert: TechnitiumConsistencyListingFailing
+          annotations:
+            summary: "The Technitium answer check cannot list the primary's records."
+            description: >-
+              zones/records/get on the primary has failed for 30 minutes. Rounds
+              go on with the last list they had, so records added since are not
+              checked. Usually the token: the `mcp` user's, from
+              apps/technitium/mcp.
+          expr: |
+            technitium_consistency_listing_ok == 0
+          for: 30m
+          labels:
+            severity: warning
+
+        - alert: TechnitiumConsistencyCheckStale
+          annotations:
+            summary: "The Technitium answer check has not completed a round in 15 minutes."
+            description: >-
+              The last successful round was {{ $value | humanizeDuration }} ago,
+              so none of the other technitium-consistency alerts can fire. Check
+              the technitium-consistency pod in observability.
+          expr: |
+            time() - technitium_consistency_last_success_timestamp_seconds > 900
+          for: 5m
+          labels:
+            severity: warning
+
+        - alert: TechnitiumConsistencyCheckMissing
+          annotations:
+            summary: "The Technitium answer check is not running."
+            description: >-
+              No technitium_consistency_* metrics for 15 minutes. Check the
+              technitium-consistency pod and its ServiceMonitor in observability.
+          expr: |
+            absent(technitium_consistency_last_run_timestamp_seconds)
+          for: 15m
+          labels:
+            severity: warning

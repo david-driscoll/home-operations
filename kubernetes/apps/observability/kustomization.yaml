@@ -25,5 +25,6 @@ resources:
   - ./silences/ks.yaml
   - ./speedtest-exporter/ks.yaml
   - ./truenas-exporter/ks.yaml
+  - ./technitium-consistency/ks.yaml
   - ./unpoller/ks.yaml
   - ./tempo/ks.yaml
