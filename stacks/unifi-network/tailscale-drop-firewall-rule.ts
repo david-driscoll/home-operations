@@ -190,9 +190,7 @@ export function createTailscaleAttDropFirewallRule(globals: GlobalResources) {
               ips: peerRelays,
               matchOppositeIps: true,
             },
-            schedule: {
-              mode: "ALWAYS",
-            },
+            // No schedule: terrifi reads ALWAYS back as null and defaults to it, so setting it diffs every run.
           },
           {
             provider: globals.unifiFirewallProvider,
@@ -234,9 +232,7 @@ export function createTailscaleAttDropFirewallRule(globals: GlobalResources) {
               zoneId: internalZone.id,
               // TODO: peer-relays that have ipv6?
             },
-            schedule: {
-              mode: "ALWAYS",
-            },
+            // No schedule: terrifi reads ALWAYS back as null and defaults to it, so setting it diffs every run.
           },
           {
             provider: globals.unifiFirewallProvider,
