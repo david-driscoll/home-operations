@@ -146,6 +146,37 @@ scrape_configs:
         replacement: '${1}'
         regex: '([^:]+).*'
 
+  # Backrest (../../backrest), for the backup dead-man's switch in
+  # kubernetes/apps/observability/thanos/resources/ruler.yml (group
+  # `backups-backrest`).
+  #
+  # The Gatus heartbeats the plans push to cannot be that switch on their own.
+  # Gatus v5.38 checks an external endpoint's heartbeat only on a ticker as
+  # long as the heartbeat interval, started when the config loads, and every
+  # config reload cancels the tickers and starts them again
+  # (watchdog/external_endpoint.go). Gatus reloads several times a day, so a
+  # 25h ticker never reaches its first tick and a missed backup never turns
+  # the endpoint red.
+  #
+  # backrest v1.15.1 serves Prometheus metrics at /metrics on its UI port.
+  # The route needs backrest's own login when that is enabled, but
+  # BackupPlanDirector writes `auth: { disabled: true }` (authentik guards the
+  # Traefik route instead), so the scrape needs no credentials. It goes over
+  # dockge_default by container name and never through Traefik or authentik.
+  # Every series carries repo_id and plan_id; plan_id is the backup plan's name.
+  - job_name: 'backrest'
+    static_configs:
+      - targets: ['backrest:9898']
+        labels:
+          host: '${host}'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+      - source_labels: [instance]
+        target_label: hostname
+        replacement: '${1}'
+        regex: '([^:]+).*'
+
   # Blackbox Exporter - HTTP/TCP/ICMP probes
   - job_name: 'blackbox'
     scrape_interval: 2m

@@ -244,3 +244,260 @@ groups:
         labels:
           severity: warning
           component: netbird
+
+  # Backup dead-man's switches. These alert when a backup goes SILENT. A backup
+  # that runs and fails already pages through Gatus straight away: the job
+  # pushes success=false, and that path does not depend on Gatus's timers.
+  #
+  # Gatus's own heartbeat check cannot catch silence on this estate. Gatus
+  # v5.38 checks an external endpoint only on a ticker as long as its heartbeat
+  # interval, started when the config loads (watchdog/external_endpoint.go).
+  # Every config reload cancels the tickers and starts new ones, and Gatus
+  # reloads several times a day. So a 25h ticker never fires, and a backup
+  # that stops running is never reported.
+  #
+  # The rules live here and not in a PrometheusRule because the Dockge hosts'
+  # metrics arrive by remote-write only, the same as netbird-metrics above.
+  # Rules evaluated on a Dockge host's own Prometheus would also die with that
+  # host, and `dockge-metrics` below is there for exactly that case.
+  #
+  # The long windows run every 5m rather than every minute. One evaluation
+  # covers a day or more, so checking more often catches nothing sooner.
+
+  # Backrest's own record of every plan (docker/_common/prometheus/config/
+  # prometheus.yml, job `backrest`).
+  - name: backups-backrest
+    interval: 5m
+    rules:
+      # Keyed on the success COUNTER, not on
+      # backrest_last_task_completion_timestamp_seconds. That gauge is kept in
+      # memory and is absent after a backrest restart until the plan next
+      # succeeds, so "time() - timestamp > 26h" says nothing about a plan that
+      # stopped running across a restart. The counter is also reset by a
+      # restart, but backrest pre-registers it at 0 for every plan when the
+      # config loads, so the series continues through the restart and
+      # increase() treats the drop as a counter reset. A success before the
+      # restart still counts, provided it falls inside the window.
+      #
+      # A backup that `skipIfUnchanged` turns into "no snapshot" is still a
+      # successful task, so static stacks do not trip this.
+      #
+      # 28h: the plans start daily at 01:00 local (BackupPlanDirector.ts) and
+      # backrest runs them one after another, so a plan finishes after every
+      # plan queued ahead of it, and after any weekly check or monthly prune
+      # that got in first. One finish-to-finish gap is 24h plus however much
+      # later that queue drains than it did the day before, and one more hour
+      # on the night the clocks go back.
+      #
+      # The `present ... offset 27h` guard keeps a plan that was added less
+      # than a day ago from firing before its first scheduled run. It also
+      # holds the rule back for its first 27h after this scrape job is
+      # deployed.
+      - alert: BackrestBackupMissed
+        annotations:
+          summary: "{{ $labels.cluster }}: backup plan {{ $labels.plan_id }} has not succeeded in 28 hours."
+          description: >-
+            Backrest on {{ $labels.cluster }} has recorded no successful backup task for plan
+            {{ $labels.plan_id }} in 28 hours. It is not running, or is stuck behind another
+            operation (a long check or prune). It is not failing: a failure pushes red to Gatus at
+            once. Open the plan in Backrest on that host and look at its operation list. The plan
+            is defined in stacks/backups and scheduled by components/BackupPlanDirector.ts.
+        expr: |
+          sum by (cluster, plan_id) (
+            increase(backrest_tasks_run_total{job="backrest", task_type="backup", status="success"}[28h])
+          ) == 0
+            and on (cluster, plan_id)
+          group by (cluster, plan_id) (
+            present_over_time(backrest_tasks_run_total{job="backrest", task_type="backup", status="success"}[1h] offset 27h)
+          )
+        for: 15m
+        labels:
+          severity: critical
+          component: backups
+      - alert: BackrestMetricsDown
+        annotations:
+          summary: "{{ $labels.cluster }}: Prometheus cannot scrape Backrest."
+          description: >-
+            up{job="backrest"} has been 0 on {{ $labels.cluster }} for 30 minutes, so
+            BackrestBackupMissed is blind for that host. Check that the backrest container is
+            running (`docker ps --filter name=backrest`) and still on dockge_default.
+        expr: up{job="backrest"} == 0
+        for: 30m
+        labels:
+          severity: warning
+          component: backups
+      - alert: BackrestMetricsMissing
+        annotations:
+          summary: "{{ $labels.cluster }}: no Backrest scrape job."
+          description: >-
+            The Dockge Prometheus on {{ $labels.cluster }} is remote-writing, but it sends no
+            up{job="backrest"} series, so its prometheus.yml has no `backrest` job. The rendered
+            config on that host is older than docker/_common/prometheus/config/prometheus.yml;
+            the Pulumi stack that owns the host has not applied it.
+        expr: |
+          group by (cluster) (up{machine_type="dockge", job="prometheus"})
+            unless on (cluster)
+          group by (cluster) (up{machine_type="dockge", job="backrest"})
+        for: 1h
+        labels:
+          severity: warning
+          component: backups
+
+  # Backup jobs that report ONLY to Gatus: the postgres dumps, the cross-host
+  # copy jobs (docker/_common/backups), the TrueNAS Garage copy, the garage
+  # syncs and mirrors, the off-site Pulumi state copy and the OpenBao dumps. The
+  # source plans' heartbeats are in "Backups: <host>" too, so a silent plan
+  # also fires BackrestBackupMissed above. The two do not share a cause, so
+  # one can fire without the other: a hook can stop pushing while backrest
+  # still runs the plan.
+  #
+  # Gatus metrics are not simple to read, for the same reason Gatus's watchdog
+  # is not. Each reload unregisters and recreates every metric
+  # (metrics.InitializePrometheusMetrics), so an endpoint's series disappears
+  # at a reload and comes back at 1 on its next push. With several reloads a
+  # day, a daily job's counter is rarely above 1, and increase() alone sees
+  # 1 -> 1 across the gap as no change at all. So a push is either:
+  #   * the counter going up within one series' life (increase), or
+  #   * the series coming back after being absent while Gatus was being scraped,
+  #     which only a push can do. The `up{job="gatus"} offset 10m` condition
+  #     keeps a gap in scraping from counting as one.
+  # The endpoints checked are those with any series in the last 7 days, the only
+  # record of what exists that survives a reload. A job silent for more than
+  # 7 days drops out of that set and the alert resolves. It will have fired for
+  # 6 days by then.
+  #
+  # The windows are the heartbeat intervals Gatus is configured with. The
+  # daily ones get the extra hours BackrestBackupMissed explains, because the
+  # source plans push from the same backrest queue.
+  - name: backups-gatus-heartbeats
+    interval: 5m
+    rules:
+      - alert: BackupHeartbeatMissed
+        annotations:
+          summary: "{{ $labels.group }} / {{ $labels.name }}: no successful run in 28 hours."
+          description: >-
+            Gatus has received no success push for {{ $labels.group }} / {{ $labels.name }} (key
+            {{ $labels.key }}) in 28 hours, and its own heartbeat check does not fire on this
+            estate. The job is not running, or cannot reach Gatus. Its last result is on the uptime
+            page. Postgres dumps run in docker/_common/postgres, copy jobs in
+            docker/_common/backups, and OpenBao dumps in kube-system/openbao-replica.
+        expr: |
+          (
+            group by (key, group, name) (
+              last_over_time(gatus_results_total{job="gatus", group=~"Backups: .+|Dockge Postgres Dumps|TrueNAS Garage Copy"}[7d])
+            )
+            or
+            group by (key, group, name) (
+              last_over_time(gatus_results_total{job="gatus", group="OpenBao Break Glass", name=~"nightly-dump|canary-check"}[7d])
+            )
+          )
+          unless on (key) (
+              sum by (key) (increase(gatus_results_total{job="gatus", success="true"}[28h])) > 0
+            or
+              sum by (key) (count_over_time((
+                (gatus_results_total{job="gatus", success="true"} unless gatus_results_total{job="gatus", success="true"} offset 10m)
+                  and on (cluster) (up{job="gatus"} offset 10m == 1)
+              )[28h:5m])) > 0
+          )
+        for: 15m
+        labels:
+          severity: critical
+          component: backups
+          cadence: daily
+      - alert: BackupHeartbeatMissed
+        annotations:
+          summary: "{{ $labels.group }} / {{ $labels.name }}: no successful cycle in 13 hours."
+          description: >-
+            Gatus has received no success push for {{ $labels.group }} / {{ $labels.name }} (key
+            {{ $labels.key }}) in 13 hours, two missed 6-hourly cycles. The loop in
+            docker/_common/garage is not running, or cannot reach Gatus.
+        expr: |
+          group by (key, group, name) (
+            last_over_time(gatus_results_total{job="gatus", group=~"Dockge Garage Postgres Sync|Dockge Garage Bucket Mirror"}[7d])
+          )
+          unless on (key) (
+              sum by (key) (increase(gatus_results_total{job="gatus", success="true"}[13h])) > 0
+            or
+              sum by (key) (count_over_time((
+                (gatus_results_total{job="gatus", success="true"} unless gatus_results_total{job="gatus", success="true"} offset 10m)
+                  and on (cluster) (up{job="gatus"} offset 10m == 1)
+              )[13h:5m])) > 0
+          )
+        for: 15m
+        labels:
+          severity: critical
+          component: backups
+          cadence: 6-hourly
+      - alert: BackupHeartbeatMissed
+        annotations:
+          summary: "{{ $labels.group }} / {{ $labels.name }}: no successful cycle in 3 hours."
+          description: >-
+            Gatus has received no success push for {{ $labels.group }} / {{ $labels.name }} (key
+            {{ $labels.key }}) in 3 hours, two missed hourly cycles. The loop in
+            docker/alpha-site/garage-backup is not running, or cannot reach Gatus.
+        expr: |
+          group by (key, group, name) (
+            last_over_time(gatus_results_total{job="gatus", group="Pulumi State Offsite Backup"}[7d])
+          )
+          unless on (key) (
+              sum by (key) (increase(gatus_results_total{job="gatus", success="true"}[3h])) > 0
+            or
+              sum by (key) (count_over_time((
+                (gatus_results_total{job="gatus", success="true"} unless gatus_results_total{job="gatus", success="true"} offset 10m)
+                  and on (cluster) (up{job="gatus"} offset 10m == 1)
+              )[3h:5m])) > 0
+          )
+        for: 15m
+        labels:
+          severity: critical
+          component: backups
+          cadence: hourly
+      - alert: GatusMetricsDown
+        annotations:
+          summary: Prometheus cannot scrape Gatus.
+          description: >-
+            up{job="gatus"} has been 0 for 30 minutes, so BackupHeartbeatMissed is blind. Check the
+            `uptime` container on alpha-site, and that `metrics: true` is still in
+            docker/alpha-site/uptime/config/default.yaml (without it /metrics is a 404).
+        expr: up{job="gatus"} == 0
+        for: 30m
+        labels:
+          severity: warning
+          component: backups
+      - alert: GatusMetricsMissing
+        annotations:
+          summary: No Gatus scrape job.
+          description: >-
+            No up{job="gatus"} series has reached Thanos in an hour. alpha-site's Prometheus is not
+            loading docker/alpha-site/prometheus/config/scrape/gatus.yml, or alpha-site is not
+            remote-writing at all (DockgePrometheusSilent).
+        expr: absent(up{job="gatus"})
+        for: 1h
+        labels:
+          severity: warning
+          component: backups
+
+  # A Dockge host whose Prometheus stops remote-writing takes every series above
+  # with it. A rule keyed on those series then has no input and goes quiet
+  # instead of firing, and PrometheusDown at the top of this file needs an
+  # `up` series that reads 0. So this compares against the last 7 days.
+  - name: dockge-metrics
+    interval: 5m
+    rules:
+      - alert: DockgePrometheusSilent
+        annotations:
+          summary: "{{ $labels.cluster }}: the Dockge Prometheus has stopped remote-writing."
+          description: >-
+            Nothing from {{ $labels.cluster }} has reached Thanos in 15 minutes, although it wrote in
+            the last 7 days. Every alert keyed on that host's metrics, backups included, is blind
+            until it is back. Check the prometheus container on the host (`docker logs prometheus`,
+            remote_write errors) and its tailnet path to svc:thanos-receive. A host retired on
+            purpose fires this until 7 days after its last write.
+        expr: |
+          group by (cluster) (last_over_time(up{machine_type="dockge", job="prometheus"}[7d]))
+            unless on (cluster)
+          group by (cluster) (up{machine_type="dockge", job="prometheus"})
+        for: 15m
+        labels:
+          severity: warning
+          component: observability
