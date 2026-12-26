@@ -1,0 +1,21 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./externalsecret.yaml
+  - ./helmrelease.yaml
+  - ./prometheusrule.yaml
+configMapGenerator:
+  # The checker is a real ./resources/check.py, not inline YAML, so editors and
+  # linters can see it. Mounted by its literal name (no hash suffix; Reloader
+  # restarts the pod when it changes), and kept out of Flux substitution: every
+  # estate-specific value reaches it through the environment instead, the same
+  # split as ../../equestria/dns/technitium's query-logs-sync.
+  - name: technitium-consistency-script
+    files:
+      - check.py=./resources/check.py
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
