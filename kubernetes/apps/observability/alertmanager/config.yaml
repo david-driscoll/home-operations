@@ -42,6 +42,9 @@ spec:
       #   * Trivy findings (`source: trivy`, trivy-system/trivy-operator/
       #     prometheusrule.yaml) -- a critical CVE in an image is a standing
       #     condition to work through, not an emergency.
+      #   * PatchMon (`source: patchmon`, equestria/utils/patchmon/
+      #     prometheusrule.yaml and thanos/resources/ruler.yml) -- pending
+      #     updates, reboots and hosts that stopped reporting.
       # Falco Critical and above, and both tools' own health alerts (severity
       # critical), still fall through to `pushover`.
       - receiver: pushover-quiet
@@ -50,7 +53,7 @@ spec:
             value: warning
             matchType: '='
           - name: source
-            value: falco|trivy
+            value: falco|trivy|patchmon
             matchType: "=~"
       - receiver: pushover
         continue: true

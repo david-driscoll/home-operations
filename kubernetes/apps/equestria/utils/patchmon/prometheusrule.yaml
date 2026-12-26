@@ -1,0 +1,106 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+#
+# `source: patchmon` sends these to pushover-quiet
+# (observability/alertmanager/config.yaml): pending updates are work to
+# schedule, not an emergency.
+#
+# Covered elsewhere: external uptime (Gatus, from ./definition.yaml), and a
+# Proxmox host or Dockge LXC that never enrolled (PatchMonHostNotEnrolled in
+# observability/thanos/resources/ruler.yml, because pve_* metrics exist only in
+# Thanos).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ${APP}-rules
+spec:
+  groups:
+    - name: patchmon.rules
+      rules:
+        - alert: PatchMonMetricsMissing
+          annotations:
+            description: >-
+              No PatchMon host metrics for 30 minutes, so none of the other
+              PatchMon alerts can fire. Either the patchmon pod is down, or its
+              `metrics` sidecar cannot query the database; see `kubectl -n
+              equestria logs deploy/patchmon -c metrics`. After a PatchMon
+              upgrade, suspect a schema change.
+            summary: PatchMon is not being monitored.
+          expr: |
+            absent(patchmon_host_last_report_timestamp_seconds{namespace="equestria"})
+          for: 30m
+          labels:
+            severity: warning
+            source: patchmon
+
+        # Agents report every 60 minutes, so this is three missed reports.
+        - alert: PatchMonHostNotReporting
+          annotations:
+            description: >-
+              {{ $labels.host }} last reported to PatchMon {{ $value |
+              humanizeDuration }} ago. If the host is up, check `systemctl
+              status patchmon-agent` on it.
+            summary: "{{ $labels.host }} has stopped reporting to PatchMon."
+          expr: |
+            time() - max by (host) (patchmon_host_last_report_timestamp_seconds{namespace="equestria"}) > 3 * 3600
+          for: 15m
+          labels:
+            severity: warning
+            source: patchmon
+
+        - alert: PatchMonSecurityUpdatesPending
+          annotations:
+            description: >-
+              {{ $labels.host }} has had security updates waiting for a week,
+              {{ $value }} at the moment.
+            summary: "{{ $labels.host }} is missing security updates."
+          expr: |
+            max by (host) (patchmon_host_security_packages_pending{namespace="equestria"}) > 0
+          for: 7d
+          labels:
+            severity: warning
+            source: patchmon
+
+        - alert: PatchMonRebootPending
+          annotations:
+            description: >-
+              {{ $labels.host }} has needed a reboot for a week. Until then it
+              runs the old kernel or libraries, whatever is installed.
+            summary: "{{ $labels.host }} needs a reboot to finish patching."
+          expr: |
+            max by (host) (patchmon_host_needs_reboot{namespace="equestria"}) == 1
+          for: 7d
+          labels:
+            severity: warning
+            source: patchmon
+
+        # Clears on the next successful run, or a week after the failure.
+        - alert: PatchMonPatchRunFailed
+          annotations:
+            description: >-
+              The last patch run on {{ $labels.host }} failed. Its output is in
+              PatchMon under Patching.
+            summary: "Patching {{ $labels.host }} failed."
+          expr: |
+            max by (host) (patchmon_host_last_patch_run_success{namespace="equestria"}) == 0
+              and on (host)
+            time() - max by (host) (patchmon_host_last_patch_run_timestamp_seconds{namespace="equestria"}) < 7 * 86400
+          labels:
+            severity: warning
+            source: patchmon
+
+        # Enrollment always creates a host with the integration off, and only
+        # the UI can turn it on.
+        - alert: PatchMonDockerNotEnabled
+          annotations:
+            description: >-
+              PatchMon's Docker integration is off for {{ $labels.host }}, so
+              its containers and images are not tracked. Turn it on under
+              Integrations and click Apply (docs/runbooks/patchmon.md, step 6).
+            summary: "PatchMon is not tracking Docker on {{ $labels.host }}."
+          expr: |
+            max by (host) (patchmon_host_docker_enabled{namespace="equestria", host=~".+-dockge"}) == 0
+          for: 1d
+          labels:
+            severity: warning
+            source: patchmon

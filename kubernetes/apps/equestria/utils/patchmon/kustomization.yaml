@@ -6,3 +6,16 @@ resources:
   - ./helmrelease.yaml
   - ./definition.yaml
   - ./externalsecret.yaml
+  - ./servicemonitor.yaml
+  - ./prometheusrule.yaml
+configMapGenerator:
+  # Named literally, not `${APP}-metrics`, because the annotation below turns
+  # substitution off for the whole object, its name included.
+  - name: patchmon-metrics
+    files:
+      - sql-exporter.yml=resources/sql-exporter.yml
+    options:
+      # Reloader restarts the pod when the content changes.
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -77,7 +77,7 @@ Do it once; it covers every host from then on.
 2. Settings -> Integrations -> Auto-Enrollment & API -> new token. Type
    **direct-host**. Default host group: the one above.
    It applies to every host the token enrolls, so the Dockge LXCs land in it
-   too. Move them in the UI if you want a separate group.
+   too; step 6 moves them.
    - Leave **Allowed IP ranges** empty. I have not checked which source address
      PatchMon sees after the tailnet ingress proxy and Traefik.
 3. Copy the secret. It is shown once.
@@ -112,10 +112,16 @@ the host appears in the UI with its first agent report. The operator stacks do
 not notice an OpenBao write on their own (`resyncFrequencySeconds: 86400`),
 which is why the nudge is needed.
 
-### 6. Turn on Docker for each Dockge LXC
+### 6. Group the Dockge LXCs and turn on Docker
 
-Enrollment always creates a host with the Docker integration off. Once an LXC
-is listed, in PatchMon:
+The Dockge LXCs have their own host group, `Dockge`. Enrollment takes the group
+from the token, not from the host, so a new or rebuilt LXC lands in the token's
+group. Create `Dockge` under Host Groups once, then in Hosts select the
+`*-dockge` hosts and use the bulk group action. It replaces the groups a host
+already has.
+
+Enrollment also creates every host with the Docker integration off. For each
+LXC:
 
 1. Hosts -> `<host>-dockge` -> Integrations -> set **Docker** to Enabled.
 2. Click **Apply** in the page header. The toggle alone only stores a pending
@@ -155,6 +161,26 @@ the enrollment secret would end up in Loki on every run.
 The command re-runs only when its inputs change: a token rotation, or a new
 host. To force a re-check on one host:
 `pulumi up --target-replace '<urn of the <host>-patchmon-agent command>'`.
+
+## Alerts
+
+PatchMon has no Prometheus endpoint, so the `metrics` sidecar (sql_exporter)
+reads its database: `resources/sql-exporter.yml` next to the HelmRelease. All
+alerts are warnings with `source: patchmon`, which Alertmanager sends without
+sound.
+
+| Alert | Fires when |
+| --- | --- |
+| `PatchMonMetricsMissing` | No host metrics for 30 minutes |
+| `PatchMonHostNotReporting` | A host's last report is over 3 hours old |
+| `PatchMonHostNotEnrolled` | Proxmox lists a node or Dockge LXC that PatchMon does not, for 2 hours (Thanos ruler) |
+| `PatchMonSecurityUpdatesPending` | Security updates have been waiting for 7 days |
+| `PatchMonRebootPending` | A reboot has been needed for 7 days |
+| `PatchMonPatchRunFailed` | The last patch run failed, within the past 7 days |
+| `PatchMonDockerNotEnabled` | A Dockge LXC has had the Docker integration off for a day |
+
+After a PatchMon upgrade, check that the `patchmon_*` metrics still arrive: the
+queries depend on its schema.
 
 ## Troubleshooting
 
