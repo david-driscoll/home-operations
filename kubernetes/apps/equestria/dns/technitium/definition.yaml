@@ -13,21 +13,10 @@ spec:
   access_policy:
     groups:
       - admins
-  authentik:
-    oauth2:
-      clientType: confidential
-      allowedRedirectUris:
-      - url: "https://${CLUSTER_KEY}.dns.${ROOT_DOMAIN}:53443/sso/callback"
-      # The tailnet name is `dns-<server>` -- flat, and NOT the split-horizon
-      # `<server>.dns.${ROOT_DOMAIN}` above. 53443 is the admin/API port, which
-      # the egress Service already declares (tailscale-system/services).
-      - url: "https://dns-${CLUSTER_KEY}.${TAILSCALE_DOMAIN}:53443/sso/callback"
-      propertyMappings:
-        - email
-        - openid
-        - profile
-      includeClaimsInIdToken: true
-      subMode: user_email
+  # No authentik block: every Technitium node presents the one shared login,
+  # owned by the cluster primary's host (docker/_common/technitium/definition.yaml,
+  # components/technitiumLogin.ts), and that app already allows this node's
+  # addresses. This keeps the Library entry, admins-only access and Gatus checks.
   gatus:
     - group: ${CLUSTER_TITLE}
       url: *url

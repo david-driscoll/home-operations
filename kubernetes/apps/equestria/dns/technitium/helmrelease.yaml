@@ -154,11 +154,9 @@ spec:
               DNS_SERVER_LOG_USING_LOCAL_TIME: "true"
               DNS_SERVER_STATS_ENABLE_IN_MEMORY_STATS: "true"
               DNS_SERVER_OPTIONAL_PROTOCOL_DNS_OVER_HTTP: "true"
-              DNS_SERVER_SSO_ENABLED: "true"
-              DNS_SERVER_SSO_ALLOW_SIGNUP: "true"
-              DNS_SERVER_SSO_ALLOW_SIGNUP_ONLY_FOR_MAPPED_USERS: "true"
-              DNS_SERVER_SSO_GROUP_MAP: "admins:Administrators"
-              DNS_SERVER_SSO_SCOPES: "openid,profile,email"
+              # DNS_SERVER_SSO_*: unset on purpose. The login is set on the
+              # primary by stacks/unifi-network/technitium-login.ts and synced
+              # to every node.
               # Not one of the first-start settings above: the runtime reads it
               # on every start. It is what gives LOG_USING_LOCAL_TIME a local
               # time other than UTC to log in.

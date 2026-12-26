@@ -56,3 +56,18 @@ it("leaves the SSO settings out of .env, so moving the primary recreates no cont
   const env = readFileSync(join(ROOT, "docker/_common/technitium/.env"), "utf8");
   assert.doesNotMatch(env, /^DNS_SERVER_SSO_/m);
 });
+
+it("gives Equestria's node no login of its own, and keeps its Library entry, access and checks", () => {
+  const dir = join(ROOT, "kubernetes/apps/equestria/dns/technitium");
+  const definition = parse(readFileSync(join(dir, "definition.yaml"), "utf8"));
+  assert.equal(definition.metadata.name, "technitium");
+  assert.ok(!("authentik" in definition.spec));
+  assert.ok(!("authentikFrom" in definition.spec));
+  assert.deepEqual(definition.spec.access_policy.groups, ["admins"]);
+  assert.ok(definition.spec.gatus.length > 0);
+
+  // Its pod would otherwise start with a client nothing creates any more.
+  for (const file of ["externalsecret.yaml", "helmrelease.yaml"]) {
+    assert.doesNotMatch(readFileSync(join(dir, file), "utf8"), /^\s*(- secretKey: )?DNS_SERVER_SSO_/m, file);
+  }
+});
