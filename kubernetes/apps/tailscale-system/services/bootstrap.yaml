@@ -26,11 +26,6 @@
 #                                       constructing GlobalResources -- which EVERY
 #                                       stack does before it creates anything.
 #                    dns-tcp:53         external-dns's RFC2136 updates and AXFR.
-#   dns-celestia     admin:53443        the same API on celestia's own node name.
-#                                       It was the bootstrap path until the
-#                                       2026-12-25 cutover made alpha-site primary;
-#                                       it returns to the generated set a week
-#                                       later (docs/plans/technitium-primary-alpha-site.md).
 #
 # If Pulumi owned these and they went missing, the recovery path would be: OpenBao
 # cannot unseal -> external-secrets stops -> the operator's AppRole secret cannot
@@ -39,7 +34,7 @@
 #
 # The split is per SERVICE, not per port: Flux and Pulumi cannot both own
 # `spec.ports` on one object. So the whole of dockge-as, dockge-celestia and
-# dns-celestia lives here, including the ports that are not themselves
+# dns-primary lives here, including the ports that are not themselves
 # bootstrap-critical. proxmox-celestia and pbs-celestia are separate objects and
 # are still generated normally.
 #
@@ -50,8 +45,10 @@
 # GlobalResources -- including unifi-network itself, the only thing that could
 # put the Service back. Four stacks sat failed until a Service was applied by
 # hand to break the cycle. The eager ping in components/globals.ts is what makes
-# this Service bootstrap-critical rather than merely useful, exactly like
-# dockge-as's bao:8200 above.
+# the primary's Service bootstrap-critical rather than merely useful, exactly
+# like dockge-as's bao:8200 above. Since the 2026-12-25 cutover that ping goes to
+# dns-primary, so dns-celestia went back to the generated set on 2027-01-01, a
+# week later (docs/plans/technitium-primary-alpha-site.md).
 #
 # Adding a port here also needs a matching grant in
 # stacks/unifi-network/acl-manager.ts -- the generated half asserts that pairing
@@ -213,136 +210,16 @@ spec:
           labels:
             severity: warning
 ---
-# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.34.2/service.json
-apiVersion: v1
-kind: Service
-metadata:
-  name: dns-celestia
-  annotations:
-    tailscale.com/tailnet-fqdn: "dns-celestia.${TAILSCALE_DOMAIN}"
-    tailscale.com/proxy-group: tailnet-inbound
-spec:
-  type: ExternalName
-  externalName: dns-celestia
-  ports:
-    # Ports and names mirror `defaultPorts.dns` in
-    # stacks/unifi-network/tailnet-egress.ts exactly, so this object and the
-    # generated dns-* Services stay interchangeable. Do53 (53), DoT (853),
-    # DoQ (853/udp), DoH (443), admin/API (53443).
-    - name: dns-tcp
-      port: 53
-      targetPort: 53
-    - name: dns-udp
-      port: 53
-      targetPort: 53
-      protocol: UDP
-    - name: dot
-      port: 853
-      targetPort: 853
-    - name: doq
-      port: 853
-      targetPort: 853
-      protocol: UDP
-    - name: doh
-      port: 443
-      targetPort: 443
-    # The reason this whole Service is carved out. See the file header.
-    - name: admin
-      port: 53443
-      targetPort: 53443
----
-apiVersion: monitoring.coreos.com/v1
-kind: Probe
-metadata:
-  name: dns-celestia
-spec:
-  interval: 2m
-  module: dns_soa
-  prober:
-    url: blackbox-exporter.observability.svc.cluster.local:9115
-  targets:
-    staticConfig:
-      static:
-        - dns-celestia.${TAILSCALE_DOMAIN}:53
----
-# The TCP twin of dns-celestia, as `twinProbe` generates for the other dns-*
-# nodes in tailnet-egress.ts: dns-celestia red with this green is a UDP-only
-# problem, both red is the server.
-apiVersion: monitoring.coreos.com/v1
-kind: Probe
-metadata:
-  name: dns-celestia-tcp
-spec:
-  interval: 2m
-  module: dns_soa_tcp
-  prober:
-    url: blackbox-exporter.observability.svc.cluster.local:9115
-  targets:
-    staticConfig:
-      static:
-        - dns-celestia.${TAILSCALE_DOMAIN}:53
----
-apiVersion: monitoring.coreos.com/v1
-kind: Probe
-metadata:
-  name: dns-celestia-dot
-spec:
-  interval: 2m
-  module: tcp_connect
-  prober:
-    url: blackbox-exporter.observability.svc.cluster.local:9115
-  targets:
-    staticConfig:
-      static:
-        - dns-celestia.${TAILSCALE_DOMAIN}:853
----
-apiVersion: monitoring.coreos.com/v1
-kind: Probe
-metadata:
-  name: dns-celestia-doh
-spec:
-  interval: 2m
-  module: http_2xx
-  prober:
-    url: blackbox-exporter.observability.svc.cluster.local:9115
-  targets:
-    staticConfig:
-      static:
-        # NOT the tailnet name, and not a substitution either. Technitium serves a
-        # certificate whose only SAN is `<server>.dns.<root domain>`, so probing
-        # the tailnet name fails TLS verification -- this mirrors `probeDomain`
-        # in tailnet-egress.ts. The root domain comes from ROOT_DOMAIN in
-        # shared-secrets, which this Kustomization substitutes like every other.
-        - https://celestia.dns.${ROOT_DOMAIN}
----
-apiVersion: monitoring.coreos.com/v1
-kind: PrometheusRule
-metadata:
-  name: dns-celestia-alerts
-spec:
-  groups:
-    - name: dns-celestia
-      rules:
-        - alert: TechnitiumDnsUnhealthy
-          annotations:
-            description: "Technitium DNS on celestia is not answering SOA queries."
-            summary: "Technitium DNS celestia unhealthy"
-          expr: |
-            probe_success{job="probe/tailscale-system/dns-celestia"} < 1
-          for: 10m
-          labels:
-            severity: critical
----
 # svc:dns-primary: the Technitium cluster PRIMARY, whichever node that is
 # (stacks/unifi-network/dns-primary.ts; docs/plans/technitium-primary-alpha-site.md).
 # Here from the start rather than generated by tailnet-egress.ts, because
 # components/globals.ts and external-dns point at it: it is bootstrap-critical
-# (see the file header). Starting it in
-# Pulumi and moving it here later would mean a prune that strands every stack.
+# (see the file header). Starting it in Pulumi and moving it here later would
+# mean a prune that strands every stack.
 #
 # Only the two ports the VIP serves. A VIP is TCP-only, so there is no dns-udp,
 # and it carries no DoT/DoQ/DoH; clients that want those use a node's own name.
-# The grants are dns-celestia's: the VIP is tagged tag:dns, so `default-dns`
+# The grants are every dns-<node>'s: the VIP is tagged tag:dns, so `default-dns`
 # covers 53 and tag:management (on tailnet-inbound) covers 53443.
 #
 # yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.34.2/service.json
@@ -357,7 +234,8 @@ spec:
   type: ExternalName
   externalName: dns-primary
   ports:
-    # Names match dns-celestia's, so a writer can swap one for the other.
+    # Names match the generated dns-<node> Services', so a writer can swap one
+    # for the other.
     - name: dns-tcp
       port: 53
       targetPort: 53

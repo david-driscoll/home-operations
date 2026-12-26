@@ -45,9 +45,6 @@
  *                                         happened to dns-celestia, its predecessor,
  *                                         when the cutover below pruned it, and only a
  *                                         hand-applied Service broke the deadlock.
- *     dns-celestia     admin:53443        celestia's own node name. The bootstrap path
- *                                         until alpha-site was promoted (2026-12-25);
- *                                         it returns to the generated set a week later.
  *
  *   services/equestria-kubeproxy.yaml
  *     equestria-kubeproxy https:443       the operator's route to the API SERVER.
@@ -65,8 +62,9 @@
  * The carve-out is per SERVICE, not per port: a Service cannot be half-owned by
  * Flux and half by Pulumi without the two fighting over `spec.ports`.
  * `proxmox-celestia` and `pbs-celestia` are separate objects and are managed here
- * as normal. `dns-celestia` used to be too, and that was the bug -- see the
- * `dns-primary` entry above.
+ * as normal, and so is `dns-celestia` again since 2027-01-01: the primary's
+ * bootstrap path is `dns-primary` now. It was carved out from 2026-08-29 until
+ * then, because it was that path -- see the `dns-primary` entry above.
  *
  * ONE-TIME CUTOVER
  * ----------------
@@ -230,7 +228,7 @@ const remoteServers = new Set(["skystar", "edge", "azure-eus2", "azure-cus"]);
 
 /** Services this stack must NOT create. Written as the service NAME so a rename
  *  cannot silently un-carve one. See the header for why each is here. */
-const carvedOutServices = new Set(["dockge-as", "dockge-celestia", "dns-celestia"]);
+const carvedOutServices = new Set(["dockge-as", "dockge-celestia", "dns-primary"]);
 
 /**
  * Egress to a Tailscale VIP SERVICE rather than to one machine.
