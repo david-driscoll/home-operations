@@ -307,6 +307,129 @@ against `CANARY_PATH` and exits non-zero on drift, instead of reporting that the
 
 ---
 
+## Scenario F — moving the Technitium primary
+
+Every writer names the primary through the tailnet VIP **`svc:dns-primary`**, never a node:
+the Pulumi `technitiumProvider` and TLS name (`components/globals.ts`), external-dns
+`--rfc2136-host`, and query-logs-sync (the OpenBao `apps/technitium/api-key` `hostname`). A
+move therefore touches no writer. It changes only which Technitium node is primary and which
+host's `technitium-ts` advertises the VIP. That is the `servesDnsPrimary` flag on one
+`DockgeLxc` in `stacks/home/index.ts`, rendered by `components/technitiumServe.ts`.
+
+The first move was Celestia to Alpha Site on 2026-12-25. What it ran into is in
+`docs/plans/technitium-primary-alpha-site.md`, "As run". Below, OLD is the current primary and
+NEW is the secondary taking over, each a Dockge host name (`alpha-site`, `celestia`, `luna`,
+`skystar`).
+
+**What you need:**
+
+- The admin API token, OpenBao `secrets/apps/technitium/api-key` field `credential`. The
+  Technitium MCP's token is denied `admin/cluster/*`.
+- For the re-join, the admin login, `secrets/apps/technitium/admin` fields `username` and `password`.
+- A shell in the cluster, or anywhere that resolves the `dns-<node>` egress Services.
+
+Keep each credential in a 600 file, and don't put it on a command line:
+
+```bash
+R=$(scripts/private-name ROOT_DOMAIN); T=$(scripts/private-name TAILSCALE_DOMAIN)
+# tapi <node|primary> <api path> [curl args]: through the node's egress, with the
+# node's own certificate name; "primary" goes through the VIP.
+tapi() {
+  local node=$1 path=$2 name svc; shift 2
+  if [ "$node" = primary ]; then name=dns-primary.$T svc=dns-primary; else name=$node.dns.$R svc=dns-$node; fi
+  curl -sS --connect-to "$name:53443:$svc.tailscale-system.svc.cluster.local:53443" \
+    "https://$name:53443/api/$path" --data-urlencode token@technitium.key "$@"
+}
+```
+
+### Before the window
+
+1. `tapi NEW admin/cluster/state`. Every node should be `Connected` and on the same Technitium version.
+2. Back up OLD and NEW (Settings → Backup). The zip holds secrets, so keep it off shared disks.
+3. Snapshot the `<root domain>` zone's options on OLD:
+   `tapi OLD zones/options/get --data-urlencode "zone=$R" > zone-options.json`.
+   **The promote resets them** (2026-12-25), and Pulumi re-applies only the transfer ACL and TSIG names.
+
+### The window (daytime)
+
+1. **Freeze the writers.** Check that no Stack is mid-update (`kubectl -n pulumi get stacks`
+   all Ready). Then:
+
+   ```bash
+   flux suspend helmrelease -n pulumi pulumi-operator
+   flux suspend helmrelease -n network technitium-dns
+   kubectl -n pulumi scale deploy pulumi-operator-controller-manager --replicas 0
+   kubectl -n network scale deploy external-dns-technitium --replicas 0
+   ```
+
+2. **Promote NEW:** `tapi NEW admin/cluster/secondary/promote`. Leave `forceDeletePrimary`
+   unset. NEW resyncs from OLD, then removes OLD from the cluster. OLD is removed, not demoted,
+   and keeps its zones.
+3. **Check NEW.**
+   - `tapi NEW admin/cluster/state` shows the other secondaries `Connected` (no
+     `updatePrimary` was needed in 2026-12) and no OLD.
+   - Compare `zones/options/get` for `<root domain>` against the snapshot. Restore anything
+     that was reset with `zones/options/set`: the transfer override, transfer ACL, TSIG key
+     names, `update: Allow` and its security policies (a pipe-separated table), and
+     `queryAccess`. **Without the transfer override, external-dns AXFR is REFUSED.**
+4. **Move the VIP by hand.** The home Stack is frozen. Write each file atomically, as a temp
+   file in the same directory followed by `mv`: containerboot exits on half-written JSON, and
+   technitium goes down with it. On NEW's Dockge LXC:
+
+   ```bash
+   # render on a repo checkout; byte-identical to what Pulumi will write later
+   node --input-type=module -e 'import {technitiumServeConfig} from "components/technitiumServe.ts";
+     process.stdout.write(technitiumServeConfig(true, process.argv[1]))' "$T" > serve.json
+   # copy it to NEW, then there:
+   cd /opt/stacks/technitium && cp serve.json serve/.new && mv -f serve/.new serve/serve.json
+   docker exec technitium-ts tailscale serve status   # svc:dns-primary within ~30 s
+   ```
+
+   Then on OLD:
+   `printf '{}\n' > serve/.new && mv -f serve/.new serve/serve.json && docker exec technitium-ts tailscale serve drain svc:dns-primary`.
+   Write `{}` before draining. A drain is undone while the file still lists the service, and
+   `{}` alone leaves the advertisement in place.
+5. **Check the VIP.** `tapi primary admin/cluster/state` should report NEW as `dnsServerDomain`.
+   `TechnitiumPrimaryVipDown` (critical) and the `dns-primary` probes in
+   `kubernetes/apps/tailscale-system/services/bootstrap.yaml` watch the same path.
+6. **Re-join OLD as a secondary.** This is also what you'd roll back to. Clear the known blockers first:
+   - Delete OLD's leftover `dns.<root domain>` zone. It blocks `initJoin` with "zone already exists".
+   - Call `initJoin` on OLD as a POST:
+     - `primaryNodeUrl=https://NEW.dns.<root domain>:53443/`;
+     - `primaryNodeIpAddress` = NEW's technitium-ts tailnet IP, and `secondaryNodeIpAddresses`
+       = OLD's (both are in `cluster/state`);
+     - the admin `primaryNodeUsername` and `primaryNodePassword`, as `--data-urlencode
+       primaryNodePassword@admin.pw`;
+     - **`ignoreCertificateErrors=true`**. DANE validation of NEW fails because the node's
+       resolver is MagicDNS, which strips RRSIGs ("missing RRSIG for . DNSKEY"). The flag
+       covers only the one-off join client (`ClusterManager.cs`). The ongoing cluster link
+       always validates (`ClusterNode.cs`).
+   - After the join, delete OLD's old local `<root domain>` Forwarder zone, which the join kept
+     outside the catalog, then `tapi OLD admin/cluster/secondary/resync`. OLD serves no
+     internal overrides for the ~2 minutes this takes.
+7. **Unfreeze.** Scale both Deployments back to 1, then `flux resume` both HelmReleases.
+   Check three things: external-dns logs `All records are already up to date`, every Stack
+   in `kubectl -n pulumi get stacks` succeeds on its next run, and the next query-logs-sync run passes.
+8. **Git follows.** A PR moves `servesDnsPrimary: true` from OLD's `DockgeLxc` to NEW's in
+   `stacks/home/index.ts`, and updates the comment there. On the
+   next home-stack run, `docker/_common/technitium/init.sh` finds both files already
+   correct, and the drain is a no-op. Nothing is recreated.
+
+The git flip on its own also moves the VIP: `init.sh` renames the new file into place and drains
+the old host. But that needs a home-stack run, which step 1 blocks. Each host's run is a
+separate command, so for a moment the VIP can be on both hosts or on neither.
+
+**Rollback** is the same procedure with OLD and NEW swapped.
+
+### The primary is dead ⏳ untested
+
+Promote a live secondary with `forceDeletePrimary=true`, then do steps 3–5 on NEW only.
+Writing `{}` and draining waits until the dead host is back. Until then its stale
+advertisement can still draw VIP traffic: containerboot skips the graceful un-advertise on an
+OOM, a `docker kill` or a bad-JSON exit. When it returns, drain it, then re-join it (step 6).
+
+---
+
 ## Rotating the static unseal key ⏳
 
 `seal "static"` supports rotation via `current_key_id` / `previous_key_id`. Add the new
