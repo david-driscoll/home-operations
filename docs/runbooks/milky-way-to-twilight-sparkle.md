@@ -7,15 +7,15 @@ milky-way is one of Equestria's three control planes and a Proxmox VM (id 210). 
 Planned 2026-12-25. Run it in the daytime, one part at a time. All three parts were
 done on 2026-12-25. Each part ends in a safe place to stop.
 
-| VM | Host | Before | After |
-|---|---|---|---|
-| spike (100) | twilight-sparkle | 16 GiB, 4 cores | 14 GiB, 3 cores |
-| shining-armor (101) | twilight-sparkle | 48 GiB, 24 cores | 38 GiB, 21 cores |
-| milky-way (210) | celestia → twilight-sparkle | 8 GiB, 4 cores | 12 GiB, 4 cores |
+| VM | Host | Before | After | Host CPUs ([pinning](#cpu-pinning)) |
+|---|---|---|---|---|
+| spike (100) | twilight-sparkle | 16 GiB, 4 cores | 14 GiB, 3 cores | `10-11,26-27` |
+| shining-armor (101) | twilight-sparkle | 48 GiB, 24 cores | 38 GiB, 21 cores; 20 when pinned | `0-9,16-25` |
+| milky-way (210) | celestia → twilight-sparkle | 8 GiB, 4 cores | 12 GiB, 4 cores | `12-15,28-31` |
 
 spike and shining-armor were made by hand and Pulumi does not manage their size, so this table is
 the record of it. twilight-sparkle has 78 GiB and 32 threads; the three VMs add up to 64 GiB and 28
-cores, the same as before.
+cores, the same as before, and 27 once shining-armor is pinned.
 
 **What stays the same:** milky-way's name, IP (10.10.209.10), MAC, OS disk and etcd membership.
 
@@ -255,6 +255,78 @@ to 6 GiB. Check that the `home` Stack succeeds afterwards.
 - `local-lvm` on twilight-sparkle now has about 73 GiB unallocated. Do not put another large disk there.
 - Losing twilight-sparkle now takes milky-way, shining-armor and spike together. etcd keeps quorum on
   othalla and pegasus, with no room for another failure.
+
+## CPU pinning
+
+Unpinned, milky-way's vCPUs float over all 32 threads. When shining-armor bursts to most of its 21
+vCPUs, milky-way's land on cores whose other thread is busy, the all-core clock drops, and the
+apiserver and etcd starve: no steal, no memory or disk pressure, just a long run queue. So each VM
+gets whole physical cores of its own: milky-way 12-15, spike 10-11, shining-armor 0-9. Thread `n`
+and `n+16` are the two halves of one core (`lscpu -e`), so that is 8 + 4 + 20 threads for 4 + 3 + 20
+vCPUs, with nothing oversubscribed. shining-armor drops from 21 vCPUs to 20 to fit; it has to restart
+for the pinning anyway.
+
+Proxmox applies `affinity` only when it starts the QEMU process, so `qm set` on a running VM leaves
+it pending (`qm pending <id>`). A reboot from inside Talos keeps the same process and does not apply
+it. It takes `qm shutdown` and `qm start`, or a Talos shutdown and then `qm start`.
+
+**Stopgap, no restart.** `cpulimit` is a cgroup quota and takes effect at once. It caps shining-armor
+at 16 threads' worth of CPU time, which leaves room for milky-way until the pinning is live. Applied
+at 12:05 PM ET on 2026-12-26; it comes off in step 5:
+
+```sh
+qm set 101 --cpulimit 16          # on twilight-sparkle
+qm set 101 --delete cpulimit      # undo, once shining-armor is pinned and restarted
+```
+
+In this order, one VM at a time, with the health check clean before each:
+
+1. **The PR that sets milky-way's affinity is merged** and the `home` Stack has succeeded.
+   `qm pending 210` on twilight-sparkle shows `affinity` as pending.
+2. **Pin the other two now, while they run.** Both stay pending until each one restarts:
+
+   ```sh
+   qm set 101 --cores 20 --affinity 0-9,16-25
+   qm set 100 --affinity 10-11,26-27
+   ```
+
+3. **Restart milky-way.** Stage the Talos config first, so the same boot picks up the apiserver's
+   memory limit (the diff should show that and nothing else):
+
+   ```sh
+   mise run talos:apply-node 10.10.209.10 --mode staged
+   talosctl -n 10.10.209.10 etcd forfeit-leadership     # harmless if it is not the leader
+   kubectl drain milky-way --ignore-daemonsets --delete-emptydir-data --timeout=15m
+   talosctl -n 10.10.209.10 shutdown
+   ```
+
+   On twilight-sparkle, wait for `qm status 210` to say `stopped`, then:
+
+   ```sh
+   qm start 210
+   taskset -cp "$(cat /var/run/qemu-server/210.pid)"   # 12-15,28-31
+   ```
+
+   Then `kubectl uncordon milky-way` and the health check.
+4. **The other control planes' memory limit.** One at a time; each restarts its kube-apiserver
+   static pod. Run the health check between them:
+
+   ```sh
+   mise run talos:diff 10.10.209.11       # only the kube-apiserver memory limit
+   mise run talos:apply-node 10.10.209.11
+   ```
+
+   Then the same for `10.10.209.12`.
+5. **Restart shining-armor** in a quiet daytime window, as in [Part 2](#part-2-resize-shining-armor)
+   steps 1 to 4 but with `qm set 101 --delete cpulimit && qm start 101` in step 3. Not near the 4 AM
+   backups or the 7 AM downscaler wake-up, when it is busiest. `taskset -cp` on its pid must print
+   `0-9,16-25`, and `kubectl get node shining-armor -o jsonpath='{.status.capacity.cpu}'` 20.
+6. **Restart spike** when nobody is watching anything, as in [Part 1](#part-1-resize-spike):
+   `qm shutdown 100 --timeout 600 && qm start 100`. `taskset -cp` on its pid must print `10-11,26-27`.
+
+**Undo:** `qm set <id> --delete affinity` (and `qm set 101 --cores 21`), then the same restart. For
+milky-way, also remove `affinity` from `stacks/home/index.ts`, or the Stack sets it again. Removing
+it from the code alone does nothing: the Stack's `qm set` only sets what it names.
 
 ## Going back to celestia
 

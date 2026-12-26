@@ -16,6 +16,16 @@ export interface TalosVmArgs {
   host: ProxmoxHost;
   vmId: number;
   cores: number;
+  /**
+   * Host CPUs the VM may run on (Proxmox `affinity`), in `lscpu` numbering and
+   * cpuset list format, e.g. "12-15,28-31". Unset lets it float over all of them.
+   *
+   * Proxmox applies it only when the QEMU process starts (it launches QEMU
+   * under `taskset`), so on a running VM `qm set` leaves it pending. A reboot
+   * from inside the guest keeps the same process; it takes a `qm shutdown` and
+   * `qm start`, or `qm reboot`.
+   */
+  affinity?: string;
   memoryMiB: number;
   /** Boot disk (Talos STATE/EPHEMERAL, and so etcd) size on `storage`. */
   diskGiB: number;
@@ -44,6 +54,23 @@ export interface TalosVmDataDisk {
   maxWriteMBps?: number;
 }
 
+/**
+ * The host CPUs a cpuset list ("0,5,8-11") names, sorted. Throws on anything
+ * Proxmox would reject, or that it would accept but that cannot be meant.
+ */
+export function parseCpuList(list: string): number[] {
+  const cpus = new Set<number>();
+  for (const part of list.split(",")) {
+    const match = /^(\d+)(?:-(\d+))?$/.exec(part);
+    if (!match) throw new Error(`CPU list "${list}": "${part}" is not a CPU or a range`);
+    const first = Number(match[1]);
+    const last = match[2] === undefined ? first : Number(match[2]);
+    if (last < first) throw new Error(`CPU list "${list}": range "${part}" runs backwards`);
+    for (let cpu = first; cpu <= last; cpu++) cpus.add(cpu);
+  }
+  return [...cpus].sort((a, b) => a - b);
+}
+
 export class TalosVm extends ComponentResource {
   public readonly vmId: number;
 
@@ -52,6 +79,11 @@ export class TalosVm extends ComponentResource {
     const cro = { parent: this };
     const connection = args.host.remoteConnection;
     this.vmId = args.vmId;
+
+    // Fewer host CPUs than vCPUs would make the VM contend with itself.
+    if (args.affinity !== undefined && parseCpuList(args.affinity).length < args.cores) {
+      throw new Error(`${name}: affinity "${args.affinity}" has fewer host CPUs than its ${args.cores} cores`);
+    }
 
     // factory URLs end in .../<schematic>/<version>/metal-amd64.iso, so the
     // schematic and version make a stable, unique local name.
@@ -74,6 +106,7 @@ export class TalosVm extends ComponentResource {
       "--cpu host",
       "--sockets 1",
       `--cores ${args.cores}`,
+      ...(args.affinity === undefined ? [] : [`--affinity ${args.affinity}`]),
       `--memory ${args.memoryMiB}`,
       // Ballooning reclaims guest memory behind kubelet's back.
       "--balloon 0",
