@@ -16,12 +16,28 @@ spec:
   authentik:
     oauth2:
       clientType: confidential
+      # Every node's login addresses, on every host's app. The nodes share one
+      # SSO config, synced from the cluster primary, so they all present the same
+      # client: whichever app the primary was first set up with. The per-host
+      # DNS_SERVER_SSO_* values in .env are only read on a first start. With one
+      # node's addresses per app, only that node could log in.
+      # Technitium builds the address from the name in the browser. Each node has
+      # two, dns.<root domain> and its tailscale sidecar's, and dns-primary is
+      # svc:dns-primary's. The tailnet variable is lowercase here because the
+      # Dockge substitution table has no uppercase one.
+      # components/technitiumLogin.test.ts checks this list against clusters/.
       allowedRedirectUris:
-      - url: "https://${CLUSTER_KEY}.dns.${ROOT_DOMAIN}:53443/sso/callback"
-      # This stack runs its own tailscale sidecar, so it joins the tailnet as
-      # `dns-<server>` in its own right -- lowercase ${tailscaleDomain}, since
-      # the Dockge substitution table has no ${TAILSCALE_DOMAIN}.
-      - url: "https://dns-${CLUSTER_KEY}.${tailscaleDomain}:53443/sso/callback"
+      - url: "https://alpha-site.dns.${ROOT_DOMAIN}:53443/sso/callback"
+      - url: "https://dns-alpha-site.${tailscaleDomain}:53443/sso/callback"
+      - url: "https://celestia.dns.${ROOT_DOMAIN}:53443/sso/callback"
+      - url: "https://dns-celestia.${tailscaleDomain}:53443/sso/callback"
+      - url: "https://equestria.dns.${ROOT_DOMAIN}:53443/sso/callback"
+      - url: "https://dns-equestria.${tailscaleDomain}:53443/sso/callback"
+      - url: "https://luna.dns.${ROOT_DOMAIN}:53443/sso/callback"
+      - url: "https://dns-luna.${tailscaleDomain}:53443/sso/callback"
+      - url: "https://skystar.dns.${ROOT_DOMAIN}:53443/sso/callback"
+      - url: "https://dns-skystar.${tailscaleDomain}:53443/sso/callback"
+      - url: "https://dns-primary.${tailscaleDomain}:53443/sso/callback"
       propertyMappings:
         - email
         - openid

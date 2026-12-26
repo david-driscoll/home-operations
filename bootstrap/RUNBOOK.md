@@ -407,6 +407,12 @@ tapi() {
    - After the join, delete OLD's old local `<root domain>` Forwarder zone, which the join kept
      outside the catalog, then `tapi OLD admin/cluster/secondary/resync`. OLD serves no
      internal overrides for the ~2 minutes this takes.
+   - The node keeps using the cluster's SSO settings, not its own `DNS_SERVER_SSO_*` values,
+     which only apply on a first start. So after a move every node still presents the authentik
+     client the old primary was set up with. That is fine: each Dockge host's Technitium app
+     allows every node's login address (`docker/_common/technitium/definition.yaml`). **Don't
+     delete the old primary's app**, and check that a login starts without "Redirect URI Error"
+     on NEW and at `dns-primary`.
 7. **Unfreeze.** Scale both Deployments back to 1, then `flux resume` both HelmReleases.
    Check three things: external-dns logs `All records are already up to date`, every Stack
    in `kubectl -n pulumi get stacks` succeeds on its next run, and the next query-logs-sync run passes.
