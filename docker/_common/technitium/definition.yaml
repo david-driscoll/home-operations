@@ -16,11 +16,10 @@ spec:
   authentik:
     oauth2:
       clientType: confidential
-      # Every node's login addresses, on every host's app. The nodes share one
-      # SSO config, synced from the cluster primary, so they all present the same
-      # client: whichever app the primary was first set up with. The per-host
-      # DNS_SERVER_SSO_* values in .env are only read on a first start. With one
-      # node's addresses per app, only that node could log in.
+      # One login for every node: only Celestia creates this provider, and the
+      # other Dockge hosts drop this block (components/technitiumLogin.ts).
+      # Equestria still has its own in kubernetes/apps/equestria/dns/technitium,
+      # but its node presents this one too.
       # Technitium builds the address from the name in the browser. Each node has
       # two, dns.<root domain> and its tailscale sidecar's, and dns-primary is
       # svc:dns-primary's. The tailnet variable is lowercase here because the

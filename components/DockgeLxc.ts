@@ -18,6 +18,7 @@ import { awaitOutput, copyFileToRemote, getTailscaleSection } from "components/h
 import { homeUlaAddress, renderHomeUlaUnit, renderIpv6Sysctl } from "components/homeLanIpv6.ts";
 import type { OPClient } from "components/op.ts";
 import { installTailscaleLxc, type TailscaleMonitor } from "components/tailscale.ts";
+import { TECHNITIUM_LOGIN_CLUSTER, withSharedTechnitiumLogin } from "components/technitiumLogin.ts";
 import { technitiumServeConfig } from "components/technitiumServe.ts";
 import { OnePasswordItem, TypeEnum } from "dynamic/1password/OnePasswordItem.ts";
 import { unique } from "moderndash";
@@ -936,6 +937,7 @@ export class DockgeLxc extends ComponentResource {
         /\$\{TECHNITIUM_SERVE_CONFIG\}/g,
         this.args.globals.tailscaleDomain.apply(domain => technitiumServeConfig(this.args.servesDnsPrimary ?? false, domain)),
       ),
+      replaceVariable(/\$\{TECHNITIUM_LOGIN_CLUSTER\}/g, TECHNITIUM_LOGIN_CLUSTER),
       replaceVariable(/\$UPTIME_API_URL/g, interpolate`https://uptime.${this.args.globals.searchDomain}`),
       ...Object.entries(args.variables ?? {}).map(([key, value]) => replaceVariable(new RegExp(`\\$\\{${key}\\}`, "g"), value)),
       // The secret-reference resolver runs last, after every ${VAR}
@@ -1438,7 +1440,7 @@ export class DockgeLxc extends ComponentResource {
             if (!docs || "empty" in docs) {
               return [];
             }
-            return docs.map(doc => this.args.host.applicationManager.createApplication(doc.toJS() as unknown as ApplicationDefinitionSchema));
+            return docs.map(doc => this.args.host.applicationManager.createApplication(this.cluster.key.apply(key => withSharedTechnitiumLogin(key, doc.toJS() as unknown as ApplicationDefinitionSchema))));
           });
         }),
       )
