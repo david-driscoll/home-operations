@@ -61,3 +61,8 @@ spec:
       kind: GitRepository
       name: wonderbolts
       namespace: netbird-system
+    # home-operations/windows, the Windows PCs' Pulumi Stack.
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      name: windows
+      namespace: pulumi

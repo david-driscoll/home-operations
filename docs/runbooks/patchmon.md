@@ -109,6 +109,11 @@ the host appears in the UI with its first agent report. The operator stacks do
 not notice an OpenBao write on their own (`resyncFrequencySeconds: 86400`),
 which is why the nudge is needed.
 
+### 6. Windows PCs
+
+Pulumi does not reach these, so the agent is installed by hand: the README of
+`home-operations/windows` on the forge.
+
 ## How enrollment works
 
 `components/patchmon.ts`, run over SSH on each host as `sh -s` with the script

@@ -152,6 +152,7 @@ in the component. In the component it would re-run Stacks that never read it.
 | ocracoke | 54 | `docker/` (`DockgeLxc`) | 86400s, continue. Re-enabled 2026-11-01 after skystar came back online; its first run on content-addressed sources. |
 | unifi-network | 55 | none | 300s, continue |
 | system | 61 | all of `kubernetes/apps/`. `coder-templates.ts` and `components/coderTemplates.ts` read `kubernetes/apps/coder/coder/`, and `postgres-rotation.ts` globs every `kubernetes/apps/**/ks.yaml` (243 files at two depths). It is copied whole so that no depth can drop out of postgres-rotation's view, which would remove that app's OpenBao role. | 600s, continue |
+| windows | 43 (traced 2026-12-26) | `stacks/windows/` from a second source, the private forge repository `home-operations/windows` | 86400s, continue |
 
 The resync timers still fire. A Stack with `continueResyncOnCommitMatch: true`
 keeps running on its interval whatever the revision does. What goes away is the
