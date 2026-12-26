@@ -7,4 +7,3 @@ resources:
   # - ./retrom/ks.yaml
   - ./questarr/ks.yaml
   - ./playerr/ks.yaml
-  - ./habitica/ks.yaml
