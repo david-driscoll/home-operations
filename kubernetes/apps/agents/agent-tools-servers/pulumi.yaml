@@ -1,13 +1,33 @@
 ---
 # No `yaml-language-server: $schema=` line -- see ./docs.yaml.
 #
-# Docker's own curated MCP-server image, NOT a hand-wrapped
-# `npx @pulumi/mcp-server stdio` -- verify at merge time that it accepts the
-# same PULUMI_BACKEND_URL / AWS_* / PULUMI_CONFIG_PASSPHRASE env this repo's
-# other Pulumi consumers use (kubernetes/apps/pulumi/*/stack.yaml) rather than
-# expecting Pulumi Cloud credentials; if it does not, this becomes a
-# hand-built image wrapping the npx invocation instead, same shape as the
-# unifi-* servers next door.
+# `npx @pulumi/mcp-server stdio` on Pulumi's own `pulumi-nodejs` image, the
+# node-image-plus-npx shape of ./context7.yaml and ./silo.yaml. This used to
+# run Docker's `mcp/pulumi:latest`, which stopped at 0.1.10 (pushed
+# 2025-09-23) and carried 14 critical CVEs. Upstream has since deprecated the
+# npm package in favour of Pulumi's hosted MCP server, and its GitHub repo
+# is gone. 0.3.0 is the last release, the one the deprecation notice says
+# to run until you move. The hosted server needs Pulumi Cloud, and this estate's
+# state lives in Garage, so the self-run one stays.
+#
+# WHY pulumi-nodejs AND NOT node: THE SERVER NEEDS THE `pulumi` CLI. It exits
+# at start without one (`checkPulumiCliAvailability`), and the registry and
+# cli tools shell out to it. pulumi-nodejs carries the CLI in /pulumi/bin, on
+# PATH, next to node and npx. Same image and pin as
+# images/pulumi-workspace/Dockerfile; Renovate tracks the tag and digest.
+#
+# THE PACKAGE VERSION IS AN ENV VAR (PULUMI_MCP_SERVER_VERSION, below) so the
+# annotation manager in .github/renovate.json5 can see it; a bare
+# `pkg@version` argument matches none of its patterns. Kubernetes expands
+# `$(VAR)` in `args` from the container's own env, and Flux's substitution
+# leaves `$(...)` alone (same as ../../equestria/pvr/ecm/helmrelease.yaml).
+#
+# 0.3.0 CHANGES TWO THINGS from 0.1.10. The cli tools only accept a
+# `workDir` under MCP_ALLOWED_WORKDIRS, or under the process's cwd when that
+# is unset (/pulumi/projects here, empty and read-only). And the Neo tools
+# changed: `neo-task-launcher` is gone, replaced by `neo-bridge`,
+# `neo-continue-task`, `neo-get-tasks` and `neo-reset-conversation`. They
+# need a Pulumi Cloud token, which this server has never had.
 #
 # NOT PINNED TO ONE STACK. This repo has many (stacks/home, stacks/authentik,
 # stacks/system, ...) -- the MCP tool surface itself takes a
@@ -21,20 +41,12 @@ kind: MCPServer
 metadata:
   name: toolhive-pulumi
 spec:
-  image: docker.io/mcp/pulumi:latest
+  image: ghcr.io/pulumi/pulumi-nodejs:3.283.0@sha256:f84dab35f1330fa9c6c3229c2a1d61ea5bb8db94912da8c1fc7fd278ce3f2c41
   transport: stdio
   proxyPort: 8080
   proxyMode: streamable-http
   groupRef:
     name: toolport-infrastructure
-  # Confirmed live: the image's own entrypoint is a yargs CLI needing an
-  # explicit `stdio`/`http` subcommand -- without this every pod crashed
-  # immediately ("Not enough non-option arguments: got 0, need at least
-  # 1"). Same top-level `args` pattern as ./github.yaml's own header
-  # documents (the field APPENDS to the image's entrypoint, no
-  # podTemplateSpec command override needed).
-  args:
-    - stdio
 
   podTemplateSpec:
     # WHY THIS IS ON THE POD TEMPLATE AND NOT THE SECRET. Read
@@ -52,23 +64,34 @@ spec:
       annotations:
         reloader.stakater.com/auto: "true"
     spec:
-      # Confirmed live: this image's own server writes to a HARDCODED
-      # `/app/dist/.cache` (not HOME-relative, so a HOME override alone
-      # would not fix it) -- without a writable mount there it fails
-      # immediately (ENOENT: mkdir '/app/dist/.cache'). This file's
-      # ORIGINAL claim that omitting readOnlyRootFilesystem would avoid
-      # needing an emptyDir was wrong -- the operator's default pod spec
-      # runs read-only regardless of what this override sets, same lesson
-      # ./context7.yaml's and ./nuget.yaml's headers now document.
+      # One writable emptyDir at /tmp, which is HOME. It holds npm's cache,
+      # the npx install of the server and the server's own schema cache.
+      # That cache is hardcoded to `<package>/dist/.cache`; under npx the
+      # package lives in ~/.npm/_npx/, so it lands here too, and the
+      # `/app/dist/.cache` mount the old image needed is gone. The
+      # operator's pod spec runs read-only regardless of this override (see
+      # ./context7.yaml).
       volumes:
         - name: pulumi-cache
           emptyDir: {}
       containers:
         - name: mcp
+          command: ["npx"]
+          args:
+            - -y
+            - "@pulumi/mcp-server@$(PULUMI_MCP_SERVER_VERSION)"
+            - stdio
           envFrom:
             - secretRef:
                 name: toolhive-pulumi
           env:
+            # Expanded into `args` above. The annotation sits on the line
+            # before `value:` because that is the line the manager reads.
+            - name: PULUMI_MCP_SERVER_VERSION
+              # renovate: datasource=npm depName=@pulumi/mcp-server
+              value: "0.3.0"
+            - name: NPM_CONFIG_UPDATE_NOTIFIER
+              value: "false"
             # `github-token`, the estate's own GitHub App installation
             # token, reflected into this namespace automatically -- see
             # ../agentboard/externalsecret.yaml's header. A NAMED mapping,
@@ -120,8 +143,6 @@ spec:
             - name: PULUMI_HOME
               value: /tmp/.pulumi
           volumeMounts:
-            - name: pulumi-cache
-              mountPath: /app/dist/.cache
             - name: pulumi-cache
               mountPath: /tmp
           securityContext:
