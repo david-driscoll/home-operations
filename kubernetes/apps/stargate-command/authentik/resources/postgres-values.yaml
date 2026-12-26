@@ -11,7 +11,7 @@ version:
   # Must stay on the SAME MAJOR as the Pi standby's image
   # (docker/alpha-site/authentik-pg-standby/compose.yaml). Physical replication
   # does not cross majors at all -- the standby refuses to start.
-  postgresql: "18.6"
+  postgresql: "18.7"
 mode: standalone
 backups:
   enabled: true
@@ -52,7 +52,7 @@ cluster:
   instances: 3
   # LOAD-BEARING #1 -- glibc, Debian bookworm, stock PGDG build.
   #
-  # The Pi standby runs `postgres:18.6-bookworm`: the same Debian release and
+  # The Pi standby runs `postgres:18.7-bookworm`: the same Debian release and
   # the same PGDG packages, so the two sides agree on glibc. They would NOT
   # with the alpine image the Pi's shared postgres uses (musl), and a physical
   # standby with a different libc collation serves text-index lookups that
@@ -61,7 +61,7 @@ cluster:
   #
   # No TimescaleDB, no PostGIS: authentik uses neither, and every extension
   # here would have to exist in the standby image too.
-  imageName: ghcr.io/cloudnative-pg/postgresql:18.6-standard-bookworm@sha256:17c0ee85fd74ed54e696e745bb0d9418643db3b8cb7fd9e67e6007a105b575a9
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-bookworm@sha256:eae88abddd945909bae3b056b1084cac76c6ac80595dd9a0eccc0f5942694e0c
   # TIER 1, ON THE ALWAYS-ON NODES (PLAN.md decision A, option 1). Identity has
   # to survive a Battery window, when the bare-metal workers are off and only
   # the three control planes and shining-armor run
