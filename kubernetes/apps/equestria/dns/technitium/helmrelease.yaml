@@ -445,16 +445,6 @@ spec:
         globalMounts:
           - path: /etc/technitium/certs/${CLUSTER_CNAME}.dns.${ROOT_DOMAIN}
 
-    route:
-      admin:
-        parentRefs:
-          - name: internal
-            namespace: network
-            kind: Gateway
-        hostnames:
-          - ${APP}.${CLUSTER_DOMAIN}
-        kind: HTTPRoute
-        rules:
-          - backendRefs:
-              - identifier: admin
-                port: admin
+    # No HTTPRoute: the console is at <node>.dns.<root domain>:53443, like every
+    # other node. The shared login (docker/_common/technitium/definition.yaml)
+    # allows only those addresses, so one started on a gateway name is refused.
