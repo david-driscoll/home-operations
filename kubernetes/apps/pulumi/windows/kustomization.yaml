@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./serviceaccount.yaml
+  - ./stack.yaml
+components:
+  # Workspace pod placement: off the SATA-/var nodes, spread across the rest.
+  - ../../../components/pulumi-workspace
+  # This Stack's own source: an ArtifactGenerator holding what every Stack
+  # reads, and the ExternalArtifact that stack.yaml's fluxSource points at.
+  - ../../../components/pulumi-stack-artifact
+patches:
+  # The program is not in this repository but in home-operations/windows on the
+  # forge (./source.yaml). It lands where a Stack of this repository would, so
+  # its imports of components/ resolve the same way. A push there that touches
+  # only a PC's software list, a script or the runbook runs nothing.
+  - target:
+      group: source.extensions.fluxcd.io
+      kind: ArtifactGenerator
+    patch: |-
+      - op: add
+        path: /spec/sources/-
+        value: {alias: windows, kind: GitRepository, name: windows}
+      - op: add
+        path: /spec/artifacts/0/copy/-
+        value: {from: "@windows/stacks/windows/", to: "@artifact/stacks/", exclude: ["*.md", "*.test.ts"]}

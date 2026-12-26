@@ -28,3 +28,7 @@ resources:
   # prerequisite, so it waits for the run that sets the server up and writes
   # the owner PAT it authenticates with.
   - ./netbird/ks.yaml
+  # The Windows PCs. The program is on the forge; source.yaml says why it is
+  # listed here and not in ./windows/kustomization.yaml.
+  - ./windows/source.yaml
+  - ./windows/ks.yaml

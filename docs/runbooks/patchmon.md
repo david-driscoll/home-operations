@@ -130,6 +130,11 @@ The agent then reports containers, images, volumes and networks, and asks each
 image's registry for a newer digest behind the same tag every 6 hours. It never
 pulls an image.
 
+### 7. Windows PCs
+
+Pulumi does not reach these, so the agent is installed by hand: the README of
+`home-operations/windows` on the forge.
+
 ## How enrollment works
 
 `components/patchmon.ts`, run over SSH on each host as `sh -s` with the script
