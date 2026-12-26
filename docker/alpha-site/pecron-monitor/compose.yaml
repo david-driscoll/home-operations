@@ -23,6 +23,30 @@ services:
       # comment is, so a well-formed reference in one resolves or fails the run.
       - ./config/config.yaml:/config/config.yaml:ro
       - /opt/stacks-data/${APP}/data:/data
+    # Unhealthy while no ESTABLISHED TCP connection to the broker (:1883, hex
+    # 075B in /proc/net/tcp) exists. On 2026-12-25 the broker closed the
+    # monitor's session after the 16:43 host restart and paho never noticed: the
+    # socket sat in CLOSE_WAIT for 2h20m while the monitor kept logging cloud
+    # readings, so pecron-exporter got nothing and PecronDeviceStale fired for
+    # all three units. Autoheal restarts it. The long retry window lets the
+    # monitor's own reconnect ride out a short broker restart first, and keeps a
+    # long broker outage from restarting it (and its cloud login) every minute.
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - >-
+          import sys;
+          rows = [l.split() for f in ('/proc/net/tcp', '/proc/net/tcp6')
+                  for l in open(f).read().splitlines()[1:]];
+          sys.exit(0 if any(r[2].endswith(':075B') and r[3] == '01' for r in rows) else 1)
+      interval: 60s
+      timeout: 10s
+      retries: 10
+      start_period: 2m
+    labels:
+      autoheal: true
     networks:
       - dockge_default
 

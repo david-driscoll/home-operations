@@ -2,10 +2,17 @@ groups:
   - name: proxmox-hosts
     interval: 60s
     rules:
-      # Alert when pve_exporter cannot reach a Proxmox host (host is down or API unreachable)
+      # pve_up carries only `id` (node/<n>, qemu/<vmid>, lxc/<vmid>,
+      # storage/<node>/<name>), `instance` and `job`: there is no `type` label,
+      # so every selector below matches on the id prefix instead. A bare
+      # `pve_up == 0` also matched every stopped guest and inactive storage in
+      # the cluster, which paged 11 critical alerts within minutes of pve-exporter
+      # reaching every Dockge host on 2026-12-25 (#3716).
+      #
+      # Alert when a Proxmox node is down (a cluster member reports it offline)
       - alert: ProxmoxHostUnreachable
         expr: |
-          pve_up == 0
+          pve_up{id=~"node/.*"} == 0
         for: 2m
         labels:
           severity: critical
@@ -27,7 +34,7 @@ groups:
       # Alert when a Proxmox node is using more than 85% CPU for 10 minutes
       - alert: ProxmoxNodeHighCPU
         expr: |
-          pve_cpu_usage_ratio{type="node"} > 0.85
+          pve_cpu_usage_ratio{id=~"node/.*"} > 0.85
         for: 10m
         labels:
           severity: warning
@@ -39,8 +46,8 @@ groups:
       - alert: ProxmoxNodeHighMemory
         expr: |
           (
-            pve_memory_usage_bytes{type="node"}
-            / pve_memory_size_bytes{type="node"}
+            pve_memory_usage_bytes{id=~"node/.*"}
+            / pve_memory_size_bytes{id=~"node/.*"}
           ) > 0.90
         for: 10m
         labels:
@@ -53,8 +60,8 @@ groups:
       - alert: ProxmoxStorageFull
         expr: |
           (
-            pve_disk_usage_bytes{type="storage"}
-            / pve_disk_size_bytes{type="storage"}
+            pve_disk_usage_bytes{id=~"storage/.*"}
+            / pve_disk_size_bytes{id=~"storage/.*"}
           ) > 0.85
         for: 5m
         labels:
@@ -67,8 +74,8 @@ groups:
       - alert: ProxmoxStorageCritical
         expr: |
           (
-            pve_disk_usage_bytes{type="storage"}
-            / pve_disk_size_bytes{type="storage"}
+            pve_disk_usage_bytes{id=~"storage/.*"}
+            / pve_disk_size_bytes{id=~"storage/.*"}
           ) > 0.95
         for: 2m
         labels:
@@ -77,13 +84,31 @@ groups:
           summary: "Proxmox storage {{ $labels.id }} is critically full"
           description: "Proxmox storage {{ $labels.id }} on {{ $labels.instance }} is {{ $value | humanizePercentage }} full (threshold: 95%)."
 
-      # Alert when a VM or LXC that should be running has stopped
+      # Alert when a VM or LXC that should be running has stopped. "Should be
+      # running" means start-at-boot: stopped templates and spare guests are
+      # normal. pve_onboot_status only exists for guests whose config the
+      # exporter can read, which also drops guests on other cluster members
+      # that a remote node (skystar) sees with pve_up 0 and no status.
       - alert: ProxmoxVMDown
         expr: |
-          pve_up{type=~"qemu|lxc"} == 0
+          (pve_up{id=~"(qemu|lxc)/.*"} == 0)
+            and on (id, instance) (pve_onboot_status == 1)
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Proxmox VM/LXC {{ $labels.name }} is not running"
-          description: "VM or LXC {{ $labels.name }} ({{ $labels.id }}) on {{ $labels.instance }} has been stopped for more than 5 minutes."
+          summary: "Proxmox guest {{ $labels.id }} is not running"
+          description: "Start-at-boot guest {{ $labels.id }} (seen from {{ $labels.instance }}) has been stopped for more than 5 minutes."
+
+      # Alert when a storage the cluster defines is not available (an NFS
+      # export that is not mounted, a disabled pool). Every member's exporter
+      # reports cluster-wide storages, so take the minimum per id to alert once.
+      - alert: ProxmoxStorageUnavailable
+        expr: |
+          min by (id) (pve_up{id=~"storage/.*"}) == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Proxmox storage {{ $labels.id }} is unavailable"
+          description: "Proxmox reports storage {{ $labels.id }} as not active for more than 15 minutes. Check `pvesm status` on that node."

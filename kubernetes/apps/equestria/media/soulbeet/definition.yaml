@@ -38,6 +38,10 @@ spec:
       subMode: user_email
   gatus:
     - group: "Applications"
+      # Off while Soulbeet is parked at replicas: 0 (helmrelease.yaml): a
+      # Service with no endpoints answers 503 on every check and pages for
+      # nothing. Turn it back on in the same change that deletes `replicas: 0`.
+      enabled: false
       # No authentik in front, so /healthz is reachable as-is: 200 "ok" when the
       # server runs and its DB answers within 2s.
       url: https://${APP}.${ROOT_DOMAIN}/healthz
