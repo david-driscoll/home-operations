@@ -39,21 +39,35 @@ import type { ClusterDefinition } from "./store/interfaces.ts";
 export const RETIRED_BACKREST_PLANS: readonly string[] = ["celestia-dockge", "alpha-site-dockge", "luna-dockge", "skystar-dockge"];
 
 /**
- * When every plan on a host starts: 01:00 in the host's own timezone.
+ * When every plan on a host starts: 01:00 in the host's own timezone, and at
+ * once if a night was missed.
  *
- * A fixed time, not `CLOCK_LAST_RUN_TIME` with `maxFrequencyDays: 1`. That
- * clock schedules the next run 24 hours after the previous one FINISHES, and
- * Backrest runs one task at a time, so every queue delay and every slow run
- * pushed the next start later. `home-operations` started at 23:15, then 01:34,
- * then 03:28 (2026-09-26 → 09-29), walking the queue around the clock while the
- * copy jobs below fire at fixed UTC times. With one fixed start the queue drains
- * in the same window every night, and the copies can be timed after it.
+ * A fixed cron, not `maxFrequencyDays: 1`. That schedules the next run 24
+ * hours after the previous one FINISHES, and Backrest runs one task at a time,
+ * so every queue delay and every slow run pushed the next start later.
+ * `home-operations` started at 23:15, then 01:34, then 03:28 (2026-09-26 →
+ * 09-29), walking the queue around the clock while the copy jobs below fire at
+ * fixed UTC times. With one fixed start the queue drains in the same window
+ * every night, and the copies can be timed after it.
  *
- * CLOCK_LOCAL is the backrest container's TZ (TIMEZONE in its compose.yaml).
- * The repos' prune and check schedules keep CLOCK_LAST_RUN_TIME on purpose:
- * maintenance may drift.
+ * The clock is `CLOCK_LAST_RUN_TIME`, not `CLOCK_LOCAL`. With a cron the two
+ * pick the same 01:00 on a normal night; they differ only once a run is
+ * overdue. Backrest (protoutil.ResolveSchedule, v1.15.1) resolves CLOCK_LOCAL
+ * as "the next 01:00 after NOW", and it re-resolves every queued plan whenever
+ * it restarts or its watchdog sees the process wake more than 30 s late
+ * (orchestrator.watchForClockJumps). A host that stalled or rebooted across
+ * 01:00 therefore pushed every waiting plan to the NEXT night, and the whole
+ * host skipped a day. CLOCK_LAST_RUN_TIME resolves as "the next 01:00 after
+ * the last backup ENDED" (the end time is read as local time, so the cron stays
+ * on the host's TZ), which for a missed night is already in the past: the plan
+ * runs straight away, and the following night is back on 01:00. A cron step is
+ * not a duration, so this does not drift the way maxFrequencyDays did.
+ *
+ * Local time is the backrest container's TZ (TIMEZONE in its compose.yaml).
+ * The repos' prune and check schedules use CLOCK_LAST_RUN_TIME with
+ * maxFrequencyDays on purpose: maintenance may drift.
  */
-const BACKREST_PLAN_SCHEDULE: BackrestPlan["schedule"] = { cron: "0 1 * * *", clock: "CLOCK_LOCAL" };
+export const BACKREST_PLAN_SCHEDULE: BackrestPlan["schedule"] = { cron: "0 1 * * *", clock: "CLOCK_LAST_RUN_TIME" };
 
 /**
  * Copy-job schedule, in UTC: NCronJob's default, and the backups container

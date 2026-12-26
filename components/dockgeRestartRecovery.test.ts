@@ -141,4 +141,46 @@ describe("postgres backup.sh", () => {
     assert.deepEqual(calls, ["ready", "ready", "ready", "dumpall"]);
     assert.match(result, / failed /);
   });
+
+  // Every sleep is logged and returns at once, except the long one between
+  // cycles, where the loop is stopped.
+  const cycle = async (commands: Record<string, string>, env: Record<string, string>) => {
+    const bin = fakeBin({
+      pg_isready: 'echo ready >>"$CALLS"',
+      psql: "exit 0",
+      sleep: 'echo "sleep $1" >>"$CALLS"; [ "$1" = 86400 ] && exec /bin/sleep 30; exit 0',
+      ...commands,
+    });
+    const child = spawn("sh", [join(COMMON, "postgres/backup.sh")], {
+      env: { ...bin.env, POSTGRES_DUMP_DIR: bin.dir, POSTGRES_DUMP_UPTIME_URL: "", ...env },
+      stdio: "ignore",
+      detached: true,
+    });
+    try {
+      await waitFor(() => bin.calls().includes("sleep 86400"), "the sleep between cycles");
+    } finally {
+      if (child.pid) process.kill(-child.pid, "SIGKILL");
+    }
+    const calls = bin.calls().trim().split("\n");
+    return { result: readFileSync(join(bin.dir, ".last-run"), "utf8"), calls: calls.map(c => (c.startsWith("wget") ? `wget ${c.match(/success=\w+/)?.[0]}` : c)) };
+  };
+
+  it("tries a failed cycle again before the long sleep", async () => {
+    const { result, calls } = await cycle({ pg_dumpall: 'echo dumpall >>"$CALLS"; [ "$(grep -c dumpall "$CALLS")" -gt 1 ]' }, {});
+    assert.deepEqual(calls, ["ready", "dumpall", "sleep 900", "ready", "dumpall", "sleep 86400"]);
+    assert.match(result, / ok /);
+  });
+
+  it("reports a failure once, after the last attempt, and retries the push", async () => {
+    const { result, calls } = await cycle(
+      {
+        pg_dumpall: 'echo dumpall >>"$CALLS"; exit 1',
+        psql: "exit 1",
+        wget: 'echo "wget $*" >>"$CALLS"; [ "$(grep -c wget "$CALLS")" -gt 2 ]',
+      },
+      { POSTGRES_DUMP_ATTEMPTS: "2", POSTGRES_DUMP_UPTIME_URL: "https://uptime.invalid", POSTGRES_DUMP_UPTIME_TOKEN: "token" },
+    );
+    assert.deepEqual(calls, ["ready", "dumpall", "sleep 900", "ready", "dumpall", "wget success=false", "sleep 10", "wget success=false", "sleep 30", "wget success=false", "sleep 86400"]);
+    assert.match(result, / failed /);
+  });
 });

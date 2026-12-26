@@ -137,7 +137,7 @@ while (true)
     var hasJob = await jobs.AnyAsync();
     await foreach (var grouping in jobs)
     {
-        var dele = CreateJobDelegate(grouping);
+        var dele = CreateJobDelegate(grouping, cts.Token);
         // instant run for now.
         await dele();
         builder.Services.AddNCronJob(dele, grouping.Key);
@@ -166,19 +166,89 @@ while (true)
     Console.WriteLine("Restarting due to jobs directory change...");
 }
 
-Func<Task> CreateJobDelegate(IEnumerable<RCloneJob> jobs)
+// Two copies run at a time. The limit is a semaphore rather than Merge(2)
+// because a job waiting to retry must give its slot back: with Merge(2) one
+// failing job would sit on half the runner for the whole backoff.
+//
+// `restart` is the token that ends this pass of the jobs loop above. A retry
+// still waiting when the jobs directory changes is dropped -- the restarted
+// runner's instant run copies every job again -- rather than racing it.
+Func<Task> CreateJobDelegate(IEnumerable<RCloneJob> jobs, CancellationToken restart)
 {
+    var slots = new SemaphoreSlim(CopyRetry.Concurrency);
     return () =>
     {
         return jobs.ToObservable()
-            .Select(job => Observable.FromAsync(() => Rclone(job)))
+            .Select(job => Observable.FromAsync(() => RcloneWithRetries(job, slots, restart)))
             .Delay(TimeSpan.FromSeconds(2))
-            .Merge(2)
+            .Merge()
             .ToTask();
     };
 }
 
-static async Task Rclone(RCloneJob job)
+/// <summary>
+/// Runs a copy job, and runs it again after a backoff when rclone fails.
+///
+/// WHY THIS EXISTS. Each job ran once per day (plus once at startup). A
+/// source host that was rebooting, stalled, or briefly unresolvable at that
+/// moment turned into a missed day: the job reported failure and nothing
+/// tried again until the next night. The retries cover a reboot or a DNS
+/// blip; a failure that outlasts them is real and is reported as before.
+///
+/// Only the LAST failed attempt reports to Gatus, so a retry that succeeds is
+/// not paged as an outage. A copy that succeeded into a snapshot-less repo
+/// (DescribeSnapshotlessRepo) is not retried: the source is empty, and copying
+/// it again ten minutes later changes nothing.
+/// </summary>
+static async Task RcloneWithRetries(RCloneJob job, SemaphoreSlim slots, CancellationToken restart)
+{
+    for (var attempt = 1; ; attempt++)
+    {
+        var lastAttempt = attempt >= CopyRetry.Attempts;
+        bool failed;
+        try
+        {
+            await slots.WaitAsync(restart);
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine($"{job.Name}: jobs changed before it started; the restarted runner copies it");
+            return;
+        }
+        try
+        {
+            failed = await Rclone(job, reportFailure: lastAttempt);
+        }
+        finally
+        {
+            slots.Release();
+        }
+        if (!failed || lastAttempt)
+        {
+            return;
+        }
+
+        var backoff = CopyRetry.Backoff * attempt;
+        Console.WriteLine($"{job.Name} failed on attempt {attempt}/{CopyRetry.Attempts}, trying again in {backoff.Humanize()}");
+        try
+        {
+            await Task.Delay(backoff, restart);
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine($"{job.Name}: jobs changed during the backoff; the restarted runner copies it");
+            return;
+        }
+    }
+}
+
+/// <summary>
+/// Runs one rclone sync and reports it. Returns true when rclone failed (a
+/// non-zero exit, or no exit at all), which is the case worth retrying. A
+/// failure is reported only when <paramref name="reportFailure"/> is set;
+/// a success, or a failed verification, is always reported.
+/// </summary>
+static async Task<bool> Rclone(RCloneJob job, bool reportFailure)
 {
     var output = new StringBuilder();
     var error = new StringBuilder();
@@ -236,8 +306,17 @@ static async Task Rclone(RCloneJob job)
             Console.WriteLine($"{job.Name} VERIFICATION FAILED: {verificationError}");
         }
         // sometimes this is exit code 139 (seg fault)
-        await ReportUptime(job, output, error, item, verificationError);
+        if (item?.ExitCode == 0 || reportFailure)
+        {
+            await ReportUptime(job, output, error, item, verificationError);
+        }
+        else
+        {
+            Console.WriteLine($"{job.Name}: not reporting this failure, an attempt is left");
+        }
     }
+
+    return item?.ExitCode != 0;
 }
 
 /// <summary>
@@ -320,9 +399,12 @@ static async Task ReportUptime(RCloneJob job, StringBuilder output, StringBuilde
         {
             uriBuilder.Query = $"success=false&error={WebUtility.UrlEncode($"Rclone job {job.Name} failed with exit code {item?.ExitCode}.\nrclone sync {job.Source.GetRemotePath()} {job.Destination.GetRemotePath()}\n{output}\n{error}")}";
         }
+        // Gatus reads this with Go's time.ParseDuration, so the number and the
+        // unit must agree. It used to send whole SECONDS labelled `ms`, which
+        // made every copy look a thousand times faster than it was.
         if (item?.RunTime is { } runTime)
         {
-            uriBuilder.Query += $"&duration={Convert.ToInt32(runTime.TotalSeconds):d}ms";
+            uriBuilder.Query += $"&duration={Convert.ToInt64(runTime.TotalMilliseconds):d}ms";
         }
         Console.WriteLine($"Reporting to Uptime API at {uriBuilder.Uri}");
         var request = new HttpRequestMessage(HttpMethod.Post, uriBuilder.Uri)
@@ -399,6 +481,18 @@ record LocalBackend(string Remote, string Path) : RCloneBackend(Remote, Path)
 partial class LocalContext : JsonSerializerContext { }
 record BackupTask(string Name, string Schedule, string SourceType, string Source, string? SourceSecret, string DestinationType, string Destination, string? DestinationSecret, string Token);
 record RCloneJob(string Name, string Schedule, string Token, RCloneBackend Source, RCloneBackend Destination);
+
+static class CopyRetry
+{
+    /// <summary>How many times a failing copy job runs before its failure is reported.</summary>
+    public const int Attempts = 3;
+
+    /// <summary>The wait after the first failure; each later one waits this much longer (10, then 20 minutes).</summary>
+    public static readonly TimeSpan Backoff = TimeSpan.FromMinutes(10);
+
+    /// <summary>Copies that run at once within one schedule.</summary>
+    public const int Concurrency = 2;
+}
 
 static class RCloneBackendExtensions
 {
