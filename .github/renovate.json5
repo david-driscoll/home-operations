@@ -418,6 +418,41 @@
       },
     },
     {
+      // kubernetes/apps/kube-system/features/amd: the device plugin and the
+      // node labeller are one release, published to ONE repository as
+      // `1.31.0.12` and `labeller-1.31.0.12` (plus `rhubi-` variants of both).
+      // Both are annotated with the same depName, so they share a branch
+      // anyway; the group makes that explicit and names it.
+      description: "ROCm k8s-device-plugin Group",
+      groupName: "ROCm k8s-device-plugin",
+      matchDatasources: [
+        "docker"
+      ],
+      matchPackageNames: [
+        "docker.io/rocm/k8s-device-plugin"
+      ],
+      group: {
+        commitMessageTopic: "{{{groupName}}} group {{#if isDigest}}( {{{currentDigestShort}}} → {{{newDigestShort}}} ){{else}}( {{{currentVersion}}} → {{{newVersion}}} ){{/if}}",
+        commitMessageExtra: "",
+      },
+    },
+    {
+      // The labeller's tags carry a `labeller-` PREFIX, which `docker`
+      // versioning cannot parse at all (a version must start with a digit),
+      // so without this the labeller pin is never updated. Scoped by the
+      // current value, because the plugin's own `1.31.0.12` tags live in the
+      // same repository and keep the default versioning.
+      description: "ROCm labeller: labeller-W.X.Y.Z is the release line",
+      matchDatasources: [
+        "docker"
+      ],
+      matchPackageNames: [
+        "docker.io/rocm/k8s-device-plugin"
+      ],
+      matchCurrentValue: "/^labeller-/",
+      versioning: "regex:^labeller-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$",
+    },
+    {
       // TypeScript 7 is the native port and ships no JS compiler API:
       // require("typescript") returns only { version }. @pulumi/pulumi loads
       // that API at runtime to serialize dynamic providers, so a bare bump

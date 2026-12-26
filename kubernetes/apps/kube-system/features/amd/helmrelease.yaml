@@ -54,6 +54,21 @@ spec:
   values:
     labeller:
       enabled: true
+    # Chart 0.22.0, still the newest, defaults both images to 1.31.0.9; the
+    # device plugin publishes newer images without a chart release. Only the
+    # tags are set: the chart's `repository` default (docker.io/rocm/
+    # k8s-device-plugin, both images) and the rest of `dp`/`lbl` still apply,
+    # since Helm merges maps. Renovate tracks both through the annotations; the
+    # labeller's `labeller-` prefix gets its own versioning in
+    # .github/renovate.json5.
+    dp:
+      image:
+        # renovate: datasource=docker depName=docker.io/rocm/k8s-device-plugin
+        tag: "1.31.0.12"
+    lbl:
+      image:
+        # renovate: datasource=docker depName=docker.io/rocm/k8s-device-plugin
+        tag: "labeller-1.31.0.12"
     nfd:
       enabled: false
     securityContext:
