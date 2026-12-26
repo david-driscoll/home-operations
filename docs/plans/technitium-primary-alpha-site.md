@@ -240,7 +240,7 @@ What the rollout did differently from the phases above, and why.
 
 - **PR A became three PRs.** #3717 created `svc:dns-primary` and its auto-approval (unifi-network).
   #3718 made the sidecar advertise it. a third PR repointed the writers. The selector is a
-  `servesDnsPrimary` argument on `DockgeLxc` (default `false`), not `DNS_CLUSTER_IS_PRIMARY`.
+  `servesDnsPrimary` argument on `DockgeLxc` (default `false`; since replaced by `TECHNITIUM_PRIMARY_CLUSTER`), not `DNS_CLUSTER_IS_PRIMARY`.
   That variable is still unread and is left alone, because changing `.env` recreates the sidecar.
 - **The VIP was proven on Alpha Site, a secondary, and stayed there.** A containerboot crash
   there takes down one host's DNS, not the primary that every stack pings. The VIP was

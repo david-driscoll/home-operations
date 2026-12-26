@@ -18,7 +18,8 @@ import { awaitOutput, copyFileToRemote, getTailscaleSection } from "components/h
 import { homeUlaAddress, renderHomeUlaUnit, renderIpv6Sysctl } from "components/homeLanIpv6.ts";
 import type { OPClient } from "components/op.ts";
 import { installTailscaleLxc, type TailscaleMonitor } from "components/tailscale.ts";
-import { technitiumServeConfig } from "components/technitiumServe.ts";
+import { withSharedTechnitiumLogin } from "components/technitiumLogin.ts";
+import { TECHNITIUM_PRIMARY_CLUSTER, technitiumServeConfig } from "components/technitiumServe.ts";
 import { OnePasswordItem, TypeEnum } from "dynamic/1password/OnePasswordItem.ts";
 import { unique } from "moderndash";
 import * as yaml from "yaml";
@@ -160,22 +161,6 @@ export interface DockgeLxcArgs {
    * the override. Verify against the live server before relying on the default.
    */
   embeddedOutpostName?: Input<string>;
-  /**
-   * This host's technitium-ts sidecar advertises `svc:dns-primary`, the VIP the
-   * Technitium writers use (components/technitiumServe.ts). Exactly one host at
-   * a time; the rest render `{}`. Substituted into
-   * `docker/_common/technitium/serve-config.tmpl` as `${TECHNITIUM_SERVE_CONFIG}`.
-   *
-   * An arg with a default, not a `deployStacks({ variables })` entry, for the
-   * reason `authentikForwardAuthHost` gives: the variables channel has no
-   * defaulting, and a host that forgot the entry would hand containerboot a
-   * literal `${...}`, which it reads as bad JSON and exits on, taking the
-   * Technitium container that shares its network namespace down with it.
-   *
-   * Meant to follow the cluster primary, but it is the VIP that moves first:
-   * docs/plans/technitium-primary-alpha-site.md. Defaults to false.
-   */
-  servesDnsPrimary?: boolean;
 }
 export interface ExternalServiceOpts {
   name: Input<string>;
@@ -934,7 +919,7 @@ export class DockgeLxc extends ComponentResource {
       // `{}` unless this is the one advertising svc:dns-primary.
       replaceVariable(
         /\$\{TECHNITIUM_SERVE_CONFIG\}/g,
-        this.args.globals.tailscaleDomain.apply(domain => technitiumServeConfig(this.args.servesDnsPrimary ?? false, domain)),
+        all([this.cluster.key, this.args.globals.tailscaleDomain]).apply(([key, domain]) => technitiumServeConfig(key === TECHNITIUM_PRIMARY_CLUSTER, domain)),
       ),
       replaceVariable(/\$UPTIME_API_URL/g, interpolate`https://uptime.${this.args.globals.searchDomain}`),
       ...Object.entries(args.variables ?? {}).map(([key, value]) => replaceVariable(new RegExp(`\\$\\{${key}\\}`, "g"), value)),
@@ -1438,7 +1423,7 @@ export class DockgeLxc extends ComponentResource {
             if (!docs || "empty" in docs) {
               return [];
             }
-            return docs.map(doc => this.args.host.applicationManager.createApplication(doc.toJS() as unknown as ApplicationDefinitionSchema));
+            return docs.map(doc => this.args.host.applicationManager.createApplication(this.cluster.key.apply(key => withSharedTechnitiumLogin(key, doc.toJS() as unknown as ApplicationDefinitionSchema))));
           });
         }),
       )

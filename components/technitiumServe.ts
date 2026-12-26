@@ -28,6 +28,17 @@ import { Tailscale } from "components/constants.ts";
 export const TECHNITIUM_DNS_PORT = 53;
 export const TECHNITIUM_ADMIN_PORT = 53443;
 
+/**
+ * The Technitium cluster primary, as a `clusters/` key. Everything that follows
+ * the primary reads it from here: which host advertises `svc:dns-primary`
+ * (DockgeLxc), which host owns the shared login (technitiumLogin.ts) and which
+ * login the cluster presents (stacks/unifi-network/technitium-login.ts).
+ *
+ * It doesn't move the primary. Promote the new node first, then change this:
+ * bootstrap/RUNBOOK.md, "Scenario F". It has to be a Dockge host.
+ */
+export const TECHNITIUM_PRIMARY_CLUSTER = "alpha-site";
+
 /** The VIP's own tailnet name, e.g. `dns-primary.<tailnet>`. */
 export function dnsPrimaryHostname(tailscaleDomain: string): string {
   return `${Tailscale.services.dnsPrimary.replace(/^svc:/, "")}.${tailscaleDomain}`;

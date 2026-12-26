@@ -131,8 +131,8 @@ export class GlobalResources extends ComponentResource {
       cro,
     );
     // The cluster primary's admin API, through the `svc:dns-primary` Tailscale
-    // VIP. Whichever node is primary advertises it (`servesDnsPrimary` on its
-    // DockgeLxc, components/technitiumServe.ts), so a move of the primary never
+    // VIP. Whichever node is primary advertises it (`TECHNITIUM_PRIMARY_CLUSTER`
+    // in components/technitiumServe.ts), so a move of the primary never
     // touches this line. Writes replicate cluster-wide from the primary.
     //
     // The name resolves everywhere: MagicDNS returns the VIP for local runs,
