@@ -19,8 +19,8 @@ spec:
       # One login for every node: only the cluster primary's host creates this
       # provider, and the other Dockge hosts drop this block
       # (components/technitiumLogin.ts).
-      # Equestria still has its own in kubernetes/apps/equestria/dns/technitium,
-      # but its node presents this one too.
+      # Equestria's definition (kubernetes/apps/equestria/dns/technitium) has no
+      # block either; its node presents this one too.
       # Technitium builds the address from the name in the browser. Each node has
       # two, dns.<root domain> and its tailscale sidecar's, and dns-primary is
       # svc:dns-primary's. The tailnet variable is lowercase here because the
