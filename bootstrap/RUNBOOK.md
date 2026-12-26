@@ -313,8 +313,8 @@ Every writer names the primary through the tailnet VIP **`svc:dns-primary`**, ne
 the Pulumi `technitiumProvider` and TLS name (`components/globals.ts`), external-dns
 `--rfc2136-host`, and query-logs-sync (the OpenBao `apps/technitium/api-key` `hostname`). A
 move therefore touches no writer. It changes only which Technitium node is primary and which
-host's `technitium-ts` advertises the VIP. That is the `servesDnsPrimary` flag on one
-`DockgeLxc` in `stacks/home/index.ts`, rendered by `components/technitiumServe.ts`.
+host's `technitium-ts` advertises the VIP and owns the shared login. In git that is one
+setting, `TECHNITIUM_PRIMARY_CLUSTER` in `components/technitiumServe.ts`.
 
 The first move was Celestia to Alpha Site on 2026-12-25. What it ran into is in
 `docs/plans/technitium-primary-alpha-site.md`, "As run". Below, OLD is the current primary and
@@ -407,17 +407,19 @@ tapi() {
    - After the join, delete OLD's old local `<root domain>` Forwarder zone, which the join kept
      outside the catalog, then `tapi OLD admin/cluster/secondary/resync`. OLD serves no
      internal overrides for the ~2 minutes this takes.
-   - Logins need no change. All nodes share one SSO config and one authentik app, owned by the
-     host in `components/technitiumLogin.ts` whichever node is primary. The `DNS_SERVER_SSO_*`
-     values only apply on a first start. **Don't delete the owner's app**, and check that a login
-     starts without "Redirect URI Error" on NEW and at `dns-primary`.
 7. **Unfreeze.** Scale both Deployments back to 1, then `flux resume` both HelmReleases.
    Check three things: external-dns logs `All records are already up to date`, every Stack
    in `kubectl -n pulumi get stacks` succeeds on its next run, and the next query-logs-sync run passes.
-8. **Git follows.** A PR moves `servesDnsPrimary: true` from OLD's `DockgeLxc` to NEW's in
-   `stacks/home/index.ts`, and updates the comment there. On the
-   next home-stack run, `docker/_common/technitium/init.sh` finds both files already
-   correct, and the drain is a no-op. Nothing is recreated.
+8. **Git follows.** A PR sets `TECHNITIUM_PRIMARY_CLUSTER` to NEW in
+   `components/technitiumServe.ts`. On the next stack run of each host,
+   `docker/_common/technitium/init.sh` finds the VIP files already correct, and the drain is a
+   no-op. No container is recreated.
+9. **The login follows.** The same PR makes NEW the owner of the authentik app every node
+   shares. NEW's stack creates the login, OLD's stack deletes its own, and unifi-network
+   (every 5 minutes) sets the new one on the primary, from where it syncs. SSO fails until all
+   of them have run; the local `admin` account still works. Until NEW's stack has written the
+   credentials to OpenBao, unifi-network can fail once and retry. Then check that a login
+   starts on NEW and at `dns-primary`.
 
 The git flip on its own also moves the VIP: `init.sh` renames the new file into place and drains
 the old host. But that needs a home-stack run, which step 1 blocks. Each host's run is a

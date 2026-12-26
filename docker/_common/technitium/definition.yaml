@@ -16,8 +16,9 @@ spec:
   authentik:
     oauth2:
       clientType: confidential
-      # One login for every node: only Celestia creates this provider, and the
-      # other Dockge hosts drop this block (components/technitiumLogin.ts).
+      # One login for every node: only the cluster primary's host creates this
+      # provider, and the other Dockge hosts drop this block
+      # (components/technitiumLogin.ts).
       # Equestria still has its own in kubernetes/apps/equestria/dns/technitium,
       # but its node presents this one too.
       # Technitium builds the address from the name in the browser. Each node has
