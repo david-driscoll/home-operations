@@ -1,0 +1,26 @@
+---
+# Gatus (docker/alpha-site/uptime), loaded via the `scrape_config_files` glob
+# in docker/_common/prometheus/config/prometheus.yml. Gatus serves /metrics
+# because `metrics: true` is set in uptime/config/default.yaml.
+#
+# This feeds the `backups-gatus-heartbeats` group in
+# kubernetes/apps/observability/thanos/resources/ruler.yml. That group is the
+# only dead-man's switch for the backup jobs that report only to Gatus: the
+# postgres dumps, the cross-host copy jobs and the garage syncs. Gatus's own
+# heartbeat check never fires, because each config reload restarts its ticker.
+#
+# The container is `uptime`, not `gatus`, and listens on 9595. Both sit on
+# dockge_default, so this goes by container name and not through Traefik.
+scrape_configs:
+  - job_name: 'gatus'
+    static_configs:
+      - targets: ['uptime:9595']
+        labels:
+          host: '${host}'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+      - source_labels: [instance]
+        target_label: hostname
+        replacement: '${1}'
+        regex: '([^:]+).*'

@@ -29,3 +29,11 @@ ui:
 
 web:
   port: 9595
+
+# /metrics on the web port, scraped by this host's Prometheus
+# (docker/alpha-site/prometheus/config/scrape/gatus.yml). The Thanos ruler
+# alerts on backup heartbeats that stopped arriving (the `backups-gatus-heartbeats`
+# group in kubernetes/apps/observability/thanos/resources/ruler.yml), because
+# Gatus's own heartbeat check never fires here: it runs on a ticker as long as
+# the heartbeat interval, and each config reload restarts that ticker.
+metrics: true
