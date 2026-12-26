@@ -76,6 +76,14 @@ spec:
           #    its ICE candidates (NB_EXTRA_IFACE_BLACKLIST), so peers are
           #    never offered that address in the first place.
           #
+          # It also sends traffic for authentik's address (10.10.255.10, the
+          # authentik-vip keepalived VIP) out eth0, for Technitium's OIDC login.
+          # The address sits on one node's enp3s0 at a time, and ipvlan L2
+          # blocks traffic between a host and its own ipvlan children. With both
+          # on one node, net1 got "Host is unreachable" (2026-12-26). Over eth0,
+          # Cilium delivers it wherever the address is. A literal, because the
+          # name resolves through this same pod, which isn't up yet.
+          #
           # Fails open on purpose: every step logs and continues. A crashing
           # init container would keep the pod down and take LAN DNS with it,
           # which is far worse than the flap. The script avoids shell dollar
@@ -102,7 +110,9 @@ spec:
                 # ("can't initialize iptables table `filter'").
                 iptables-nft -C INPUT -i net1 -p udp --dport 41641 -j DROP 2>/dev/null || iptables-nft -I INPUT 1 -i net1 -p udp --dport 41641 -j DROP || echo "WARN: net1 tailscale DROP failed"
                 iptables-nft -C INPUT -i net1 -p udp --dport 51821 -j DROP 2>/dev/null || iptables-nft -I INPUT 1 -i net1 -p udp --dport 51821 -j DROP || echo "WARN: net1 netbird DROP failed"
+                ip -4 route show table main default dev eth0 | sed 's/^default/10.10.255.10/' | xargs -I{} sh -c 'ip route replace {} dev eth0' || echo "WARN: authentik route over eth0 failed"
                 echo "table 100:"; ip -4 route show table 100
+                echo "authentik:"; ip -4 route get 10.10.255.10
                 echo "rules:"; ip rule show
                 echo "INPUT:"; iptables-nft -S INPUT
                 exit 0
@@ -334,6 +344,14 @@ spec:
         runAsNonRoot: false
         runAsUser: 0
         runAsGroup: 0
+        # Technitium runs as root with every capability but NET_BIND_SERVICE
+        # dropped, so root can't write to another user's files. A VolSync
+        # restore runs as 568 and leaves everything owned by 568. After the one
+        # on 2026-08-19, zones, apps and blocklists could not be saved. fsGroup
+        # puts the pod in that group and makes the volume group-writable at each
+        # mount. Don't set fsGroupChangePolicy: OnRootMismatch here, as it can
+        # skip restored files. This is narrower than adding DAC_OVERRIDE.
+        fsGroup: 568
         seccompProfile:
           type: RuntimeDefault
       # Pin to the control planes via the technitium-dns=true node label (talos/topf.yaml).
