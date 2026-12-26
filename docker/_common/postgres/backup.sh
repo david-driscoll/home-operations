@@ -31,6 +31,22 @@ keep_days="${POSTGRES_DUMP_KEEP_DAYS:-14}"
 wait_limit="${POSTGRES_DUMP_WAIT_SECONDS:-600}"
 out_dir="${POSTGRES_DUMP_DIR:-/dumps}"
 
+# A failed cycle is tried again before the long sleep. Without this one bad
+# minute -- a server still replaying WAL after a reboot, a host stalled under
+# I/O -- cost a whole interval, so a day's dumps were simply missing. Four
+# attempts 15 minutes apart cover a slow recovery; past that the failure is
+# real, is reported, and waits for the next interval like before. A retry is a
+# whole new cycle with its own stamp, so it dumps every database again; the
+# 45 minutes it can add stay inside the 25 h Gatus heartbeat.
+attempts="${POSTGRES_DUMP_ATTEMPTS:-4}"
+retry_delay="${POSTGRES_DUMP_RETRY_SECONDS:-900}"
+
+# Tries per Gatus push, waiting report_delay, then three times as long, between
+# them: 10 + 30 + 90 + 270 s, about seven minutes in all, rides out a resolver
+# or network blip that would otherwise drop the result on the floor.
+report_tries="${POSTGRES_DUMP_REPORT_TRIES:-5}"
+report_delay="${POSTGRES_DUMP_REPORT_DELAY_SECONDS:-10}"
+
 # Last-cycle result, as `<epoch> <ok|failed>`. Read by the container
 # healthcheck in compose.yaml, and readable straight off the host when
 # something looks wrong. It lives in /dumps deliberately: the retention sweep
@@ -56,16 +72,27 @@ fi
 
 # The postgres:18-alpine image has no curl; busybox wget does have --header and
 # --post-data, and ssl_client + ca-certificates for the TLS leg. Verified
-# against the pinned digest. A push that fails is only a warning: losing the
-# report is not a reason to lose the dumps, and a missing push already reads as
-# failure at the Gatus end once the heartbeat expires.
+# against the pinned digest. A push is retried (report_tries above), and one
+# that still fails is only a warning: losing the report is not a reason to lose
+# the dumps, and a missing push already reads as failure at the Gatus end once
+# the heartbeat expires.
 report() {
   [ -n "$uptime_url" ] && [ -n "$uptime_token" ] || return 0
-  wget -q -T 15 -O /dev/null \
+  try=1
+  pause="$report_delay"
+  until wget -q -T 15 -O /dev/null \
     --header="Authorization: Bearer ${uptime_token}" \
     --post-data="" \
-    "${uptime_url}/api/v1/endpoints/${uptime_token}/external?success=$1" \
-    || echo "[backup] WARN: could not report success=$1 to uptime" >&2
+    "${uptime_url}/api/v1/endpoints/${uptime_token}/external?success=$1"; do
+    if [ "$try" -ge "$report_tries" ]; then
+      echo "[backup] WARN: could not report success=$1 to uptime after ${try} tries" >&2
+      return 0
+    fi
+    echo "[backup] WARN: report success=$1 failed (try ${try}/${report_tries}), again in ${pause}s" >&2
+    sleep "$pause"
+    try=$((try + 1))
+    pause=$((pause * 3))
+  done
 }
 
 # compose's depends_on makes this container wait for a healthy server on a
@@ -85,6 +112,7 @@ wait_for_server() {
   done
 }
 
+attempt=1
 while true; do
   wait_for_server
   stamp=$(date +%Y%m%dT%H%M%S)
@@ -160,15 +188,26 @@ while true; do
   # A host with no application databases is a SUCCESS, not an empty failure:
   # the globals dump still ran, and luna/skystar/alpha-site legitimately
   # declare no PGAPP_* consumers today.
+  #
+  # Every attempt records its result in the status file, but only the last one
+  # pushes to Gatus: a retry that succeeds is not an outage, and a failure is
+  # paged once, when no attempt is left.
   if [ "$failures" -eq 0 ]; then
     printf '%s ok %s\n' "$(date +%s)" "$stamp" >"$status_file"
     echo "[backup] cycle ${stamp} ok"
     report true
   else
     printf '%s failed %s\n' "$(date +%s)" "$stamp" >"$status_file"
-    echo "[backup] cycle ${stamp} FAILED — ${failures} error(s)" >&2
+    echo "[backup] cycle ${stamp} FAILED — ${failures} error(s), attempt ${attempt}/${attempts}" >&2
+    if [ "$attempt" -lt "$attempts" ]; then
+      attempt=$((attempt + 1))
+      echo "[backup] trying again in ${retry_delay}s"
+      sleep "$retry_delay"
+      continue
+    fi
     report false
   fi
 
+  attempt=1
   sleep "$interval"
 done
