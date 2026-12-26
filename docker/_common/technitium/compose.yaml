@@ -6,11 +6,17 @@ services:
     # therefore cannot set its own hostname (network_mode: service:tailscale)
     hostname: dns-${CLUSTER_KEY}
     restart: unless-stopped
+    # containerboot, plus the advertise step it skips. See the script.
+    entrypoint: ["/bin/sh", "/ts-entrypoint.sh"]
     dns:
       - 100.100.100.100
     env_file:
       - .env
     environment:
+      # containerboot exits if it is not logged in within this time. The default
+      # 60s is too short for a slow host starting every stack at once, and the
+      # restart strands the containers sharing this network namespace.
+      TS_BOOT_TIMEOUT: 5m
       TS_STATE_DIR: /var/lib/tailscale
       TS_USERSPACE: "false"
       TS_ACCEPT_DNS: "true"
@@ -32,6 +38,7 @@ services:
     volumes:
       - /opt/stacks-data/${APP}/tailscale:/var/lib/tailscale
       - ./serve:/serve:ro
+      - ./ts-entrypoint.sh:/ts-entrypoint.sh:ro
     networks:
       - dockge_default
     # Ports live here because technitium shares this network namespace
@@ -110,6 +117,20 @@ services:
       # system CA trust store; shadowing it with Traefik's cert dir breaks outbound
       # TLS validation (App Store, DoT forwarders) with UntrustedRoot errors.
       - /opt/stacks/traefik/certs:/etc/technitium/certs
+    # Joined to the tailscale container's network namespace when this container
+    # starts, and never again. If that container restarts on its own it gets a
+    # new namespace, and this one keeps the old, dead one: still "running", with
+    # nothing able to reach it. eth0 is gone from the old namespace, so that is
+    # the check. depends_on cannot cover this: only compose honours it, not
+    # dockerd when it restarts containers. autoheal restarts this container,
+    # which joins the current namespace.
+    healthcheck:
+      test: ["CMD-SHELL", "[ -e /sys/class/net/eth0 ]"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
+    labels:
+      autoheal: true
 
   # NetBird sidecar (docs/plans/netbird-mirror.md D30): this node joins the
   # NetBird overlay as dns-<cluster>, the way the tailscale service joins the
@@ -141,6 +162,14 @@ services:
       - /dev/net/tun:/dev/net/tun
     volumes:
       - /opt/stacks-data/${APP}/netbird:/var/lib/netbird
+    # Same stale-namespace check as technitium above.
+    healthcheck:
+      test: ["CMD-SHELL", "[ -e /sys/class/net/eth0 ]"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
+    labels:
+      autoheal: true
 
 networks:
   dockge_default:

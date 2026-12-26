@@ -100,6 +100,7 @@ services:
       - ./certs/:/var/cert/out/
   error-pages:
     container_name: error-pages
+    restart: unless-stopped
     image: ghcr.io/tarampampam/error-pages:4.2@sha256:1ce7f4f89bfc0aa925f9c3f88202e038faf7ae92761452b73072a28c8378d2e7
     environment:
       # TEMPLATE_NAME: "ghost"
