@@ -1,0 +1,186 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+#
+# Alerts with `source: truenas` go to pushover-quiet
+# (../alertmanager/config.yaml): things to schedule, not emergencies.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: truenas-exporter-rules
+spec:
+  groups:
+    - name: truenas.rules
+      rules:
+        - alert: TrueNASExporterMissing
+          annotations:
+            summary: "TrueNAS (spike) is not being monitored."
+            description: >-
+              No truenas_* metrics for 30 minutes, so none of the other TrueNAS alerts
+              can fire. Check the truenas-exporter pod in observability.
+          expr: |
+            absent(truenas_up)
+          for: 30m
+          labels:
+            severity: warning
+
+        - alert: TrueNASNotAnswering
+          annotations:
+            summary: "TrueNAS (spike) is not answering its API."
+            description: >-
+              The exporter has not reached spike for 15 minutes. Either the NAS is
+              down, or its API key was revoked or has expired; the truenas-exporter
+              log says which.
+          expr: |
+            truenas_up == 0
+          for: 15m
+          labels:
+            severity: warning
+
+        - alert: TrueNASPoolUnhealthy
+          annotations:
+            summary: "TrueNAS pool {{ $labels.pool }} is not healthy."
+            description: >-
+              Run `zpool status {{ $labels.pool }}` on spike. A degraded pool still
+              serves data but has lost redundancy.
+          expr: |
+            truenas_pool_healthy == 0
+          for: 5m
+          labels:
+            severity: critical
+
+        - alert: TrueNASDiskErrors
+          annotations:
+            summary: "TrueNAS disk {{ $labels.disk }} in {{ $labels.pool }} has errors."
+            description: >-
+              ZFS has counted {{ $value }} read, write and checksum errors on {{
+              $labels.disk }} (serial {{ $labels.serial }}) since they were last
+              cleared.
+          expr: |
+            truenas_pool_device_read_errors + truenas_pool_device_write_errors + truenas_pool_device_checksum_errors > 0
+          for: 15m
+          labels:
+            severity: warning
+
+        - alert: TrueNASPoolFilling
+          annotations:
+            summary: "TrueNAS pool {{ $labels.pool }} is over 80% full."
+            description: >-
+              {{ $labels.pool }} is {{ $value | humanizePercentage }} full. ZFS slows
+              down as it nears full.
+          expr: |
+            truenas_pool_allocated_bytes / truenas_pool_size_bytes > 0.8
+          for: 1h
+          labels:
+            severity: warning
+            source: truenas
+
+        - alert: TrueNASPoolAlmostFull
+          annotations:
+            summary: "TrueNAS pool {{ $labels.pool }} is over 90% full."
+            description: >-
+              {{ $labels.pool }} is {{ $value | humanizePercentage }} full.
+          expr: |
+            truenas_pool_allocated_bytes / truenas_pool_size_bytes > 0.9
+          for: 15m
+          labels:
+            severity: critical
+
+        - alert: TrueNASScrubOverdue
+          annotations:
+            summary: "TrueNAS pool {{ $labels.pool }} has not been scrubbed in 40 days."
+            description: >-
+              The last scrub of {{ $labels.pool }} finished {{ $value |
+              humanizeDuration }} ago. Check its scrub task on spike.
+          expr: |
+            time() - truenas_pool_scan_end_timestamp_seconds{function="SCRUB"} > 40 * 86400
+          for: 1h
+          labels:
+            severity: warning
+            source: truenas
+
+        - alert: TrueNASDiskHot
+          annotations:
+            summary: "TrueNAS disk {{ $labels.disk }} is over 50°C."
+            description: >-
+              {{ $labels.disk }} (serial {{ $labels.serial }}) is at {{ $value }}°C.
+          expr: |
+            truenas_disk_temperature_celsius > 50
+          for: 30m
+          labels:
+            severity: warning
+
+        - alert: TrueNASSeriousAlert
+          annotations:
+            summary: "TrueNAS (spike) raised a {{ $labels.class }} alert."
+            description: >-
+              TrueNAS has a {{ $labels.level }} alert of its own. SMART failures
+              arrive this way. Read it on spike, under the bell icon.
+          expr: |
+            truenas_alerts_by_class{level=~"CRITICAL|ALERT|EMERGENCY"} > 0
+          for: 5m
+          labels:
+            severity: critical
+
+        - alert: TrueNASAlert
+          annotations:
+            summary: "TrueNAS (spike) raised a {{ $labels.class }} alert."
+            description: >-
+              TrueNAS has a {{ $labels.level }} alert of its own. Read or dismiss it
+              on spike, under the bell icon.
+          expr: |
+            truenas_alerts_by_class{level=~"WARNING|ERROR"} > 0
+          for: 1h
+          labels:
+            severity: warning
+            source: truenas
+
+        - alert: TrueNASTaskFailed
+          annotations:
+            summary: "TrueNAS task {{ $labels.name }} failed."
+            description: >-
+              The last run of the {{ $labels.kind }} task {{ $labels.name }} failed.
+              See Data Protection on spike.
+          expr: |
+            truenas_task_last_run_failed == 1
+          for: 15m
+          labels:
+            severity: warning
+
+        - alert: TrueNASUpdateAvailable
+          annotations:
+            summary: "A TrueNAS update is available for spike."
+            description: >-
+              Install it on spike under System > Update. Every share goes offline
+              while it restarts.
+          expr: |
+            truenas_update_available == 1
+          for: 1h
+          labels:
+            severity: warning
+            source: truenas
+
+        - alert: TrueNASUpdateCheckFailed
+          annotations:
+            summary: "TrueNAS (spike) cannot check for updates."
+            description: >-
+              The update check has failed for a day, so TrueNASUpdateAvailable cannot
+              fire.
+          expr: |
+            truenas_update_check_failed == 1
+          for: 1d
+          labels:
+            severity: warning
+            source: truenas
+
+        - alert: TrueNASApiKeyExpiring
+          annotations:
+            summary: "The TrueNAS exporter's API key expires within two weeks."
+            description: >-
+              It stops working in {{ $value | humanizeDuration }}.
+              docs/runbooks/truenas-exporter.md has the steps to replace it.
+          expr: |
+            truenas_api_key_expiry_timestamp_seconds - time() < 14 * 86400
+          for: 1h
+          labels:
+            severity: warning
+            source: truenas

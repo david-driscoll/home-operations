@@ -24,5 +24,6 @@ resources:
   - ./priority-class/ks.yaml
   - ./silences/ks.yaml
   - ./speedtest-exporter/ks.yaml
+  - ./truenas-exporter/ks.yaml
   - ./unpoller/ks.yaml
   - ./tempo/ks.yaml

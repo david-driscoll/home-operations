@@ -1,0 +1,92 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# https://github.com/katbyte/truenas-exporter: reads spike (the TrueNAS VM)
+# over its API and serves truenas_* metrics. Nothing runs on the NAS. The VM's
+# own processor and memory use are in pve_*, from the Proxmox exporter.
+#
+# It asks only read-only methods and polls on its own schedule (update check
+# every 4 hours), so a scrape never waits on the NAS.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app truenas-exporter
+spec:
+  maxHistory: 2
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    controllers:
+      truenas-exporter:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          automountServiceAccountToken: false
+          # Kubernetes would otherwise add TRUENAS_EXPORTER_* variables for the
+          # Service, which share the prefix this program reads its settings by.
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile: { type: RuntimeDefault }
+        containers:
+          app:
+            image:
+              repository: ghcr.io/katbyte/truenas-exporter
+              tag: v0.4.0@sha256:daa9e5f4ad7b48c59530e145fd4af2058a18520c69317ec61ab51d4a41a888cc
+            env:
+              TZ: ${TIMEZONE}
+              TRUENAS_EXPORTER_LISTEN: ":9089"
+              TRUENAS_EXPORTER_LOG: INFO
+            envFrom:
+              - secretRef:
+                  name: *app
+            probes:
+              # /healthz says the program is up, not that the NAS answers;
+              # TrueNASNotAnswering covers that.
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: &port 9089
+                  periodSeconds: 30
+                  timeoutSeconds: 3
+              readiness: *probe
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+    service:
+      app:
+        controller: *app
+        ports:
+          metrics:
+            port: *port
+    serviceMonitor:
+      app:
+        serviceName: *app
+        endpoints:
+          - port: metrics
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s

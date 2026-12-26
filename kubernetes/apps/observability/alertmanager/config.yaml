@@ -45,6 +45,9 @@ spec:
       #   * PatchMon (`source: patchmon`, equestria/utils/patchmon/
       #     prometheusrule.yaml and thanos/resources/ruler.yml) -- pending
       #     updates, reboots and hosts that stopped reporting.
+      #   * TrueNAS (`source: truenas`, ../truenas-exporter/prometheusrule.yaml)
+      #     -- updates, a filling pool and an overdue scrub. A failing pool or
+      #     disk carries no source and is loud.
       # Falco Critical and above, and both tools' own health alerts (severity
       # critical), still fall through to `pushover`.
       - receiver: pushover-quiet
@@ -53,7 +56,7 @@ spec:
             value: warning
             matchType: '='
           - name: source
-            value: falco|trivy|patchmon
+            value: falco|trivy|patchmon|truenas
             matchType: "=~"
       - receiver: pushover
         continue: true
