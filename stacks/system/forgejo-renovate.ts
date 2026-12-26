@@ -48,7 +48,6 @@
 
 import { createHash } from "node:crypto";
 import { adminGetAllOrgs, repoSearch } from "@llamaduck/forgejo-ts";
-import { createClient, createConfig } from "@llamaduck/forgejo-ts/client";
 import * as forgejo from "@pulumi/forgejo";
 import * as pulumi from "@pulumi/pulumi";
 import { ComponentResource, type ComponentResourceOptions } from "@pulumi/pulumi";
@@ -58,6 +57,7 @@ import * as vault from "@pulumi/vault";
 import { baoKvSecret, baoProvenance } from "components/bao.ts";
 import type { GlobalResources } from "components/globals.ts";
 import { awaitOutput } from "components/helpers.ts";
+import { createForgejoAdminClient } from "./forgejo-admin-client.ts";
 
 /**
  * The token's scopes, and what each one is for. Renovate's Forgejo platform
@@ -214,25 +214,19 @@ async function forgejoAdminClient(globals: GlobalResources) {
     throw new Error("clusters/equestria/apps/forgejo/credentials is missing `username` or `password` — the Forgejo admin API cannot be reached, so repository access cannot be reconciled.");
   }
 
-  return createClient(
-    createConfig({
-      // `/api/v1` BELONGS IN THE baseURL. The generated operations contribute
-      // only the tail (`/admin/orgs`, `/repos/search`), and the SDK's own
-      // default client is `https://swagger.json/api/v1` -- so a baseURL without
-      // it sends every call to Forgejo's WEB UI instead of its API.
-      //
-      // That failure is not a 404. `/admin/orgs` is a real web route, and an
-      // Authorization header is not a web session, so Forgejo answers 200 with
-      // the login page: `throwOnError` sees success, and the first thing to
-      // touch the body dies with `.map is not a function` on a string of HTML.
-      baseURL: `https://git.${domain}/api/v1`,
-      headers: {
-        // `token <...>` is what an API token would use; basic auth is what
-        // Forgejo requires for the admin routes this reaches.
-        Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`,
-      },
-    }),
-  );
+  // `/api/v1` BELONGS IN THE baseURL. The generated operations contribute
+  // only the tail (`/admin/orgs`, `/repos/search`), and the SDK's own
+  // default client is `https://swagger.json/api/v1` -- so a baseURL without
+  // it sends every call to Forgejo's WEB UI instead of its API.
+  //
+  // That failure is not a 404. `/admin/orgs` is a real web route, and an
+  // Authorization header is not a web session, so Forgejo answers 200 with
+  // the login page: `throwOnError` sees success, and the first thing to
+  // touch the body dies with `.map is not a function` on a string of HTML.
+  //
+  // The client rethrows every failed call without its headers; see
+  // ./forgejo-admin-client.ts for why that matters here.
+  return createForgejoAdminClient(`https://git.${domain}/api/v1`, username, password);
 }
 
 /**
