@@ -28,6 +28,7 @@ import { type PostgresTenantDeclaration, type PostgresTenantResources, parseData
 import type { GlobalResources } from "./globals.ts";
 import { getContainerHostnames } from "./helpers.ts";
 import { runCommunityScriptLxc } from "./lxc.ts";
+import { installPatchmonAgent } from "./patchmon.ts";
 import type { ProxmoxHost } from "./ProxmoxHost.ts";
 import { StandardDns } from "./StandardDns.ts";
 import type { ClusterDefinition, PasswordDefinition, SshKeyDefinition } from "./store/index.ts";
@@ -515,16 +516,20 @@ export class DockgeLxc extends ComponentResource {
     // fallback id left another orphaned /var/log/journal/<id> behind (11 GB on
     // celestia). md5 of the name keeps it stable and unique per host.
     const machineId = hash("md5", name, "hex");
-    keyWrites.push(
-      copyFileToRemote(`${name}-machine-id`, {
-        connection: this.remoteConnection,
-        remotePath: "/etc/machine-id",
-        content: `${machineId}\n`,
-        parent: this.dockerParent,
-        dependsOn: [ensureKeysDir],
-        triggers: [dailyTrigger],
-      }),
-    );
+    const machineIdFile = copyFileToRemote(`${name}-machine-id`, {
+      connection: this.remoteConnection,
+      remotePath: "/etc/machine-id",
+      content: `${machineId}\n`,
+      parent: this.dockerParent,
+      dependsOn: [ensureKeysDir],
+      triggers: [dailyTrigger],
+    });
+    keyWrites.push(machineIdFile);
+
+    // PatchMon records /etc/machine-id at enrollment and only re-issues lost
+    // credentials to the same id, so the stable one has to be in place first.
+    // Deliberately not in `this.resources`: the stacks do not wait for it.
+    installPatchmonAgent(`${name}-patchmon-agent`, { globals: args.globals, connection: this.remoteConnection, friendlyName: name }, mergeOptions(cro, { dependsOn: [machineIdFile] }));
 
     // Set restrictive permissions on the keys (re-applied whenever key files change)
     keyWrites.push(
