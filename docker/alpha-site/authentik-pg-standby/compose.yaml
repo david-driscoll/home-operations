@@ -15,7 +15,7 @@
 services:
   authentik-pg-standby:
     # SAME MAJOR, SAME DISTRO as authentik-pg's
-    # ghcr.io/cloudnative-pg/postgresql:18.6-standard-bookworm
+    # ghcr.io/cloudnative-pg/postgresql:18.7-standard-bookworm
     # (kubernetes/apps/stargate-command/authentik/resources/postgres-values.yaml):
     #   - physical replication cannot cross a major version at all;
     #   - Debian bookworm glibc on both sides, so even libc collations agree

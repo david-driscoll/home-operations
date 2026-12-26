@@ -26,7 +26,7 @@ deploy-time secret resolver would expand.
 | GitHub          | Yes — step P5 merges a commit                                                      |
 
 ```sh
-pi$ PGIMG='postgres:18.6-bookworm@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af'
+pi$ PGIMG='postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0'
 ```
 
 ---
