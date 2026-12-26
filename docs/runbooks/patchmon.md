@@ -1,9 +1,10 @@
 # PatchMon
 
 Linux patch monitoring. The server runs in `equestria`
-(`kubernetes/apps/equestria/utils/patchmon`); every Proxmox host gets an agent
-from `ProxmoxHost` (`components/patchmon.ts`), so a new host is enrolled by the
-same `pulumi up` that creates it.
+(`kubernetes/apps/equestria/utils/patchmon`); every Proxmox host and every
+Dockge LXC gets an agent from `ProxmoxHost` / `DockgeLxc`
+(`components/patchmon.ts`), so a new one is enrolled by the same `pulumi up`
+that creates it.
 
 | | |
 | --- | --- |
@@ -75,6 +76,8 @@ Do it once; it covers every host from then on.
 1. Optional: create a host group (e.g. `Proxmox`) under Host Groups.
 2. Settings -> Integrations -> Auto-Enrollment & API -> new token. Type
    **direct-host**. Default host group: the one above.
+   It applies to every host the token enrolls, so the Dockge LXCs land in it
+   too. Move them in the UI if you want a separate group.
    - Leave **Allowed IP ranges** empty. I have not checked which source address
      PatchMon sees after the tailnet ingress proxy and Traefik.
 3. Copy the secret. It is shown once.
@@ -94,11 +97,11 @@ Each `<host>-patchmon-agent` command runs a no-op until the token exists.
 Writing the token changes the command's stdin, so the next run of each
 Proxmox-owning stack enrolls its hosts. `pulumi preview` shows them as updates:
 
-| Stack | Hosts |
-| --- | --- |
-| `home-operations` (`stacks/home`) | twilight-sparkle, celestia, alpha-site |
-| `ocracoke` | skystar |
-| `gulf-of-mexico` | luna |
+| Stack | Proxmox hosts | Dockge LXCs |
+| --- | --- | --- |
+| `home-operations` (`stacks/home`) | twilight-sparkle, celestia, alpha-site | celestia-dockge, alpha-site-dockge |
+| `ocracoke` | skystar | skystar-dockge |
+| `gulf-of-mexico` | luna | luna-dockge |
 
 All three are operator-managed. (`ocracoke` is commented out of
 `kubernetes/apps/pulumi/kustomization.yaml` whenever skystar is offline.) Nudge
@@ -108,6 +111,24 @@ or run `pulumi up` locally. Each command logs `patchmon: enrolled <host>`, and
 the host appears in the UI with its first agent report. The operator stacks do
 not notice an OpenBao write on their own (`resyncFrequencySeconds: 86400`),
 which is why the nudge is needed.
+
+### 6. Turn on Docker for each Dockge LXC
+
+Enrollment always creates a host with the Docker integration off. Once an LXC
+is listed, in PatchMon:
+
+1. Hosts -> `<host>-dockge` -> Integrations -> set **Docker** to Enabled.
+2. Click **Apply** in the page header. The toggle alone only stores a pending
+   change, and Apply needs the agent to be connected.
+
+The setting lives in PatchMon's database, and only a logged-in session can
+change it: neither the enrollment token nor PatchMon's scoped API can. Do not
+set `integrations.docker` in `/etc/patchmon/config.yml` instead. The agent
+copies the server's value over it every time it starts.
+
+The agent then reports containers, images, volumes and networks, and asks each
+image's registry for a newer digest behind the same tag every 6 hours. It never
+pulls an image.
 
 ## How enrollment works
 
@@ -144,10 +165,10 @@ host. To force a re-check on one host:
 
 ## Not covered
 
-- **LXC containers.** PatchMon's `proxmox-lxc` integration enrolls every
-  running container on a node via `pct exec`. It is a separate token type, and
-  it would overlap with the Dockge and PBS LXCs that Pulumi already manages.
-  `installPatchmonAgent()` takes any SSH connection, so wiring it into
-  `DockgeLxc` is the direct route if that is wanted.
+- **Other LXC containers** (PBS, for example). `installPatchmonAgent()` takes any
+  SSH connection, so call it where the container is defined. PatchMon's own
+  `proxmox-lxc` integration enrolls every running container on a node via
+  `pct exec`; do not use it here, because it overlaps with the Dockge LXCs that
+  Pulumi already enrolls.
 - **Decommissioning.** Removing a host from Pulumi does not remove it from
   PatchMon. Delete it in the UI.
