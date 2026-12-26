@@ -1,0 +1,102 @@
+---
+# PatchMon exports no Prometheus metrics (PatchMon/PatchMon#815 is still open),
+# so the `metrics` sidecar in ../helmrelease.yaml reads them from its database.
+# The alerts are in ../prometheusrule.yaml.
+#
+# The schema is PatchMon's own and can change with an upgrade. A query that
+# stops working drops its metrics, and PatchMonMetricsMissing covers the rest.
+#
+# The host label is `host`, PatchMon's friendly name, which is the Pulumi
+# resource name (components/patchmon.ts). Timestamps are stored as UTC in
+# columns without a time zone.
+global:
+  scrape_timeout: 10s
+  scrape_timeout_offset: 500ms
+  # Agents report hourly, so there is nothing to gain from querying per scrape.
+  min_interval: 1m
+  max_connections: 1
+  max_idle_connections: 1
+
+target:
+  name: patchmon
+  # Required to parse, but a placeholder: SQLEXPORTER_TARGET_DSN replaces it.
+  data_source_name: postgresql://set-by-environment
+  collectors: [patchmon]
+
+collectors:
+  - collector_name: patchmon
+    metrics:
+      - metric_name: patchmon_host_last_report_timestamp_seconds
+        type: gauge
+        help: When the host's agent last reported to PatchMon.
+        key_labels: [host]
+        values: [last_report]
+        query_ref: hosts
+      - metric_name: patchmon_host_needs_reboot
+        type: gauge
+        help: 1 if the host has to reboot to finish applying updates.
+        key_labels: [host]
+        values: [needs_reboot]
+        query_ref: hosts
+      - metric_name: patchmon_host_docker_enabled
+        type: gauge
+        help: 1 if PatchMon's Docker integration is on for the host.
+        key_labels: [host]
+        values: [docker_enabled]
+        query_ref: hosts
+      - metric_name: patchmon_host_packages_pending
+        type: gauge
+        help: Packages with an update available.
+        key_labels: [host]
+        values: [pending]
+        query_ref: packages
+      - metric_name: patchmon_host_security_packages_pending
+        type: gauge
+        help: Packages with a security update available.
+        key_labels: [host]
+        values: [security]
+        query_ref: packages
+      - metric_name: patchmon_host_last_patch_run_success
+        type: gauge
+        help: 1 if the last patch run that finished on the host succeeded, 0 if it failed.
+        key_labels: [host]
+        values: [success]
+        query_ref: patch_runs
+      - metric_name: patchmon_host_last_patch_run_timestamp_seconds
+        type: gauge
+        help: When the last patch run that finished on the host ended.
+        key_labels: [host]
+        values: [finished]
+        query_ref: patch_runs
+
+    queries:
+      # Grouped by name because friendly_name is not unique, and a duplicate
+      # series would fail the whole scrape.
+      - query_name: hosts
+        query: |
+          SELECT friendly_name AS host,
+                 extract(epoch FROM max(last_update) AT TIME ZONE 'UTC')::float8 AS last_report,
+                 max(coalesce(needs_reboot, false)::int) AS needs_reboot,
+                 max(docker_enabled::int) AS docker_enabled
+          FROM hosts
+          GROUP BY friendly_name
+      - query_name: packages
+        query: |
+          SELECT h.friendly_name AS host,
+                 count(*) FILTER (WHERE p.needs_update) AS pending,
+                 count(*) FILTER (WHERE p.needs_update AND p.is_security_update) AS security
+          FROM hosts h
+          JOIN host_packages p ON p.host_id = h.id
+          GROUP BY h.friendly_name
+      - query_name: patch_runs
+        query: |
+          SELECT DISTINCT ON (h.friendly_name)
+                 h.friendly_name AS host,
+                 (r.status = 'completed')::int AS success,
+                 extract(epoch FROM r.completed_at AT TIME ZONE 'UTC')::float8 AS finished
+          FROM patch_runs r
+          JOIN hosts h ON h.id = r.host_id
+          WHERE r.status IN ('completed', 'failed')
+            AND NOT r.dry_run
+            AND r.completed_at IS NOT NULL
+          ORDER BY h.friendly_name, r.completed_at DESC

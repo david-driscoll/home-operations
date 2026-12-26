@@ -168,6 +168,34 @@ spec:
                 # The image sets GOMEMLIMIT=256MiB; this leaves headroom over
                 # the Go heap for goroutine stacks and the embedded assets.
                 memory: 512Mi
+          # PatchMon has no /metrics, so this turns its database into patchmon_*
+          # metrics (./resources/sql-exporter.yml) for ./prometheusrule.yaml.
+          # No probes on purpose: a broken exporter must not make the server
+          # unready. PatchMonMetricsMissing reports it instead.
+          metrics:
+            image:
+              repository: docker.io/burningalchemist/sql_exporter
+              tag: 0.25.1@sha256:21cf06c86f50b742ba43e2230d7c7f01c528a730ac8ce144cc0e007c3f43c83c
+              pullPolicy: IfNotPresent
+            args:
+              - -config.file=/etc/sql_exporter/sql-exporter.yml
+            env:
+              SQLEXPORTER_TARGET_DSN:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-env
+                    key: DATABASE_URL
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
 
     defaultPodOptions:
       securityContext:
@@ -189,6 +217,14 @@ spec:
         type: emptyDir
         globalMounts:
           - path: /tmp
+      metrics-config:
+        type: configMap
+        name: patchmon-metrics
+        advancedMounts:
+          *app :
+            metrics:
+              - path: /etc/sql_exporter
+                readOnly: true
 
     service:
       *app :
@@ -197,6 +233,8 @@ spec:
         ports:
           http:
             port: *port
+          metrics:
+            port: 9399
 
     route:
       internal:

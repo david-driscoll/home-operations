@@ -87,6 +87,35 @@ groups:
         for: 10m
         labels:
           severity: warning
+  # Every Proxmox host and Dockge LXC should be in PatchMon (components/
+  # patchmon.ts enrolls them). Here because pve_* arrives from the Dockge hosts
+  # by remote-write only; the other PatchMon alerts are in
+  # equestria/utils/patchmon/prometheusrule.yaml. alpha-site's LXC is named
+  # `dockge-as` in Proxmox and `alpha-site-dockge` in PatchMon. The last line
+  # keeps this quiet when PatchMon's own metrics are missing.
+  - name: patchmon-coverage
+    rules:
+      - alert: PatchMonHostNotEnrolled
+        annotations:
+          summary: "{{ $labels.host }} is not enrolled in PatchMon."
+          description: >-
+            Proxmox knows {{ $labels.host }} but PatchMon does not list it, so its updates are not
+            tracked. Look for a failed <name>-patchmon-agent command in the Pulumi stack that owns it
+            (docs/runbooks/patchmon.md).
+        expr: |
+          (
+            group by (host) (label_replace(pve_node_info{name!=""}, "host", "$1", "name", "(.+)"))
+              or
+            group by (host) (label_replace(pve_guest_info{type="lxc", name=~".+-dockge"}, "host", "$1", "name", "(.+)"))
+              or
+            group by (host) (label_replace(pve_guest_info{type="lxc", name="dockge-as"}, "host", "alpha-site-dockge", "name", ".*"))
+          )
+            unless on (host) group by (host) (patchmon_host_last_report_timestamp_seconds)
+            and on () group (patchmon_host_last_report_timestamp_seconds)
+        for: 2h
+        labels:
+          severity: warning
+          source: patchmon
   # The netbird-edge hosts' metrics (components/netbird/metrics.ts) arrive by
   # remote-write only, so the in-cluster Prometheus never sees them and the
   # rule lives here. Every Azure host runs a relay whatever its lease, so the
