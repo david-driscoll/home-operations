@@ -28,7 +28,8 @@ set -eu
 
 interval="${POSTGRES_DUMP_INTERVAL_SECONDS:-86400}"
 keep_days="${POSTGRES_DUMP_KEEP_DAYS:-14}"
-out_dir=/dumps
+wait_limit="${POSTGRES_DUMP_WAIT_SECONDS:-600}"
+out_dir="${POSTGRES_DUMP_DIR:-/dumps}"
 
 # Last-cycle result, as `<epoch> <ok|failed>`. Read by the container
 # healthcheck in compose.yaml, and readable straight off the host when
@@ -67,7 +68,25 @@ report() {
     || echo "[backup] WARN: could not report success=$1 to uptime" >&2
 }
 
+# compose's depends_on makes this container wait for a healthy server on a
+# deploy, but dockerd ignores it when it restarts containers at boot. The first
+# cycle then ran before the server was up, failed, and slept a whole interval.
+# Bounded: past the limit the cycle runs anyway, fails, and is reported.
+wait_for_server() {
+  waited=0
+  until pg_isready -q -d postgres -t 5; do
+    if [ "$waited" -ge "$wait_limit" ]; then
+      echo "[backup] ERROR: server still not ready after ${wait_limit}s" >&2
+      return 0
+    fi
+    [ "$waited" -gt 0 ] || echo "[backup] waiting for the server, up to ${wait_limit}s"
+    sleep 5
+    waited=$((waited + 5))
+  done
+}
+
 while true; do
+  wait_for_server
   stamp=$(date +%Y%m%dT%H%M%S)
   failures=0
 

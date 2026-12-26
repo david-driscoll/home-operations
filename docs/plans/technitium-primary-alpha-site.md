@@ -55,6 +55,10 @@ Raspberry Pi 4 Dockge LXC at 10.10.10.9, to primary, and to put a stable alias,
   - `deployStacks` doesn't default variables, so Alpha Site must get `false` before any file uses it.
 - **containerboot** (tailscale v1.106.6 source, `cmd/containerboot/`):
   - It reads `TS_SERVE_CONFIG` straight into `ipn.ServeConfig`, `Services` included (`serve.go:183-205`). It **auto-advertises** every service in that config (`TS_EXPERIMENTAL_SERVICE_AUTO_ADVERTISEMENT`, default `true`, `main.go:181-183`). The advertising that takes effect runs on each netmap notify (`main.go:1004-1015`).
+    - **Correction (2026-12-26):** not after a restart. That step runs while the config is still
+      empty, and applying the file then skips it (`serve.go`, `watchServeConfigChanges`), so a
+      clean restart leaves the service unadvertised.
+      `docker/_common/technitium/ts-entrypoint.sh` advertises it on every start.
   - It watches the file's **parent directory** (fsnotify, with a 5 s ticker fallback, `serve.go:43-55`) and re-applies the config when it changes.
   - An empty or missing file is **skipped**: nothing changes (`serve.go:90-94`). Writing `{}` removes the handlers but **leaves the `AdvertiseServices` pref set** (`serve.go:133-135`). Only a graceful stop, or `tailscale serve drain|clear svc:<name>`, un-advertises the service.
   - `${TS_CERT_DOMAIN}` expands to the **node's** own name, not the service's (`main.go:945-957`). A service's Web key must be the literal `dns-primary.<tailnet>:53443`.
