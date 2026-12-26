@@ -48,9 +48,9 @@
     "semantic_hash": "86780424a59e7f0778c701439c23ca63"
   },
   "components/BackupPlanDirector.ts": {
-    "mtime": 1796699089.6384358,
-    "seen": 1798322904.587797,
-    "ast_hash": "7ba7c868440c369cf979b1fbbb71edee",
+    "mtime": 1798322909.2112832,
+    "seen": 1798322970.147077,
+    "ast_hash": "0676a1f5003c19d5c838ec9f049a7939",
     "semantic_hash": ""
   },
   "components/BackupPlanOrchestrator.ts": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "components/DockgeLxc.ts": {
-    "mtime": 1797303645.6029081,
-    "seen": 1798322904.5878,
-    "ast_hash": "c632a711ca5fae0dfe7956549ab50af6",
+    "mtime": 1798322909.2130845,
+    "seen": 1798322970.1470988,
+    "ast_hash": "769d11ae94e0e853f019e019eb5b9a39",
     "semantic_hash": ""
   },
   "components/ProxmoxHost.ts": {
@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "components/constants.ts": {
-    "mtime": 1796699089.6418853,
-    "seen": 1798322904.587838,
-    "ast_hash": "88f6fad207bf7df19e81000563420ded",
+    "mtime": 1798322909.2149808,
+    "seen": 1798322970.1476889,
+    "ast_hash": "5cf50e064e8fa34dc3c10c23ec89dc9a",
     "semantic_hash": ""
   },
   "components/dockerStackBackups.ts": {
@@ -216,9 +216,9 @@
     "semantic_hash": "0ffd194be9edd9f5d5b6a922e6dce6e2"
   },
   "components/globals.ts": {
-    "mtime": 1797659152.9393344,
-    "seen": 1798322904.5878541,
-    "ast_hash": "e558e8479a4066fe9119df9d0597b1e8",
+    "mtime": 1798322909.2167594,
+    "seen": 1798322970.1479208,
+    "ast_hash": "a558554a39741957b223d049876566a9",
     "semantic_hash": ""
   },
   "components/helpers.ts": {
@@ -366,9 +366,9 @@
     "semantic_hash": "0dad0a10ad7ab573e9a3090997193012"
   },
   "docker/_common/backups/Playground.cs": {
-    "mtime": 1797303645.604677,
-    "seen": 1798322904.587957,
-    "ast_hash": "c788347719d5abe12ea96288db23c572",
+    "mtime": 1798322909.2211998,
+    "seen": 1798322970.1496909,
+    "ast_hash": "0f2b6f8487d10bbe1a24252a092f615f",
     "semantic_hash": ""
   },
   "docker/_common/backups/init.sh": {
@@ -378,9 +378,9 @@
     "semantic_hash": "395ffa65078d05af22e45820148ab883"
   },
   "docker/_common/postgres/backup.sh": {
-    "mtime": 1796699089.656742,
-    "seen": 1798322904.587975,
-    "ast_hash": "a9c5317256447fb200c7cd7f17c549c6",
+    "mtime": 1798322909.222137,
+    "seen": 1798322970.1499798,
+    "ast_hash": "666997d48f6f5b96462add348e383100",
     "semantic_hash": ""
   },
   "docker/_common/postgres/init.sh": {
@@ -402,9 +402,9 @@
     "semantic_hash": "a59f069978424db39dc8a2aa7fc1d04a"
   },
   "docker/alpha-site/bao-standby/config/config.hcl": {
-    "mtime": 1786205141.832135,
-    "seen": 1798001646.742665,
-    "ast_hash": "",
+    "mtime": 1796699089.662223,
+    "seen": 1798323239.266743,
+    "ast_hash": "1154f6f2350daf5e30ee97e714603823",
     "semantic_hash": ""
   },
   "docker/alpha-site/bao-standby/restore.sh": {
@@ -414,9 +414,9 @@
     "semantic_hash": ""
   },
   "docker/alpha-site/bao-transit/config/config.hcl": {
-    "mtime": 1790690064.2319622,
-    "seen": 1798001646.742668,
-    "ast_hash": "",
+    "mtime": 1796699089.6627123,
+    "seen": 1798323239.266747,
+    "ast_hash": "f50b96e852f99071f9016f302a716ad0",
     "semantic_hash": ""
   },
   "docker/alpha-site/pecron-monitor/exporter/pecron_exporter.py": {
@@ -2658,9 +2658,9 @@
     "semantic_hash": ""
   },
   "stacks/gulf-of-mexico/index.ts": {
-    "mtime": 1796699090.0200143,
-    "seen": 1798322904.59114,
-    "ast_hash": "967664def6dd3cc22e90928eeb8ea7fa",
+    "mtime": 1798322909.359215,
+    "seen": 1798322970.202532,
+    "ast_hash": "03e900dc50f907d9aa1bcc98ce681e54",
     "semantic_hash": ""
   },
   "stacks/gulf-of-mexico/package.json": {
@@ -2676,9 +2676,9 @@
     "semantic_hash": ""
   },
   "stacks/home/index.ts": {
-    "mtime": 1796699090.0205424,
-    "seen": 1798322904.591145,
-    "ast_hash": "d82b6e2ba859b9f941aed9e33f453de6",
+    "mtime": 1798322909.359496,
+    "seen": 1798322970.2026172,
+    "ast_hash": "0ea8c75336a95eccfb8824b013fa74e9",
     "semantic_hash": ""
   },
   "stacks/home/package.json": {
@@ -2712,9 +2712,9 @@
     "semantic_hash": ""
   },
   "stacks/system/forgejo-renovate.ts": {
-    "mtime": 1796699090.0263221,
-    "seen": 1798322904.591202,
-    "ast_hash": "ff1ce4fb2cfc99bee9ce9abba6ae349a",
+    "mtime": 1798322909.3612673,
+    "seen": 1798322970.203597,
+    "ast_hash": "913e7d596aa9da3c027d035dc6192954",
     "semantic_hash": ""
   },
   "stacks/system/index.ts": {
@@ -2742,15 +2742,15 @@
     "semantic_hash": ""
   },
   "stacks/unifi-network/acl-manager.ts": {
-    "mtime": 1796699090.0278616,
-    "seen": 1798322904.5912151,
-    "ast_hash": "7c0af052c1be3647856359f99871332e",
+    "mtime": 1798322909.3615901,
+    "seen": 1798322970.203843,
+    "ast_hash": "1d2ac4ce3917f26fadfd635a4f7c90ee",
     "semantic_hash": ""
   },
   "stacks/unifi-network/index.ts": {
-    "mtime": 1796699090.0281143,
-    "seen": 1798322904.591218,
-    "ast_hash": "d98f81cea45f3484b3f0f9857195ced8",
+    "mtime": 1798322909.3618276,
+    "seen": 1798322970.203883,
+    "ast_hash": "f843aadb2bcf9539788d07b41a8b3f81",
     "semantic_hash": ""
   },
   "stacks/unifi-network/local-dns.ts": {
@@ -2766,15 +2766,15 @@
     "semantic_hash": ""
   },
   "stacks/unifi-network/tailscale-drop-firewall-rule.ts": {
-    "mtime": 1796699090.029244,
-    "seen": 1798322904.591228,
-    "ast_hash": "c088ce44a14fc86c763513cd4ec20db6",
+    "mtime": 1798322909.362739,
+    "seen": 1798322970.204031,
+    "ast_hash": "1a915012310b2154d051dd2dce313e59",
     "semantic_hash": ""
   },
   "stacks/unifi-network/technitium-zone.ts": {
-    "mtime": 1796699090.029552,
-    "seen": 1798322904.5912309,
-    "ast_hash": "8a424eb33f407af9ba322fba8c1f16f6",
+    "mtime": 1798322909.3630948,
+    "seen": 1798322970.204072,
+    "ast_hash": "b61feddad4be22a079b5c965f53513ae",
     "semantic_hash": ""
   },
   "stacks/unifi-network/tsconfig.json": {
@@ -2790,9 +2790,9 @@
     "semantic_hash": ""
   },
   "bootstrap/RUNBOOK.md": {
-    "mtime": 1797972578.0365622,
-    "seen": 1798322904.592392,
-    "ast_hash": "db54da6fa317ad248be03ac9dc8a04af",
+    "mtime": 1798322909.2099113,
+    "seen": 1798322970.230758,
+    "ast_hash": "2c1d13204ddc4eb05d8cf9ee7aabf39a",
     "semantic_hash": ""
   },
   "bootstrap/helmfile.yaml": {
@@ -2868,9 +2868,9 @@
     "semantic_hash": ""
   },
   "docker/_common/authentik-outpost/compose.yaml": {
-    "mtime": 1797659138.746295,
-    "seen": 1798322904.5879529,
-    "ast_hash": "0fffe788a53d19c45a0230741ca0014a",
+    "mtime": 1798322909.2208414,
+    "seen": 1798322970.149624,
+    "ast_hash": "794fc74b17762bc0cf173d31f888ae50",
     "semantic_hash": ""
   },
   "docker/_common/autoheal/compose.yaml": {
@@ -2916,9 +2916,9 @@
     "semantic_hash": ""
   },
   "docker/_common/llama-vulkan/compose.yaml": {
-    "mtime": 1798178808.2912335,
-    "seen": 1798322904.587971,
-    "ast_hash": "439c58dcc5f0ecfd63accf9aab9122c4",
+    "mtime": 1798322909.2215796,
+    "seen": 1798322970.1499321,
+    "ast_hash": "f321fd4106784c032798827a42389e86",
     "semantic_hash": ""
   },
   "docker/_common/openspeedtest/compose.yaml": {
@@ -2940,9 +2940,9 @@
     "semantic_hash": ""
   },
   "docker/_common/prometheus/compose.yaml": {
-    "mtime": 1797485721.5583944,
-    "seen": 1798322904.58798,
-    "ast_hash": "f84345892c944b75d78b30eb8e78655d",
+    "mtime": 1798322909.222473,
+    "seen": 1798322970.150045,
+    "ast_hash": "9234c629d3598dd63d77ba827c57934b",
     "semantic_hash": ""
   },
   "docker/_common/prometheus/config/blackbox.yml": {
@@ -2952,16 +2952,10 @@
     "semantic_hash": "cceb15f3336781cb45ab1fa4f0d85697"
   },
   "docker/_common/prometheus/config/prometheus.yml": {
-    "mtime": 1796699089.6574855,
-    "seen": 1798322904.5879822,
-    "ast_hash": "a1663c96d55fd778cf41aa5953945eb5",
+    "mtime": 1798322909.2226827,
+    "seen": 1798322970.1500711,
+    "ast_hash": "fbb5a33d294a19a5721c359650e34f1c",
     "semantic_hash": ""
-  },
-  "docker/_common/prometheus/config/pve.yml": {
-    "mtime": 1796699089.657545,
-    "seen": 1798322904.5879831,
-    "ast_hash": "ddc420a666c888b65889ef22e114e38f",
-    "semantic_hash": "ddc420a666c888b65889ef22e114e38f"
   },
   "docker/_common/prometheus/config/rules/alerts.yml": {
     "mtime": 1796699089.657681,
@@ -2970,10 +2964,10 @@
     "semantic_hash": ""
   },
   "docker/_common/prometheus/config/rules/proxmox.yml": {
-    "mtime": 1796699089.6579115,
-    "seen": 1798322904.5879848,
-    "ast_hash": "276293b990b74db70bc42558a0d48048",
-    "semantic_hash": "276293b990b74db70bc42558a0d48048"
+    "mtime": 1798322909.22284,
+    "seen": 1798322970.150099,
+    "ast_hash": "e9a72f84a5b4c626505314a42c138e6f",
+    "semantic_hash": ""
   },
   "docker/_common/prometheus/config/rules/watchdog.yml": {
     "mtime": 1796699089.6580663,
@@ -2994,21 +2988,21 @@
     "semantic_hash": ""
   },
   "docker/_common/technitium/compose.yaml": {
-    "mtime": 1797972578.0423582,
-    "seen": 1798322904.587994,
-    "ast_hash": "b592ec33789d14b187e553ba50b8fed6",
+    "mtime": 1798322909.2241726,
+    "seen": 1798322970.150239,
+    "ast_hash": "17a5a5a0f33342edc85438f9f9e30036",
     "semantic_hash": ""
   },
   "docker/_common/technitium/definition.yaml": {
-    "mtime": 1796699089.6589417,
-    "seen": 1798322904.5879948,
-    "ast_hash": "cea56e3c63d7f4b643482f9c245e3696",
-    "semantic_hash": "cea56e3c63d7f4b643482f9c245e3696"
+    "mtime": 1798322909.22431,
+    "seen": 1798322970.1502411,
+    "ast_hash": "9c156529003da6f49c1fd34d19a13b1d",
+    "semantic_hash": ""
   },
   "docker/_common/traefik/compose.yaml": {
-    "mtime": 1797972578.0426865,
-    "seen": 1798322904.587996,
-    "ast_hash": "74178c0a2f556905c293f80d0cdf4e08",
+    "mtime": 1798322909.2250743,
+    "seen": 1798322970.150242,
+    "ast_hash": "43bb6b1f1d9f173d83305af88a792b9d",
     "semantic_hash": ""
   },
   "docker/_common/traefik/config.yaml": {
@@ -3078,10 +3072,10 @@
     "semantic_hash": "5d9dfaa3681ced577700acd34cfec019"
   },
   "docker/alpha-site/pecron-monitor/compose.yaml": {
-    "mtime": 1796699089.6640503,
-    "seen": 1798322904.588025,
-    "ast_hash": "949f70532d74bc7efd4f7cb18c883ea5",
-    "semantic_hash": "949f70532d74bc7efd4f7cb18c883ea5"
+    "mtime": 1798322909.2259655,
+    "seen": 1798322970.150752,
+    "ast_hash": "7e740488e8e0629c7d2bc11c943efeec",
+    "semantic_hash": ""
   },
   "docker/alpha-site/pecron-monitor/config/config.yaml": {
     "mtime": 1796699089.664191,
@@ -3096,10 +3090,10 @@
     "semantic_hash": "2ca9058e04193bfc864373d3e395d762"
   },
   "docker/alpha-site/prometheus/config/scrape/alpha-site.yml": {
-    "mtime": 1796699089.6647894,
-    "seen": 1798322904.588029,
-    "ast_hash": "fe80384e6e164e569cbaedb9f2b170b9",
-    "semantic_hash": "fe80384e6e164e569cbaedb9f2b170b9"
+    "mtime": 1798322909.226123,
+    "seen": 1798322970.15083,
+    "ast_hash": "0ce47538fd912f819a3e77c82dc5e966",
+    "semantic_hash": ""
   },
   "docker/alpha-site/prometheus/config/scrape/pecron.yml": {
     "mtime": 1796699089.6648636,
@@ -3114,10 +3108,10 @@
     "semantic_hash": ""
   },
   "docker/alpha-site/uptime/config/default.yaml": {
-    "mtime": 1796699089.6651485,
-    "seen": 1798322904.588032,
-    "ast_hash": "1d9af9bff852ac16448bb7880037c19b",
-    "semantic_hash": "1d9af9bff852ac16448bb7880037c19b"
+    "mtime": 1798322909.2263556,
+    "seen": 1798322970.15088,
+    "ast_hash": "f1d71091eccd69d08b082309da0d9762",
+    "semantic_hash": ""
   },
   "docker/alpha-site/uptime/config/forgejo-actions.yaml": {
     "mtime": 1796699089.665228,
@@ -3150,9 +3144,9 @@
     "semantic_hash": "f88ae1c110faace1c9a6fc49e3254ef1"
   },
   "docker/celestia/llama-agent/compose.yaml": {
-    "mtime": 1798178808.2941043,
-    "seen": 1798322904.588039,
-    "ast_hash": "6158df365f115af75cf2a8780c75d1a4",
+    "mtime": 1798322909.226504,
+    "seen": 1798322970.150995,
+    "ast_hash": "7574a7dfbded76124b272b51e485a5ad",
     "semantic_hash": ""
   },
   "docker/celestia/llama-agent/definition.yaml": {
@@ -3192,9 +3186,9 @@
     "semantic_hash": ""
   },
   "docker/luna/llama-voice/compose.yaml": {
-    "mtime": 1798178808.294397,
-    "seen": 1798322904.588052,
-    "ast_hash": "29f5bde7c767f1ee1cf26fbd11897ff0",
+    "mtime": 1798322909.226905,
+    "seen": 1798322970.151205,
+    "ast_hash": "d36e7097fb32cd9371ca3740385764ef",
     "semantic_hash": ""
   },
   "docker/luna/llama-voice/definition.yaml": {
@@ -3360,9 +3354,9 @@
     "semantic_hash": ""
   },
   "docs/cluster-consolidation/24-power-states.md": {
-    "mtime": 1797972578.0457163,
-    "seen": 1798322904.592436,
-    "ast_hash": "e6a469c29a68833aa1c4e74618ac2c6a",
+    "mtime": 1798322909.2273402,
+    "seen": 1798322970.231542,
+    "ast_hash": "b0b230a351860c89a4f66b47b11f506b",
     "semantic_hash": ""
   },
   "docs/cluster-consolidation/25-unseal-key-scope.md": {
@@ -3594,9 +3588,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/toolhive-operator/helmrelease.yaml": {
-    "mtime": 1796699089.7588122,
-    "seen": 1798322904.588286,
-    "ast_hash": "5262656d7a1787f4f6c6680a55d7a4df",
+    "mtime": 1798322909.335742,
+    "seen": 1798322970.155267,
+    "ast_hash": "ac6ee65ebb9d22c6dcf7585f19b661a9",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/toolhive-operator/ks.yaml": {
@@ -4146,9 +4140,9 @@
     "semantic_hash": "f6bbe096ef738ad92b6589c4b3c89c8c"
   },
   "kubernetes/apps/coder/renovate/renovatejob.yaml": {
-    "mtime": 1798178808.4271677,
-    "seen": 1798322904.588491,
-    "ast_hash": "de645e3129d949469340f2c332ad465e",
+    "mtime": 1798322909.3383121,
+    "seen": 1798322970.158566,
+    "ast_hash": "a2e984765c1b461b628ca3b478bd4e45",
     "semantic_hash": ""
   },
   "kubernetes/apps/database/kustomization.yaml": {
@@ -4350,9 +4344,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/books/lazylibrarian/helmrelease.yaml": {
-    "mtime": 1798178808.429006,
-    "seen": 1798322904.5886238,
-    "ast_hash": "4d8e244fe1a0e5e1bf30293acf2d4e1e",
+    "mtime": 1798322909.3389516,
+    "seen": 1798322970.160745,
+    "ast_hash": "38f21c12bc163b8cde87a6a12e09e422",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/books/lazylibrarian/ks.yaml": {
@@ -4470,21 +4464,21 @@
     "semantic_hash": "035e21c7a1a35872c5e562ede037c772"
   },
   "kubernetes/apps/equestria/dns/technitium/definition.yaml": {
-    "mtime": 1796699089.787555,
-    "seen": 1798322904.58867,
-    "ast_hash": "f5a0fc01066b0a96bdb6791cd4e42641",
-    "semantic_hash": "f5a0fc01066b0a96bdb6791cd4e42641"
+    "mtime": 1798322909.339855,
+    "seen": 1798322970.161624,
+    "ast_hash": "5b9c0c4d8e60701c0181ef54d30b5e79",
+    "semantic_hash": ""
   },
   "kubernetes/apps/equestria/dns/technitium/externalsecret.yaml": {
-    "mtime": 1796699089.7876358,
-    "seen": 1798322904.588671,
-    "ast_hash": "0a625d722ab7a7b5409d2acb336e1ddf",
+    "mtime": 1798322909.3401408,
+    "seen": 1798322970.1616251,
+    "ast_hash": "4fe460f84ce37b2fd4d4c65354b5cc3e",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/dns/technitium/helmrelease.yaml": {
-    "mtime": 1797972578.0658617,
-    "seen": 1798322904.588672,
-    "ast_hash": "492cc472448256176ea23e4614813bf6",
+    "mtime": 1798322909.340327,
+    "seen": 1798322970.1616268,
+    "ast_hash": "a6ef443e61ad0db29f1a03d965a33139",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/dns/technitium/ks.yaml": {
@@ -4596,9 +4590,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/downloads/qbittorrent/helmrelease.yaml": {
-    "mtime": 1797303645.6199543,
-    "seen": 1798322904.588725,
-    "ast_hash": "c931a9d9b7150b74b64199b6cb2542a0",
+    "mtime": 1798322909.3409853,
+    "seen": 1798322970.162251,
+    "ast_hash": "090e48eaa145b752c7394ea87fc2cf7e",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/downloads/qbittorrent/ks.yaml": {
@@ -4637,34 +4631,10 @@
     "ast_hash": "e9152ca8e8e1280d90c697b5078b8858",
     "semantic_hash": "e9152ca8e8e1280d90c697b5078b8858"
   },
-  "kubernetes/apps/equestria/games/habitica/definition.yaml": {
-    "mtime": 1798178808.4335892,
-    "seen": 1798322904.588794,
-    "ast_hash": "7988c354ff9d5178ecbd76cba13b8fc6",
-    "semantic_hash": ""
-  },
-  "kubernetes/apps/equestria/games/habitica/helmrelease.yaml": {
-    "mtime": 1798178808.4337547,
-    "seen": 1798322904.588795,
-    "ast_hash": "7b8febe2bd08e6c576e9dd09ad4a06a4",
-    "semantic_hash": ""
-  },
-  "kubernetes/apps/equestria/games/habitica/ks.yaml": {
-    "mtime": 1796699089.7922688,
-    "seen": 1798322904.588809,
-    "ast_hash": "f5207b8a8b6161a2eb20052f8ec0dbaf",
-    "semantic_hash": ""
-  },
-  "kubernetes/apps/equestria/games/habitica/kustomization.yaml": {
-    "mtime": 1796699089.7923331,
-    "seen": 1798322904.588811,
-    "ast_hash": "e9152ca8e8e1280d90c697b5078b8858",
-    "semantic_hash": "e9152ca8e8e1280d90c697b5078b8858"
-  },
   "kubernetes/apps/equestria/games/kustomization.yaml": {
-    "mtime": 1796699089.7924082,
-    "seen": 1798322904.588813,
-    "ast_hash": "dbfd00d99fe9e81c45b4ebc10101a42e",
+    "mtime": 1798322909.3416278,
+    "seen": 1798322970.1626382,
+    "ast_hash": "22d1d750747389eec0cf06e02eabab8c",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/games/playerr/definition.yaml": {
@@ -4680,9 +4650,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/games/playerr/helmrelease.yaml": {
-    "mtime": 1797303645.6209166,
-    "seen": 1798322904.588817,
-    "ast_hash": "4a6f6dbe6513bed5dbe223a1c44babe9",
+    "mtime": 1798322909.3423288,
+    "seen": 1798322970.1626902,
+    "ast_hash": "6cbae7a9b618b705b17fd461d38d42ee",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/games/playerr/ks.yaml": {
@@ -4692,10 +4662,10 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/games/playerr/kustomization.yaml": {
-    "mtime": 1796699089.7931042,
-    "seen": 1798322904.588821,
-    "ast_hash": "4808c00b8b2d3a02fc563298859a96c0",
-    "semantic_hash": "4808c00b8b2d3a02fc563298859a96c0"
+    "mtime": 1798322909.3428557,
+    "seen": 1798322970.1627169,
+    "ast_hash": "8627c67df46c1d483919d713f54b0033",
+    "semantic_hash": ""
   },
   "kubernetes/apps/equestria/games/questarr/definition.yaml": {
     "mtime": 1798178808.4342844,
@@ -4842,9 +4812,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/freshrss/helmrelease.yaml": {
-    "mtime": 1797303645.6222131,
-    "seen": 1798322904.588879,
-    "ast_hash": "9a64957eee846961812e445f9fea07a2",
+    "mtime": 1798322909.343369,
+    "seen": 1798322970.163766,
+    "ast_hash": "dd736e54876feac7e565b89f3106f73e",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/freshrss/ks.yaml": {
@@ -4926,8 +4896,8 @@
     "semantic_hash": "be5e01e89d64b93acea3c69411dc0cf7"
   },
   "kubernetes/apps/equestria/home/kustomization.yaml": {
-    "mtime": 1798178828.1319964,
-    "seen": 1798322904.5889359,
+    "mtime": 1798322910.2285879,
+    "seen": 1798322970.164806,
     "ast_hash": "e97f8bfdfa8c4f6cb2a52f6616b15f84",
     "semantic_hash": ""
   },
@@ -4968,9 +4938,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/n8n/helmrelease.yaml": {
-    "mtime": 1798178808.436333,
-    "seen": 1798322904.588953,
-    "ast_hash": "a33046ebd0492732be1237722b29b42e",
+    "mtime": 1798322909.343846,
+    "seen": 1798322970.1650848,
+    "ast_hash": "e5365c443c7379bd396dc6db724452af",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/n8n/ks.yaml": {
@@ -5208,9 +5178,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/windmill/helmrelease.yaml": {
-    "mtime": 1798178808.438688,
-    "seen": 1798322904.5890791,
-    "ast_hash": "c296fe5d8a716d8a4aaecc9cd546597b",
+    "mtime": 1798322909.3444703,
+    "seen": 1798322970.1675231,
+    "ast_hash": "deccfd489ebcb250731fe9dfea8b7136",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/windmill/httproute.yaml": {
@@ -5532,9 +5502,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/radarr/helmrelease.yaml": {
-    "mtime": 1797485721.5825768,
-    "seen": 1798322904.5892758,
-    "ast_hash": "d01cd6fe50a6fd3699ad8cb394398975",
+    "mtime": 1798322909.347031,
+    "seen": 1798322970.17083,
+    "ast_hash": "8b92a946117884aa28b9ca2803de7424",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/radarr/ks.yaml": {
@@ -5640,9 +5610,9 @@
     "semantic_hash": "16853e859e726aeb8a1d755d635f3cb3"
   },
   "kubernetes/apps/equestria/media/stremio/helmrelease.yaml": {
-    "mtime": 1797634781.930383,
-    "seen": 1797654382.915479,
-    "ast_hash": "",
+    "mtime": 1797972578.0829318,
+    "seen": 1798323239.269053,
+    "ast_hash": "5c25f23f404cdac4e522a46429f3890c",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/stremio/ks.yaml": {
@@ -5688,9 +5658,9 @@
     "semantic_hash": "96490c0732330590484267577a0741ef"
   },
   "kubernetes/apps/equestria/media/tdarr/helmrelease.yaml": {
-    "mtime": 1797972578.0832443,
-    "seen": 1798322904.589338,
-    "ast_hash": "58f70338cd89341c1c301a2db6f620cf",
+    "mtime": 1798322909.3478546,
+    "seen": 1798322970.1718998,
+    "ast_hash": "a6995242eaaeb8e07f42e7e383cb6ba9",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/tdarr/ks.yaml": {
@@ -5712,9 +5682,9 @@
     "semantic_hash": "e0db0394ee47d09db94745f494ca4ec0"
   },
   "kubernetes/apps/equestria/pvr/dispatcharr/helmrelease.yaml": {
-    "mtime": 1798178808.4432163,
-    "seen": 1798322904.589358,
-    "ast_hash": "263cde960f149dcb9fe89dbb41933987",
+    "mtime": 1798322909.348134,
+    "seen": 1798322970.172158,
+    "ast_hash": "9f0584ba444a2aaab9b42c4b2a5a2f9e",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/pvr/dispatcharr/ks.yaml": {
@@ -5724,9 +5694,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/pvr/dispatcharr/kustomization.yaml": {
-    "mtime": 1796699089.8329833,
-    "seen": 1798322904.5893602,
-    "ast_hash": "499d03ae43620dbbec05c2ba425b0896",
+    "mtime": 1798322909.348346,
+    "seen": 1798322970.172184,
+    "ast_hash": "ed68d5ea5ccf6d354f06f3b08f212a9b",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/pvr/ecm/definition.yaml": {
@@ -6048,9 +6018,9 @@
     "semantic_hash": "f73385354649e806f7a5f9fd2d389a8a"
   },
   "kubernetes/apps/flux-system/flux-instance/receiver.yaml": {
-    "mtime": 1796699089.8413162,
-    "seen": 1798322904.589479,
-    "ast_hash": "9774b8925952805bdb1003c0482c128c",
+    "mtime": 1798322909.3505805,
+    "seen": 1798322970.1744351,
+    "ast_hash": "2a9d6eea99770b26740dbeaa0bfc70f1",
     "semantic_hash": ""
   },
   "kubernetes/apps/flux-system/flux-operator/definition.yaml": {
@@ -6570,9 +6540,9 @@
     "semantic_hash": "480ec4536056e9f1cee1620ff7e47945"
   },
   "kubernetes/apps/kube-system/features/amd/helmrelease.yaml": {
-    "mtime": 1796699089.8501287,
-    "seen": 1798322904.589597,
-    "ast_hash": "c08f234737c6a2610c331c0f42e745cc",
+    "mtime": 1798322909.3508873,
+    "seen": 1798322970.1766698,
+    "ast_hash": "c833c044d3e104d5cf482c984067bef6",
     "semantic_hash": ""
   },
   "kubernetes/apps/kube-system/features/amd/ks.yaml": {
@@ -7098,9 +7068,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/network/crowdsec-ui/helmrelease.yaml": {
-    "mtime": 1798178808.4454803,
-    "seen": 1798322904.589828,
-    "ast_hash": "d4c9f58401b8affa84113d3e8409b5e1",
+    "mtime": 1798322909.351862,
+    "seen": 1798322970.180931,
+    "ast_hash": "370afc8fbade25085101abc249d35626",
     "semantic_hash": ""
   },
   "kubernetes/apps/network/crowdsec-ui/ks.yaml": {
@@ -7200,9 +7170,9 @@
     "semantic_hash": "558704ef08250229035a66787b6d91ea"
   },
   "kubernetes/apps/network/external-dns/technitium/helmrelease.yaml": {
-    "mtime": 1796699089.8732107,
-    "seen": 1798322904.5898528,
-    "ast_hash": "4cd5f5670d6c1da87e9738d6b55d7423",
+    "mtime": 1798322909.3521297,
+    "seen": 1798322970.181466,
+    "ast_hash": "9571e7a124cd12e13ab92663d063bcd2",
     "semantic_hash": ""
   },
   "kubernetes/apps/network/external-dns/technitium/ks.yaml": {
@@ -7458,9 +7428,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/alertmanager/config.yaml": {
-    "mtime": 1797303645.6426463,
-    "seen": 1798322904.589927,
-    "ast_hash": "ed0dc8b84ff37d358181b19162a73a74",
+    "mtime": 1798322909.3523884,
+    "seen": 1798322970.182942,
+    "ast_hash": "7e311b1038f9f8cacd4f6416d47b20f5",
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/alertmanager/definition.yaml": {
@@ -7680,9 +7650,9 @@
     "semantic_hash": "b24792d039faa6960c705d3a23c28864"
   },
   "kubernetes/apps/observability/grafana/helmrelease.yaml": {
-    "mtime": 1797972578.093357,
-    "seen": 1798322904.589979,
-    "ast_hash": "fa5cb432309378021920fa9a90425094",
+    "mtime": 1798322909.3526673,
+    "seen": 1798322970.1838772,
+    "ast_hash": "141cfc4f62540c185958d149b0b7c36e",
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/grafana/ks.yaml": {
@@ -7728,9 +7698,9 @@
     "semantic_hash": "cc79b222c0395481b0e2875359891fb1"
   },
   "kubernetes/apps/observability/kustomization.yaml": {
-    "mtime": 1796699089.8861651,
-    "seen": 1798322904.589987,
-    "ast_hash": "0e667d762fa18b10d1de9a68b8101275",
+    "mtime": 1798322909.3530357,
+    "seen": 1798322970.184046,
+    "ast_hash": "a4f378aa9f4ee75392d144ce264800f6",
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/loki/definition.yaml": {
@@ -7740,9 +7710,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/loki/helmrelease.yaml": {
-    "mtime": 1798178808.4597692,
-    "seen": 1798322904.5899892,
-    "ast_hash": "1cde324e0a62d4800eeb79a06566b9a6",
+    "mtime": 1798322909.3531888,
+    "seen": 1798322970.184072,
+    "ast_hash": "83a5e5d55864037904e2812586483af7",
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/loki/httproute.yaml": {
@@ -7968,9 +7938,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/thanos/resources/ruler.yml": {
-    "mtime": 1796699089.8910408,
-    "seen": 1798322904.590045,
-    "ast_hash": "ca5fe08513949e50b5d0b5795fcd725a",
+    "mtime": 1798322909.354387,
+    "seen": 1798322970.185141,
+    "ast_hash": "71a6b9e7a7b5ad288380aaeca49ae268",
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/unpoller/dashboards.yaml": {
@@ -7986,9 +7956,9 @@
     "semantic_hash": "2eec07bf0f1582331d69fe00fa667ef8"
   },
   "kubernetes/apps/observability/unpoller/helmrelease.yaml": {
-    "mtime": 1798178808.4628797,
-    "seen": 1798322904.59005,
-    "ast_hash": "e5018f1459747f3eab199a54b3ef3b4e",
+    "mtime": 1798322909.3555105,
+    "seen": 1798322970.185214,
+    "ast_hash": "41ec953963219e5661719dd8c9e01db1",
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/unpoller/ks.yaml": {
@@ -8142,9 +8112,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/pulumi/kustomization.yaml": {
-    "mtime": 1796699089.893956,
-    "seen": 1798322904.59008,
-    "ast_hash": "01a44f6a01e4f2db34b8d94eaa01f010",
+    "mtime": 1798322909.3559825,
+    "seen": 1798322970.185869,
+    "ast_hash": "e6713c76b7551518cf9e2d78f7faa383",
     "semantic_hash": ""
   },
   "kubernetes/apps/pulumi/lock-canceller/cronjob.yaml": {
@@ -8790,9 +8760,9 @@
     "semantic_hash": "a41f11824a25244209bb8971cd922cd7"
   },
   "kubernetes/components/common/templates/resources/kubeconfig-template.yaml": {
-    "mtime": 1786589017.859397,
-    "seen": 1798001646.743739,
-    "ast_hash": "",
+    "mtime": 1796699089.910472,
+    "seen": 1798323239.271679,
+    "ast_hash": "c2ef9194a6504b419b0528702e441fd5",
     "semantic_hash": ""
   },
   "kubernetes/components/failover/fast-node-eviction/kustomization.yaml": {
@@ -8970,9 +8940,9 @@
     "semantic_hash": "aa03a0736095695b953c97ca0a64bdf0"
   },
   "kubernetes/flux/meta/cluster-secrets.sops.yaml": {
-    "mtime": 1798178808.4651964,
-    "seen": 1798322904.5905411,
-    "ast_hash": "de4819fa8dca510e0e237e355c20cd04",
+    "mtime": 1798322909.357188,
+    "seen": 1798322970.1913202,
+    "ast_hash": "e85f55a7b12a213ffbc94714e1b40693",
     "semantic_hash": ""
   },
   "kubernetes/flux/meta/kustomization.yaml": {
@@ -9384,9 +9354,9 @@
     "semantic_hash": "02d8aa3d29e4f33df064515e1f83626d"
   },
   "package.json": {
-    "mtime": 1797303645.652216,
-    "seen": 1798322904.590553,
-    "ast_hash": "3a20e10d1de4c20858ad0d937f334d86",
+    "mtime": 1798322909.3583713,
+    "seen": 1798322970.19153,
+    "ast_hash": "26483760cf1e9530dec55253c4265cee",
     "semantic_hash": ""
   },
   "schemas/authentik/properties.json": {
@@ -9528,9 +9498,9 @@
     "semantic_hash": ""
   },
   "stacks/unifi-network/tailnet-egress.ts": {
-    "mtime": 1796699090.0290015,
-    "seen": 1798322904.591226,
-    "ast_hash": "6e7af8aa60f7c8f60972a2d90cd004c3",
+    "mtime": 1798322909.3625302,
+    "seen": 1798322970.204009,
+    "ast_hash": "cac645f691494ce53e4d777f50604411",
     "semantic_hash": ""
   },
   "tsconfig.json": {
@@ -9618,9 +9588,9 @@
     "semantic_hash": ""
   },
   "CLAUDE.md": {
-    "mtime": 1798178808.2871041,
-    "seen": 1798322904.592389,
-    "ast_hash": "82795fe371807cafabc3cd03dacb006e",
+    "mtime": 1798322909.2074401,
+    "seen": 1798322970.230735,
+    "ast_hash": "766a50562a76a783f357a4ec7664e5a9",
     "semantic_hash": ""
   },
   "Pulumi.home-operations.yaml": {
@@ -9798,9 +9768,9 @@
     "semantic_hash": ""
   },
   "docs/garage-offsite-s3.md": {
-    "mtime": 1796699089.6786082,
-    "seen": 1798322904.5924559,
-    "ast_hash": "1fbb717c95fec3e51f065a8785faac18",
+    "mtime": 1798322909.2276185,
+    "seen": 1798322970.231908,
+    "ast_hash": "629cbd28d08d248e79b6ddc89ae38511",
     "semantic_hash": ""
   },
   "kubernetes/apps/network/traefik/middleware/tailscale-local.yaml": {
@@ -9834,9 +9804,9 @@
     "semantic_hash": "8818b4ddc965d03a589f6271e020cfdb"
   },
   "kubernetes/apps/tailscale-system/services/bootstrap.yaml": {
-    "mtime": 1796699089.9054084,
-    "seen": 1798322904.590208,
-    "ast_hash": "0eb1fcd157da805f7f124a4b20d5f727",
+    "mtime": 1798322909.3569539,
+    "seen": 1798322970.188468,
+    "ast_hash": "8bfdc7f2502f188f0b4a268ec16cff44",
     "semantic_hash": ""
   },
   "kubernetes/components/route/api-key/kustomization.yaml": {
@@ -9894,9 +9864,9 @@
     "semantic_hash": ""
   },
   ".vscode/mcp.json": {
-    "mtime": 1792288810.8086488,
-    "seen": 1798001646.7425249,
-    "ast_hash": "",
+    "mtime": 1796699089.634263,
+    "seen": 1798323239.2663229,
+    "ast_hash": "2e972eba37caeda14b396b5cac0245e3",
     "semantic_hash": ""
   },
   "kubernetes/apps/volsync-system/lock-canceller/unlock-stale-locks.sh": {
@@ -9930,9 +9900,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-mcp/mcpgroup.yaml": {
-    "mtime": 1796699089.751934,
-    "seen": 1798322904.588213,
-    "ast_hash": "af77c4baf82a5703ef9da581b09f233d",
+    "mtime": 1798322909.3290892,
+    "seen": 1798322970.154109,
+    "ast_hash": "988e8ead17e1c038919da45638c168d3",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/context7.yaml": {
@@ -9960,9 +9930,9 @@
     "semantic_hash": "82e7a1a8c08b6964be219026fdb6dcc6"
   },
   "kubernetes/apps/agents/agent-tools-servers/docker/base/mcpserver.yaml": {
-    "mtime": 1798178808.4168074,
-    "seen": 1798322904.5882208,
-    "ast_hash": "c29dee4496b8425f8941019294cad1e5",
+    "mtime": 1798322909.3310924,
+    "seen": 1798322970.1542468,
+    "ast_hash": "d90aca16b3ddeb944b278d8348fa7a8a",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/docker/celestia/kustomization.yaml": {
@@ -9996,9 +9966,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/ks.yaml": {
-    "mtime": 1796699089.75374,
-    "seen": 1798322904.588237,
-    "ast_hash": "8413a4d5f8b663b9b69f2f85ecb41755",
+    "mtime": 1798322909.3314846,
+    "seen": 1798322970.154531,
+    "ast_hash": "ad5962b5017e10203e169d924ef6c253",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/kubernetes.yaml": {
@@ -10008,9 +9978,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/kustomization.yaml": {
-    "mtime": 1797972578.0510278,
-    "seen": 1798322904.5882392,
-    "ast_hash": "d04774161109fc46fa9bbe5d4918a77b",
+    "mtime": 1798322909.331854,
+    "seen": 1798322970.1545558,
+    "ast_hash": "eddb1de818289bf20ce25f0f7c24de7f",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/nuget.yaml": {
@@ -10026,15 +9996,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/postgres.yaml": {
-    "mtime": 1798178808.4201238,
-    "seen": 1798322904.5882492,
-    "ast_hash": "6e0f6b93f2109173bc8b76b043a89f62",
-    "semantic_hash": ""
-  },
-  "kubernetes/apps/agents/agent-tools-servers/pulumi.yaml": {
-    "mtime": 1798178808.4203026,
-    "seen": 1798322904.5882502,
-    "ast_hash": "dac290ab91ccf323434bd7a32f28a059",
+    "mtime": 1798322909.3321316,
+    "seen": 1798322970.1547232,
+    "ast_hash": "ee39ffe3688cb4facbcbd84b48a6b74f",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/tailscale.yaml": {
@@ -10044,21 +10008,21 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/unifi-access.yaml": {
-    "mtime": 1798178808.4211268,
-    "seen": 1798322904.5882611,
-    "ast_hash": "367e7a602631f11e42bec07016d15047",
+    "mtime": 1798322909.3326442,
+    "seen": 1798322970.1548722,
+    "ast_hash": "80e67a4729a1e956a64c3db23903353e",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/unifi-network.yaml": {
-    "mtime": 1798178808.4212787,
-    "seen": 1798322904.5882618,
-    "ast_hash": "b8a3353d9755a007c3271d86860f5300",
+    "mtime": 1798322909.33323,
+    "seen": 1798322970.1548731,
+    "ast_hash": "411531237ccb10697ee066e5a1529800",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/unifi-protect.yaml": {
-    "mtime": 1798178808.4214368,
-    "seen": 1798322904.5882628,
-    "ast_hash": "b892a517ebc0089b7f8d54c0e0406179",
+    "mtime": 1798322909.3334002,
+    "seen": 1798322970.154874,
+    "ast_hash": "a14dbc5e22a1f88a751dd29f117b9fff",
     "semantic_hash": ""
   },
   "kubernetes/apps/volsync-system/lock-canceller/externalsecret.yaml": {
@@ -17076,9 +17040,9 @@
     "semantic_hash": ""
   },
   "docs/lan-attach/README.md": {
-    "mtime": 1796699089.6809185,
-    "seen": 1798322904.592472,
-    "ast_hash": "d4f963f45ae02287af9e3bc33e37fb34",
+    "mtime": 1798322909.2289183,
+    "seen": 1798322970.2321029,
+    "ast_hash": "9abe070298becb8cf8c6bc819ec3cabe",
     "semantic_hash": ""
   },
   "docs/runbooks/homelable-celestia-to-equestria.md": {
@@ -17166,9 +17130,9 @@
     "semantic_hash": ""
   },
   "docs/kubernetes/agentboard-mcp.md": {
-    "mtime": 1798178808.2949166,
-    "seen": 1798322904.592457,
-    "ast_hash": "e27fc5c3c13ab21eb3c5a3bc7044fee9",
+    "mtime": 1798322909.227811,
+    "seen": 1798322970.23191,
+    "ast_hash": "8a5c20c595efd1164665e674cfb31a11",
     "semantic_hash": ""
   },
   "kubernetes/apps/database/temporal/definition.yaml": {
@@ -17256,9 +17220,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/arr-mcp-jellyfin/helmrelease.yaml": {
-    "mtime": 1798178808.4393957,
-    "seen": 1798322904.589099,
-    "ast_hash": "aa0d83bfe1e9963989eeb476281c2670",
+    "mtime": 1798322909.3446705,
+    "seen": 1798322970.167916,
+    "ast_hash": "f0b99adeda4ef33f6ad555b52a33588a",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/arr-mcp-jellyfin/ks.yaml": {
@@ -17286,9 +17250,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/arr-mcp-plex/helmrelease.yaml": {
-    "mtime": 1798178808.4397235,
-    "seen": 1798322904.589105,
-    "ast_hash": "6fa0e615de352354a5809530e5d9fdbf",
+    "mtime": 1798322909.344859,
+    "seen": 1798322970.1680179,
+    "ast_hash": "be0161dd0c91c15088158779eac68f9c",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/arr-mcp-plex/ks.yaml": {
@@ -17568,15 +17532,15 @@
     "semantic_hash": ""
   },
   "docker/alpha-site/authentik-pg-standby/FAILOVER.md": {
-    "mtime": 1796699089.6605983,
-    "seen": 1798322904.592396,
-    "ast_hash": "6f8143fb90415685d41314c3e19c9028",
+    "mtime": 1798322909.2255247,
+    "seen": 1798322970.2308228,
+    "ast_hash": "6af03958805d34af29a430cf6d161510",
     "semantic_hash": ""
   },
   "docker/alpha-site/authentik-pg-standby/compose.yaml": {
-    "mtime": 1797972578.043467,
-    "seen": 1798322904.5880032,
-    "ast_hash": "3cf81ded13215556d9bc1c602ee9c1a3",
+    "mtime": 1798322909.225793,
+    "seen": 1798322970.150357,
+    "ast_hash": "232e73df152b24ea1cab23d8ca6de1d5",
     "semantic_hash": ""
   },
   "docker/alpha-site/authentik-vip/compose.yaml": {
@@ -17706,9 +17670,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/stargate-command/authentik/resources/postgres-values.yaml": {
-    "mtime": 1796699089.8993173,
-    "seen": 1798322904.5901382,
-    "ast_hash": "07b103a47b06e90425808e9003b24f79",
+    "mtime": 1798322909.3567476,
+    "seen": 1798322970.187003,
+    "ast_hash": "2f20f208bd3177db9f086fd27fbc6e64",
     "semantic_hash": ""
   },
   "kubernetes/apps/stargate-command/authentik/vanity-route.yaml": {
@@ -17832,9 +17796,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/toolport/resources/registry.json": {
-    "mtime": 1797634781.9224727,
-    "seen": 1798322904.588338,
-    "ast_hash": "da86baf668be56a630fe30865ab2a9ab",
+    "mtime": 1798322909.3373008,
+    "seen": 1798322970.156276,
+    "ast_hash": "3ddff8d377b1b9bd0c88b4cc87eeaa26",
     "semantic_hash": ""
   },
   "scripts/iptv-audit.py": {
@@ -17844,15 +17808,15 @@
     "semantic_hash": ""
   },
   ".claude/skills/toolport/SKILL.md": {
-    "mtime": 1798178808.282862,
-    "seen": 1798322904.592201,
-    "ast_hash": "dd1cc6690553b1b78f4f2e22d8db706a",
+    "mtime": 1798322909.2060943,
+    "seen": 1798322970.226829,
+    "ast_hash": "1fadce91b1cb606feec40cd8aaa1434a",
     "semantic_hash": ""
   },
   "docs/kubernetes/iptv.md": {
-    "mtime": 1798178808.29527,
-    "seen": 1798322904.592465,
-    "ast_hash": "4d2d6c2d00879079fdcd1370a4e6c086",
+    "mtime": 1798322909.2282355,
+    "seen": 1798322970.232037,
+    "ast_hash": "a11843b1af241f3a5501111bf83635da",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-debug-rbac/node-cordon-only.yaml": {
@@ -17898,9 +17862,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/toolport/helmrelease.yaml": {
-    "mtime": 1798178808.4257698,
-    "seen": 1798322904.5883331,
-    "ast_hash": "e29b3220c5b0b8597be168a4800ec5de",
+    "mtime": 1798322909.336327,
+    "seen": 1798322970.156205,
+    "ast_hash": "c23090d44dea9cadab28eb2906b4404a",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/toolport/ks.yaml": {
@@ -18180,9 +18144,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/toolport/resources/watchdog-canaries.json": {
-    "mtime": 1797634781.9226694,
-    "seen": 1798322904.5883389,
-    "ast_hash": "8366ee84e86d9d44b93f17313c397bbf",
+    "mtime": 1798322909.338012,
+    "seen": 1798322970.156277,
+    "ast_hash": "af4960770740f4fe1869440b2566c001",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/toolport/resources/watchdog.mjs": {
@@ -18276,9 +18240,9 @@
     "semantic_hash": ""
   },
   "docs/plans/cloudflare-tunnel-to-funnel.md": {
-    "mtime": 1796699089.6823895,
-    "seen": 1798322904.5924811,
-    "ast_hash": "3759b05bc800d4de85233979408bdf70",
+    "mtime": 1798322909.2292223,
+    "seen": 1798322970.232245,
+    "ast_hash": "3a56f6c9c3599b3f1a5c706544c247bf",
     "semantic_hash": ""
   },
   "docs/plans/nextcloud-migration.md": {
@@ -18318,9 +18282,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/toolport-mcp/infrastructure.yaml": {
-    "mtime": 1798178808.4236608,
-    "seen": 1798322904.588321,
-    "ast_hash": "85fbcfe60ea57f699eb05108d0ca1b42",
+    "mtime": 1798322909.3359983,
+    "seen": 1798322970.1559649,
+    "ast_hash": "f4d5deeae69194e7e9e3952cf7d41759",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/toolport-mcp/media.yaml": {
@@ -18732,9 +18696,9 @@
     "semantic_hash": ""
   },
   "scripts/image-check": {
-    "mtime": 1796699089.923721,
-    "seen": 1798322904.5906,
-    "ast_hash": "8aa5b6e8656351718aaf441f20dcc587",
+    "mtime": 1798322909.3588326,
+    "seen": 1798322970.1922078,
+    "ast_hash": "b8214f4bab48631c8dbd0d628daad66e",
     "semantic_hash": ""
   },
   "scripts/lib/private-names.sh": {
@@ -18924,9 +18888,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/downloads/musicgrabber/helmrelease.yaml": {
-    "mtime": 1797972578.0660636,
-    "seen": 1798322904.5886898,
-    "ast_hash": "9525b48087506ec6aa46a9e3f810b54e",
+    "mtime": 1798322909.340699,
+    "seen": 1798322970.1619918,
+    "ast_hash": "7937873b5fa5de1ed318039ac1661d11",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/downloads/musicgrabber/ks.yaml": {
@@ -19086,9 +19050,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/ha-mcp/mcpserver.yaml": {
-    "mtime": 1798178808.4175897,
-    "seen": 1798322904.588232,
-    "ast_hash": "201da4167bf452d2e9f505d621b0e20c",
+    "mtime": 1798322909.3313131,
+    "seen": 1798322970.154457,
+    "ast_hash": "9672acd81b85e2788c450b484920ad33",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/ha-mcp/networkpolicy.yaml": {
@@ -19236,9 +19200,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/ttrss/helmrelease.yaml": {
-    "mtime": 1797303645.6261892,
-    "seen": 1798322904.589065,
-    "ast_hash": "0bc44f6a6d5f682bd7e4f5b2b079df97",
+    "mtime": 1798322909.3442824,
+    "seen": 1798322970.167267,
+    "ast_hash": "7220bbd9e682ac056ee6e2bb2ca24398",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/ttrss/ks.yaml": {
@@ -19639,68 +19603,68 @@
   },
   "kubernetes/apps/coder/coder/templates/modules/repository/main.tf": {
     "mtime": 1797393552.2296953,
-    "seen": 1797654382.9148102,
-    "ast_hash": "",
+    "seen": 1798323239.267875,
+    "ast_hash": "18be57610595c50febf881b970ae03be",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/ides.tf": {
     "mtime": 1796699089.7671447,
-    "seen": 1797654382.914811,
-    "ast_hash": "",
+    "seen": 1798323239.267879,
+    "ast_hash": "59ba55b96a726043afd3a76f541cc3e1",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/main.tf": {
     "mtime": 1797393552.230158,
-    "seen": 1797654382.9148118,
-    "ast_hash": "",
+    "seen": 1798323239.267883,
+    "ast_hash": "1a27761199e15e2abb57e2f3af239598",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/parameters.tf": {
-    "mtime": 1796699089.7673848,
-    "seen": 1797654382.914814,
-    "ast_hash": "",
+    "mtime": 1798178808.426236,
+    "seen": 1798323239.267887,
+    "ast_hash": "d5f7a2963fda03aab543e333532c9fec",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/tools.tf": {
     "mtime": 1797393552.230414,
-    "seen": 1797654382.914815,
-    "ast_hash": "",
+    "seen": 1798323239.267891,
+    "ast_hash": "a9df7c76643c48250e156e697d67ae7a",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/modules/workspace/variables.tf": {
     "mtime": 1796699089.7675567,
-    "seen": 1797654382.914816,
-    "ast_hash": "",
+    "seen": 1798323239.267894,
+    "ast_hash": "325c72a57bb175c96adade6aa4a4e9b0",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/repositories/main.tf": {
     "mtime": 1796699089.7676802,
-    "seen": 1797654382.914817,
-    "ast_hash": "",
+    "seen": 1798323239.2678971,
+    "ast_hash": "170623fa36fa2caa63f6da392d795be1",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/repository/main.tf": {
     "mtime": 1796699089.7678096,
-    "seen": 1797654382.914819,
-    "ast_hash": "",
+    "seen": 1798323239.2679,
+    "ast_hash": "bba0e6c751c73c8453e1d4504c68b21f",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/shared/providers.tf": {
     "mtime": 1796699089.7679305,
-    "seen": 1797654382.9148202,
-    "ast_hash": "",
+    "seen": 1798323239.267904,
+    "ast_hash": "833a5b48bedb8d59c31f8d90a13bce38",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/shared/variables.tf": {
     "mtime": 1796699089.7680078,
-    "seen": 1797654382.9148211,
-    "ast_hash": "",
+    "seen": 1798323239.267908,
+    "ast_hash": "5644b4e1ec53141b69290be3efed987a",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/coder/templates/shared/workspace.tf": {
     "mtime": 1796699089.768083,
-    "seen": 1797654382.9148219,
-    "ast_hash": "",
+    "seen": 1798323239.267911,
+    "ast_hash": "8ac063d67d2877abb9efe3f6d2a03cfb",
     "semantic_hash": ""
   },
   ".forgejo/workflows/merge-window.yml": {
@@ -19728,9 +19692,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/paseo/helmrelease.yaml": {
-    "mtime": 1798178808.4216578,
-    "seen": 1798322904.588268,
-    "ast_hash": "beb618eae1cce4b9e152d78a32c48efd",
+    "mtime": 1798322909.33525,
+    "seen": 1798322970.1549451,
+    "ast_hash": "3be84c91019f4956bd3baa45f2024277",
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/paseo/httproute.yaml": {
@@ -19806,9 +19770,9 @@
     "semantic_hash": ""
   },
   "components/patchmon.ts": {
-    "mtime": 1796699089.6476536,
-    "seen": 1798322904.5879061,
-    "ast_hash": "8a2bd677f50669e16ecc3803989952f2",
+    "mtime": 1798322909.2194731,
+    "seen": 1798322970.148735,
+    "ast_hash": "46f70d28fc577942e3c36c0a19d718a9",
     "semantic_hash": ""
   },
   "docs/kubernetes/holm.md": {
@@ -19824,9 +19788,9 @@
     "semantic_hash": ""
   },
   "docs/runbooks/patchmon.md": {
-    "mtime": 1796699089.6859267,
-    "seen": 1798322904.592512,
-    "ast_hash": "54b1d9e7ca7f9aa93c227442c06c9199",
+    "mtime": 1798322909.2305975,
+    "seen": 1798322970.232716,
+    "ast_hash": "43942c72d18bcd2854a2f5432378c166",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/home/holm/definition.yaml": {
@@ -19872,9 +19836,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/utils/patchmon/helmrelease.yaml": {
-    "mtime": 1797303645.6346374,
-    "seen": 1798322904.589453,
-    "ast_hash": "81346dfc69f012dd43382ade11342ce8",
+    "mtime": 1798322909.3495214,
+    "seen": 1798322970.174009,
+    "ast_hash": "7b72e6cd01ef3a7c3b36a483fc714e6e",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/utils/patchmon/ks.yaml": {
@@ -19884,9 +19848,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/utils/patchmon/kustomization.yaml": {
-    "mtime": 1796699089.8402724,
-    "seen": 1798322904.5894551,
-    "ast_hash": "4808c00b8b2d3a02fc563298859a96c0",
+    "mtime": 1798322909.3499002,
+    "seen": 1798322970.174036,
+    "ast_hash": "76b6efa40ae26715e4af87dd800dc3fa",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/books/audiobookrequest/definition.yaml": {
@@ -20106,9 +20070,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/books/shelfmark/helmrelease.yaml": {
-    "mtime": 1798178808.4303203,
-    "seen": 1798322904.588664,
-    "ast_hash": "8ff2eeb75b5cc387a896bf8b00209979",
+    "mtime": 1798322909.3395326,
+    "seen": 1798322970.1615171,
+    "ast_hash": "925e67a83ecb9900e8c622829c975223",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/books/shelfmark/ks.yaml": {
@@ -20226,9 +20190,9 @@
     "semantic_hash": ""
   },
   "docs/kubernetes/pulumi-stack-artifacts.md": {
-    "mtime": 1796699089.6805165,
-    "seen": 1798322904.592469,
-    "ast_hash": "96b9b1baeddfdd551d7a8c763c455dac",
+    "mtime": 1798322909.2286897,
+    "seen": 1798322970.232061,
+    "ast_hash": "e8614bfe28107253968e6b49e48880a4",
     "semantic_hash": ""
   },
   "docs/kubernetes/pulumi-workspace-image.md": {
@@ -20370,9 +20334,9 @@
     "semantic_hash": ""
   },
   "components/TalosVm.ts": {
-    "mtime": 1796699089.6391025,
-    "seen": 1798322904.587803,
-    "ast_hash": "ea45b92edb375b14f21df14c06978bcd",
+    "mtime": 1798322909.2141376,
+    "seen": 1798322970.147137,
+    "ast_hash": "f6df00359771ac39dbc60e54bb762bd5",
     "semantic_hash": ""
   },
   "components/gatusCertificateExpiration.test.ts": {
@@ -20598,9 +20562,9 @@
     "semantic_hash": ""
   },
   "components/netbird/compose.yaml": {
-    "mtime": 1797972578.037,
-    "seen": 1798322904.58787,
-    "ast_hash": "856480a43767689c7d84c8e690e9c55d",
+    "mtime": 1798322909.2189891,
+    "seen": 1798322970.148138,
+    "ast_hash": "d07ac5bbe688bf6cb077375a82e34634",
     "semantic_hash": ""
   },
   "components/netbird/fence.test.ts": {
@@ -20706,15 +20670,15 @@
     "semantic_hash": ""
   },
   "docker/_common/netbird-gateway/compose.yaml": {
-    "mtime": 1797972578.0420241,
-    "seen": 1798322904.5879722,
-    "ast_hash": "c9040a7855cfa6429983c410f38b7ef6",
+    "mtime": 1798322909.2219057,
+    "seen": 1798322970.149933,
+    "ast_hash": "55a296393cfc0d5d0fc49c73462d37c2",
     "semantic_hash": ""
   },
   "docker/celestia/netbird-relay/compose.yaml": {
-    "mtime": 1797972578.0445533,
-    "seen": 1798322904.588042,
-    "ast_hash": "7ac83a9982850828406d0cec356c2b6f",
+    "mtime": 1798322909.2266445,
+    "seen": 1798322970.15102,
+    "ast_hash": "185c16bc057db638ab6673d081b68af6",
     "semantic_hash": ""
   },
   "docker/celestia/netbird-relay/init.sh": {
@@ -20934,9 +20898,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/netbird-system/nbidp/helmrelease.yaml": {
-    "mtime": 1797972578.090379,
-    "seen": 1798322904.589762,
-    "ast_hash": "472666efd6aedfd482ba37e4d9cda383",
+    "mtime": 1798322909.35118,
+    "seen": 1798322970.1798022,
+    "ast_hash": "d5bc24ae352f01c90fd7349fdeeb4cd2",
     "semantic_hash": ""
   },
   "kubernetes/apps/netbird-system/nbidp/ks.yaml": {
@@ -21018,9 +20982,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/netbird-system/router/networkrouter.yaml": {
-    "mtime": 1797972578.0917113,
-    "seen": 1798322904.589806,
-    "ast_hash": "9a243fa1bb722cd923d38fdd4939ccd0",
+    "mtime": 1798322909.3516681,
+    "seen": 1798322970.1805198,
+    "ast_hash": "a1f48067ad58a2324c4cb1e882a25861",
     "semantic_hash": ""
   },
   "kubernetes/apps/network/traefik/middleware/netbird.yaml": {
@@ -21612,9 +21576,9 @@
     "semantic_hash": ""
   },
   "stacks/netbird/index.ts": {
-    "mtime": 1797972578.101756,
-    "seen": 1798322904.591163,
-    "ast_hash": "ec3a028c94c3e9b85ef025d136105d46",
+    "mtime": 1798322909.3599088,
+    "seen": 1798322970.202942,
+    "ast_hash": "2d123a61af2b42ef02c80adc824877db",
     "semantic_hash": ""
   },
   "stacks/netbird/invite.test.ts": {
@@ -21648,15 +21612,15 @@
     "semantic_hash": ""
   },
   "stacks/netbird/policy.test.ts": {
-    "mtime": 1796699090.0230758,
-    "seen": 1798322904.591169,
-    "ast_hash": "359e7c393902221cec20b4a85e849876",
+    "mtime": 1798322909.3602784,
+    "seen": 1798322970.2030468,
+    "ast_hash": "9f38a018ced63c14f9d57c91cec85377",
     "semantic_hash": ""
   },
   "stacks/netbird/policy.ts": {
-    "mtime": 1796699090.0231946,
-    "seen": 1798322904.59117,
-    "ast_hash": "91abbacdb641872298fa18615b5ccb3f",
+    "mtime": 1798322909.3604746,
+    "seen": 1798322970.203048,
+    "ast_hash": "102b5a74ba8787feccb52420bf1b78bd",
     "semantic_hash": ""
   },
   "stacks/netbird/policyDrift.test.ts": {
@@ -21690,15 +21654,15 @@
     "semantic_hash": ""
   },
   "stacks/netbird/sites.test.ts": {
-    "mtime": 1796699090.0241132,
-    "seen": 1798322904.591182,
-    "ast_hash": "ea8e41428312be3a7726ae092aee92bf",
+    "mtime": 1798322909.3606257,
+    "seen": 1798322970.203249,
+    "ast_hash": "f0d8b5f94775dc351207a83075eaa632",
     "semantic_hash": ""
   },
   "stacks/netbird/sites.ts": {
-    "mtime": 1796699090.0242121,
-    "seen": 1798322904.5911832,
-    "ast_hash": "12f38ba3581b78b028fd589d26d99b77",
+    "mtime": 1798322909.3607895,
+    "seen": 1798322970.20325,
+    "ast_hash": "25fc11e6557cf9a44aae16077941cea2",
     "semantic_hash": ""
   },
   "stacks/netbird/tsconfig.json": {
@@ -21720,9 +21684,9 @@
     "semantic_hash": ""
   },
   "GLOSSARY.md": {
-    "mtime": 1797485721.5566335,
-    "seen": 1798322904.5923898,
-    "ast_hash": "63bf5e80049705efbb688b0d8fcedd30",
+    "mtime": 1798322909.2080426,
+    "seen": 1798322970.230737,
+    "ast_hash": "cb0ef82dee7648ddfdc2438572ccbb00",
     "semantic_hash": ""
   },
   "docs/adr/0001-netbird-built-in-login.md": {
@@ -21738,9 +21702,9 @@
     "semantic_hash": ""
   },
   "docs/plans/netbird-mirror.md": {
-    "mtime": 1796699089.6828322,
-    "seen": 1798322904.5924852,
-    "ast_hash": "b098cbb3158cadb263a1ccdf987fd693",
+    "mtime": 1798322909.229747,
+    "seen": 1798322970.232288,
+    "ast_hash": "e3ac4a932766212d204dfc97a7e281c8",
     "semantic_hash": ""
   },
   "docs/runbooks/netbird-client-onboarding.md": {
@@ -21948,9 +21912,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/observability/grafana/dashboards/netbird.yaml": {
-    "mtime": 1797972578.0931916,
-    "seen": 1798322904.589965,
-    "ast_hash": "0836f758797fd61369125ffa35670bd8",
+    "mtime": 1798322909.352524,
+    "seen": 1798322970.183627,
+    "ast_hash": "22469443e3c1e27bfa561c681c3a0ddd",
     "semantic_hash": ""
   },
   "docs/adr/0003-short-names-complete-to-app-routes.md": {
@@ -22050,9 +22014,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/netbird-system/region-exits/helmrelease.yaml": {
-    "mtime": 1797972578.0914137,
-    "seen": 1798322904.5897868,
-    "ast_hash": "de14195de51c6a74ccb99591a33337b8",
+    "mtime": 1798322909.3515,
+    "seen": 1798322970.180254,
+    "ast_hash": "68f71bedb650623089259ccb9709c7ba",
     "semantic_hash": ""
   },
   "kubernetes/apps/netbird-system/region-exits/ks.yaml": {
@@ -22188,9 +22152,9 @@
     "semantic_hash": ""
   },
   "docs/plans/region-exits.md": {
-    "mtime": 1796699089.6832366,
-    "seen": 1798322904.592489,
-    "ast_hash": "74c735eb722003eff5e8cae8a95b1171",
+    "mtime": 1798322909.2300022,
+    "seen": 1798322970.232331,
+    "ast_hash": "f33386d514e2d405e03edf803b8e95fc",
     "semantic_hash": ""
   },
   "docs/plans/wonderbolts-nuxt.md": {
@@ -22278,9 +22242,9 @@
     "semantic_hash": ""
   },
   "images/network-map/declared/load.test.ts": {
-    "mtime": 1796699089.7431908,
-    "seen": 1798322904.588099,
-    "ast_hash": "38a9193c4901a55da2193a41c4a2dd70",
+    "mtime": 1798322909.3262808,
+    "seen": 1798322970.1520488,
+    "ast_hash": "dec008b0cdc5aade1bd5f5e9be284cf3",
     "semantic_hash": ""
   },
   "images/network-map/declared/load.ts": {
@@ -22692,9 +22656,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/agents/agent-tools-servers/technitium.yaml": {
-    "mtime": 1798178808.4209926,
-    "seen": 1798322904.588259,
-    "ast_hash": "ef59bbf08f7879fbd0c6dd249b03c516",
+    "mtime": 1798322909.3323364,
+    "seen": 1798322970.154871,
+    "ast_hash": "9d4521210348b3373d1da1e6c8948489",
     "semantic_hash": ""
   },
   "kubernetes/apps/coder/forge-dashboard/definition.yaml": {
@@ -22788,9 +22752,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/books/ebook2audiobook/helmrelease.yaml": {
-    "mtime": 1798178808.4287145,
-    "seen": 1798322904.588599,
-    "ast_hash": "23fae6df27a792b593ae0594ecba21c8",
+    "mtime": 1798322909.3386378,
+    "seen": 1798322970.1603122,
+    "ast_hash": "342c84077cec80f8e29d28f760b20c47",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/books/ebook2audiobook/ks.yaml": {
@@ -22830,9 +22794,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/books/lazylibrarian/user-sync.yaml": {
-    "mtime": 1798178808.4291484,
-    "seen": 1798322904.5886312,
-    "ast_hash": "f4fa873f563ae4e0efbf1a57d8d17ffe",
+    "mtime": 1798322909.33928,
+    "seen": 1798322970.160851,
+    "ast_hash": "d8b26b756de192eca30870094c3a5b00",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/dns/technitium/query-logs-sync.yaml": {
@@ -22986,9 +22950,9 @@
     "semantic_hash": ""
   },
   "scripts/flate-supply": {
-    "mtime": 1796699089.9232657,
-    "seen": 1798322904.590595,
-    "ast_hash": "67eaf860929f764f9eb7246e997054cc",
+    "mtime": 1798322909.3586543,
+    "seen": 1798322970.192151,
+    "ast_hash": "3400e122aade8d828f542884acad2217",
     "semantic_hash": ""
   },
   "scripts/lib/talos-topf.sh": {
@@ -23124,9 +23088,9 @@
     "semantic_hash": ""
   },
   "talos/control-plane/10-cluster.yaml": {
-    "mtime": 1796699090.0314133,
-    "seen": 1798322904.5912452,
-    "ast_hash": "cdf3e43910bddbf941c62d225049aee4",
+    "mtime": 1798322909.3636305,
+    "seen": 1798322970.2042959,
+    "ast_hash": "ab698ec1e0d816bbee617dd90e65cbd0",
     "semantic_hash": ""
   },
   "talos/control-plane/12-node-role.yaml": {
@@ -23166,9 +23130,9 @@
     "semantic_hash": ""
   },
   "talos/schematics/milky-way.yaml": {
-    "mtime": 1796699090.0322506,
-    "seen": 1798322904.5912519,
-    "ast_hash": "00b6eb6011a375fdb7766dea6172f1f2",
+    "mtime": 1798322909.3637714,
+    "seen": 1798322970.20442,
+    "ast_hash": "679ded5dc22338f7c8f30e912393b4fa",
     "semantic_hash": ""
   },
   "talos/schematics/shining-armor.yaml": {
@@ -23178,9 +23142,9 @@
     "semantic_hash": ""
   },
   "talos/topf.yaml": {
-    "mtime": 1798178808.4813108,
-    "seen": 1798322904.5912561,
-    "ast_hash": "c83140b06ad7e31c0419e1d24ae3dce1",
+    "mtime": 1798322909.3640049,
+    "seen": 1798322970.204461,
+    "ast_hash": "0c135d6019637cee905d629b8c8d20ae",
     "semantic_hash": ""
   },
   ".agents/skills/maintainerr/SKILL.md": {
@@ -23268,9 +23232,9 @@
     "semantic_hash": ""
   },
   "talos/all/31-user-volumes.yaml.tpl": {
-    "mtime": 1796699090.031088,
-    "seen": 1798322904.5925481,
-    "ast_hash": "82316e2b433f9d2c2149b3e3702f5936",
+    "mtime": 1798322909.363462,
+    "seen": 1798322970.233402,
+    "ast_hash": "0acc05046c7b5b660ca5e91e7c9e5fc2",
     "semantic_hash": ""
   },
   "talos/all/32-node-labels.yaml.tpl": {
@@ -23556,9 +23520,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/crosswatch/helmrelease.yaml": {
-    "mtime": 1798178808.4404032,
-    "seen": 1798322904.589128,
-    "ast_hash": "d7ca8d80a4f797d119e19bf20946a224",
+    "mtime": 1798322909.3450232,
+    "seen": 1798322970.168385,
+    "ast_hash": "2c3824fbb7fb69f0a6deb3618776b987",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/crosswatch/ks.yaml": {
@@ -23790,21 +23754,21 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/leaving-soon/externalsecret.yaml": {
-    "mtime": 1797972578.0770774,
-    "seen": 1798322904.58917,
-    "ast_hash": "a00974d72c0fd2eb8dbd7686f9f4a83a",
+    "mtime": 1798322909.3451807,
+    "seen": 1798322970.169464,
+    "ast_hash": "54a7abd55f10e12a1958d4fb532376e6",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/leaving-soon/helmrelease.yaml": {
-    "mtime": 1797972578.0771682,
-    "seen": 1798322904.589172,
-    "ast_hash": "034f6b004d7846c6d1d0ce06f6a3034f",
+    "mtime": 1798322909.3454614,
+    "seen": 1798322970.169465,
+    "ast_hash": "6b47d2529d17bdfe4f7fa251352e9020",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/leaving-soon/ks.yaml": {
-    "mtime": 1797972578.077269,
-    "seen": 1798322904.589173,
-    "ast_hash": "0cd799cf66d8d60b04097d193b771975",
+    "mtime": 1798322909.3458264,
+    "seen": 1798322970.169467,
+    "ast_hash": "675a0e0c7e691bf6ed95aa9bd385e342",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/leaving-soon/kustomization.yaml": {
@@ -23814,9 +23778,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/leaving-soon/resources/App.cs": {
-    "mtime": 1797972578.0777824,
-    "seen": 1798322904.589175,
-    "ast_hash": "d499739810b22d4d0efd083700517b12",
+    "mtime": 1798322909.3464153,
+    "seen": 1798322970.169497,
+    "ast_hash": "e97b958d4a460d1bfc7016156d201aff",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/posterizarr/definition.yaml": {
@@ -23868,9 +23832,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/posteryard/helmrelease.yaml": {
-    "mtime": 1797972578.0801046,
-    "seen": 1798322904.589271,
-    "ast_hash": "3f2d2277ad9fa3b10a4a875b41ea63c4",
+    "mtime": 1798323201.8897638,
+    "seen": 1798323239.268998,
+    "ast_hash": "432b60ca6cce33847fe5eef33add7c97",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/posteryard/ks.yaml": {
@@ -23898,9 +23862,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/pvr/vodlib/helmrelease.yaml": {
-    "mtime": 1798178808.4433901,
-    "seen": 1798322904.589399,
-    "ast_hash": "63f8787fb621dac6eecdbc316a4023f3",
+    "mtime": 1798322909.3485703,
+    "seen": 1798322970.1729548,
+    "ast_hash": "4493c39c0f6285eb0cb91452ec5f6f52",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/pvr/vodlib/ks.yaml": {
@@ -23922,9 +23886,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/pvr/vodlib/resources/App.cs": {
-    "mtime": 1797972578.085344,
-    "seen": 1798322904.5894039,
-    "ast_hash": "0fec10f4956a011a3b528b5ad2531378",
+    "mtime": 1798322909.3492348,
+    "seen": 1798322970.173038,
+    "ast_hash": "609b73654ba4b93aa4f73c56dac2aab2",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/pvr/xcproxy/postgres.yaml": {
@@ -23946,9 +23910,9 @@
     "semantic_hash": ""
   },
   "docs/kubernetes/leaving-soon.md": {
-    "mtime": 1797972578.049481,
-    "seen": 1798322904.592468,
-    "ast_hash": "906c6af9a971dffe328503608dbbcbd8",
+    "mtime": 1798322909.2283921,
+    "seen": 1798322970.2320588,
+    "ast_hash": "6a6d462125985fff64cbd70da9445a94",
     "semantic_hash": ""
   },
   "scripts/sure/README.md": {
@@ -23976,15 +23940,15 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/downloads/slskd/ciliumnetworkpolicy.yaml": {
-    "mtime": 1798178808.4327042,
-    "seen": 1798322904.5887449,
-    "ast_hash": "bec70c2dc4b9b600fc30c9661fe6c6f7",
+    "mtime": 1798322909.3411293,
+    "seen": 1798322970.162557,
+    "ast_hash": "bd5315110b1a04600c18de8122410418",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/downloads/slskd/definition.yaml": {
-    "mtime": 1798178808.4328027,
-    "seen": 1798322904.588746,
-    "ast_hash": "0b97481478e46100ff9538f4154d7a25",
+    "mtime": 1798322909.341253,
+    "seen": 1798322970.1625578,
+    "ast_hash": "d067867a0fe8a8830d56a1de0a11166a",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/downloads/slskd/externalsecret.yaml": {
@@ -23994,9 +23958,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/downloads/slskd/helmrelease.yaml": {
-    "mtime": 1798178808.4331408,
-    "seen": 1798322904.5887492,
-    "ast_hash": "d49c6997afca402cc4cc92b5aa6e6545",
+    "mtime": 1798322909.3414776,
+    "seen": 1798322970.1625862,
+    "ast_hash": "b92b58ad6cf7466e5dfd8c3c21ae9188",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/downloads/slskd/ks.yaml": {
@@ -24012,9 +23976,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/soulbeet/definition.yaml": {
-    "mtime": 1798178808.4423485,
-    "seen": 1798322904.58931,
-    "ast_hash": "9eb362dee72fd90cd9825c8950c232af",
+    "mtime": 1798322909.347251,
+    "seen": 1798322970.1714618,
+    "ast_hash": "e4960d11d2d8c84b8045dcad01fc5a11",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/soulbeet/externalsecret.yaml": {
@@ -24024,9 +23988,9 @@
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/soulbeet/helmrelease.yaml": {
-    "mtime": 1798178808.4425008,
-    "seen": 1798322904.589313,
-    "ast_hash": "669f5fc0f8b86397da2288591dc90a52",
+    "mtime": 1798322909.3474705,
+    "seen": 1798322970.1714911,
+    "ast_hash": "c662db36e9a2e3bf82b6399d17af2cbe",
     "semantic_hash": ""
   },
   "kubernetes/apps/equestria/media/soulbeet/ks.yaml": {
@@ -24041,10 +24005,286 @@
     "ast_hash": "4808c00b8b2d3a02fc563298859a96c0",
     "semantic_hash": ""
   },
+  "components/BackupPlanDirector.test.ts": {
+    "mtime": 1798322909.2102544,
+    "seen": 1798323239.266453,
+    "ast_hash": "00dff9b196ae7e5313cfc18eb6b3346b",
+    "semantic_hash": ""
+  },
+  "components/TalosVm.test.ts": {
+    "mtime": 1798322909.2133565,
+    "seen": 1798323239.266463,
+    "ast_hash": "77b1827b520ed8e41a256d96e05346c2",
+    "semantic_hash": ""
+  },
+  "components/dockgeRestartRecovery.test.ts": {
+    "mtime": 1798322909.2151742,
+    "seen": 1798323239.266512,
+    "ast_hash": "2bc9f1695a67312bcb42c1bef5c00280",
+    "semantic_hash": ""
+  },
+  "components/technitiumLogin.test.ts": {
+    "mtime": 1798322909.2196217,
+    "seen": 1798323239.266604,
+    "ast_hash": "1c931dbf4832fe8f16d6ce91b9505bac",
+    "semantic_hash": ""
+  },
+  "components/technitiumLogin.ts": {
+    "mtime": 1798322909.2197266,
+    "seen": 1798323239.2666051,
+    "ast_hash": "362a963e06aa51a1c871668b9236762a",
+    "semantic_hash": ""
+  },
+  "components/technitiumServe.test.ts": {
+    "mtime": 1798322909.2198215,
+    "seen": 1798323239.266606,
+    "ast_hash": "dd073a4bda83dcadb3b3052df8e014b2",
+    "semantic_hash": ""
+  },
+  "components/technitiumServe.ts": {
+    "mtime": 1798322909.2199159,
+    "seen": 1798323239.2666082,
+    "ast_hash": "36c0ad9772c872de2ec03e2e3a1892af",
+    "semantic_hash": ""
+  },
+  "docker/_common/pve-exporter/compose.yaml": {
+    "mtime": 1798322909.222992,
+    "seen": 1798323239.266711,
+    "ast_hash": "6b2074a0e3e322241389d4cd57b01ae3",
+    "semantic_hash": ""
+  },
+  "docker/_common/pve-exporter/config/pve.yml": {
+    "mtime": 1798322909.2232566,
+    "seen": 1798323239.2667131,
+    "ast_hash": "a86ce5b2b8595bde96f10d74eae4b0f7",
+    "semantic_hash": ""
+  },
+  "docker/_common/technitium/init.sh": {
+    "mtime": 1798322909.2246213,
+    "seen": 1798323239.26672,
+    "ast_hash": "e417b1121870154533f019cc34555236",
+    "semantic_hash": ""
+  },
+  "docker/_common/technitium/ts-entrypoint.sh": {
+    "mtime": 1798322909.224797,
+    "seen": 1798323239.266721,
+    "ast_hash": "95026fc68b42cbf35ba401b5363bcd67",
+    "semantic_hash": ""
+  },
+  "docker/alpha-site/prometheus/config/scrape/gatus.yml": {
+    "mtime": 1798322909.2262194,
+    "seen": 1798323239.266764,
+    "ast_hash": "f0da46769ddbb2442fca5c8071705965",
+    "semantic_hash": ""
+  },
+  "dynamic/netbird/NetbirdExitNode.test.ts": {
+    "mtime": 1798322909.2307913,
+    "seen": 1798323239.266818,
+    "ast_hash": "674f948c0fee10cd515ff7d2a2d0b690",
+    "semantic_hash": ""
+  },
+  "dynamic/netbird/NetbirdExitNode.ts": {
+    "mtime": 1798322909.2308967,
+    "seen": 1798323239.266819,
+    "ast_hash": "fc1880555cc34baefd9076bd1f8cfe33",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/equestria/games/playerr/resources/postdownload.json": {
+    "mtime": 1798322909.3429923,
+    "seen": 1798323239.268348,
+    "ast_hash": "cf43d58ae248566236773b13e7f35187",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/equestria/utils/patchmon/prometheusrule.yaml": {
+    "mtime": 1798322909.3500836,
+    "seen": 1798323239.269232,
+    "ast_hash": "9eb52c69c98b858c6e178e1eaf95b6aa",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/equestria/utils/patchmon/resources/sql-exporter.yml": {
+    "mtime": 1798322909.3502893,
+    "seen": 1798323239.269233,
+    "ast_hash": "01b97ad6410a8602a163c87d493d5386",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/equestria/utils/patchmon/servicemonitor.yaml": {
+    "mtime": 1798322909.3504064,
+    "seen": 1798323239.269235,
+    "ast_hash": "43d824bcba370b80f4ab9bb992ec912d",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/technitium-consistency/externalsecret.yaml": {
+    "mtime": 1798322909.3533268,
+    "seen": 1798323239.270931,
+    "ast_hash": "de9d69ccc51ec952731ec87b793b81d9",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/technitium-consistency/helmrelease.yaml": {
+    "mtime": 1798322909.3534203,
+    "seen": 1798323239.270935,
+    "ast_hash": "f0c25359a127c395eb38eba933017731",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/technitium-consistency/ks.yaml": {
+    "mtime": 1798322909.3534892,
+    "seen": 1798323239.2709382,
+    "ast_hash": "9a5ecc74bf218901d27a15ab74e62ae4",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/technitium-consistency/kustomization.yaml": {
+    "mtime": 1798322909.3535638,
+    "seen": 1798323239.270941,
+    "ast_hash": "c877082e14f590d8b6e77dd24f125943",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/technitium-consistency/prometheusrule.yaml": {
+    "mtime": 1798322909.3536544,
+    "seen": 1798323239.270944,
+    "ast_hash": "e5e2c95831d803b92c5f90236e59af82",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/technitium-consistency/resources/check.py": {
+    "mtime": 1798322909.3538249,
+    "seen": 1798323239.270947,
+    "ast_hash": "aa9709cba4d68bbb9748fcb8536135b2",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/truenas-exporter/externalsecret.yaml": {
+    "mtime": 1798322909.3545969,
+    "seen": 1798323239.270987,
+    "ast_hash": "988d0f2ab3d8d946529dd7f22a4ff8fa",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/truenas-exporter/helmrelease.yaml": {
+    "mtime": 1798322909.3547902,
+    "seen": 1798323239.2709901,
+    "ast_hash": "da38387ddc0ea693beacdee3fe29ff8d",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/truenas-exporter/ks.yaml": {
+    "mtime": 1798322909.354894,
+    "seen": 1798323239.270994,
+    "ast_hash": "8150e4d1d803afa4f205a17949cc2c6b",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/truenas-exporter/kustomization.yaml": {
+    "mtime": 1798322909.355011,
+    "seen": 1798323239.270999,
+    "ast_hash": "bdf370d8ffc014c660188dc9c651ab99",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/observability/truenas-exporter/prometheusrule.yaml": {
+    "mtime": 1798322909.3551736,
+    "seen": 1798323239.271002,
+    "ast_hash": "e1fb7b297356ecd8f3119f35a200becc",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/pulumi/windows/ks.yaml": {
+    "mtime": 1798322909.356142,
+    "seen": 1798323239.271244,
+    "ast_hash": "e6fe82639c4c7b64c26a3b4bd80d9498",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/pulumi/windows/kustomization.yaml": {
+    "mtime": 1798322909.3562393,
+    "seen": 1798323239.2712471,
+    "ast_hash": "c61b098b4b23b0d8fac3e4c7ed48754f",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/pulumi/windows/source.yaml": {
+    "mtime": 1798322909.3564215,
+    "seen": 1798323239.271251,
+    "ast_hash": "57f5a2eb084fd9bf874273985dd51512",
+    "semantic_hash": ""
+  },
+  "kubernetes/apps/pulumi/windows/stack.yaml": {
+    "mtime": 1798322909.3565269,
+    "seen": 1798323239.271255,
+    "ast_hash": "cba9e8fd9a98231a7356585da93d02eb",
+    "semantic_hash": ""
+  },
+  "stacks/system/forgejo-admin-client.test.ts": {
+    "mtime": 1798322909.360892,
+    "seen": 1798323239.2739918,
+    "ast_hash": "ad03a3526a7b66246d147eaccf877817",
+    "semantic_hash": ""
+  },
+  "stacks/system/forgejo-admin-client.ts": {
+    "mtime": 1798322909.3609817,
+    "seen": 1798323239.273994,
+    "ast_hash": "960be81e23ee474d7f977ba7814f605c",
+    "semantic_hash": ""
+  },
+  "stacks/unifi-network/dns-primary.ts": {
+    "mtime": 1798322909.3616867,
+    "seen": 1798323239.274034,
+    "ast_hash": "4287a594c355c576743b99ceb4d2124b",
+    "semantic_hash": ""
+  },
+  "stacks/unifi-network/media-port-forwards.ts": {
+    "mtime": 1798322909.3619459,
+    "seen": 1798323239.2740438,
+    "ast_hash": "2d86800ef964568f45777c384871bcb5",
+    "semantic_hash": ""
+  },
+  "stacks/unifi-network/peer-relays.test.ts": {
+    "mtime": 1798322909.3620248,
+    "seen": 1798323239.274048,
+    "ast_hash": "bcc540c0291cf2144b65ee7e042f2eeb",
+    "semantic_hash": ""
+  },
+  "stacks/unifi-network/peer-relays.ts": {
+    "mtime": 1798322909.3621192,
+    "seen": 1798323239.27405,
+    "ast_hash": "de9a4b074ae8eea04cf6f36a635e3592",
+    "semantic_hash": ""
+  },
+  "stacks/unifi-network/technitium-login.ts": {
+    "mtime": 1798322909.3628335,
+    "seen": 1798323239.2740638,
+    "ast_hash": "dac0e5f046cc72abc23213f715e3d820",
+    "semantic_hash": ""
+  },
+  ".agents/skills/paseo-relocate/SKILL.md": {
+    "mtime": 1798322909.2048802,
+    "seen": 1798323239.274743,
+    "ast_hash": "6954dc8adf5f47f655760974a8ac54e3",
+    "semantic_hash": ""
+  },
+  ".apm/skills/paseo-relocate/SKILL.md": {
+    "mtime": 1798322909.2051682,
+    "seen": 1798323239.274923,
+    "ast_hash": "6954dc8adf5f47f655760974a8ac54e3",
+    "semantic_hash": ""
+  },
+  ".claude/skills/paseo-relocate/SKILL.md": {
+    "mtime": 1798322909.2056472,
+    "seen": 1798323239.275858,
+    "ast_hash": "6954dc8adf5f47f655760974a8ac54e3",
+    "semantic_hash": ""
+  },
+  "docs/plans/technitium-primary-alpha-site.md": {
+    "mtime": 1798322909.23016,
+    "seen": 1798323239.276628,
+    "ast_hash": "904f79ff13f2a3423a7d35f843339560",
+    "semantic_hash": ""
+  },
+  "docs/runbooks/milky-way-to-twilight-sparkle.md": {
+    "mtime": 1798322909.2302928,
+    "seen": 1798323239.27665,
+    "ast_hash": "12aff721bcf780f8c9636162ef20169a",
+    "semantic_hash": ""
+  },
+  "docs/runbooks/truenas-exporter.md": {
+    "mtime": 1798322909.2306857,
+    "seen": 1798323239.2766662,
+    "ast_hash": "ecaec88d379d21ca5af78cba795ef924",
+    "semantic_hash": ""
+  },
   "package-lock.json": {
-    "mtime": 1798322794.8827913,
-    "seen": 1798322904.592554,
-    "ast_hash": "4d8557cd1da570ef014e8742298f4f02",
+    "mtime": 1798322909.3580835,
+    "seen": 1798322970.2334971,
+    "ast_hash": "9445a4a78b6428586d4418f91ff902d6",
     "semantic_hash": ""
   }
 }

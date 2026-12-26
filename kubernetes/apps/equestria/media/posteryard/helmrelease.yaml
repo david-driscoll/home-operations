@@ -87,10 +87,10 @@ spec:
               STREAMING_REGIONS: US
               APPLE_ART: "true"
               EPISODE_THUMBNAILS: titled
-              COLLECTION_POSTERS: "true"
+              COLLECTION_POSTERS: true
               # A poster per Live TV airing for the next 4 days, ~60 KB each.
               LIVE_TV: "true"
-              SWEEP_MINUTES: "15"
+              SWEEP_MINUTES: "360"
               DAILY_AT: "04:20"
             envFrom:
               # TMDB_API_KEY, FANART_API_KEY, JELLYFIN_API_KEY
