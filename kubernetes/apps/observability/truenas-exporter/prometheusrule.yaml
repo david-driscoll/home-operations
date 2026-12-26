@@ -100,11 +100,11 @@ spec:
 
         - alert: TrueNASDiskHot
           annotations:
-            summary: "TrueNAS disk {{ $labels.disk }} is over 50°C."
+            summary: "TrueNAS disk {{ $labels.disk }} is over 60°C."
             description: >-
               {{ $labels.disk }} (serial {{ $labels.serial }}) is at {{ $value }}°C.
           expr: |
-            truenas_disk_temperature_celsius > 50
+            truenas_disk_temperature_celsius > 60
           for: 30m
           labels:
             severity: warning
