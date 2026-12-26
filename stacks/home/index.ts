@@ -223,6 +223,13 @@ const _milkyWayVm = new TalosVm(
     host: twilightSparkleHost,
     vmId: 210,
     cores: 4,
+    // Four whole physical cores (CPU n and n+16 are SMT siblings), kept free of
+    // shining-armor, the main worker on this host: when it bursts, unpinned
+    // vCPUs share cores with its busy siblings and the apiserver and etcd
+    // starve. shining-armor and spike get cores of their own, by hand
+    // (docs/runbooks/milky-way-to-twilight-sparkle.md). Pending until a
+    // `qm shutdown` and `qm start`; a reboot from inside Talos is not enough.
+    affinity: "12-15,28-31",
     // At 8 GiB the apiserver and etcd stalled whenever the page cache ran out
     // (2026-12-24). The memory came from two VMs on this host that Pulumi does
     // not size: spike (now 14 GiB) and shining-armor (now 38 GiB).
