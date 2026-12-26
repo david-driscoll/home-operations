@@ -77,7 +77,7 @@ kind: MCPServer
 metadata:
   name: REPLACE-ME-name
 spec:
-  image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+  image: ghcr.io/astral-sh/uv:python3.13-trixie-slim
   transport: streamable-http
   proxyPort: 8080
   mcpPort: 8000
