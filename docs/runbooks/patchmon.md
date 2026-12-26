@@ -112,6 +112,24 @@ the host appears in the UI with its first agent report. The operator stacks do
 not notice an OpenBao write on their own (`resyncFrequencySeconds: 86400`),
 which is why the nudge is needed.
 
+### 6. Turn on Docker for each Dockge LXC
+
+Enrollment always creates a host with the Docker integration off. Once an LXC
+is listed, in PatchMon:
+
+1. Hosts -> `<host>-dockge` -> Integrations -> set **Docker** to Enabled.
+2. Click **Apply** in the page header. The toggle alone only stores a pending
+   change, and Apply needs the agent to be connected.
+
+The setting lives in PatchMon's database, and only a logged-in session can
+change it: neither the enrollment token nor PatchMon's scoped API can. Do not
+set `integrations.docker` in `/etc/patchmon/config.yml` instead. The agent
+copies the server's value over it every time it starts.
+
+The agent then reports containers, images, volumes and networks, and asks each
+image's registry for a newer digest behind the same tag every 6 hours. It never
+pulls an image.
+
 ## How enrollment works
 
 `components/patchmon.ts`, run over SSH on each host as `sh -s` with the script
