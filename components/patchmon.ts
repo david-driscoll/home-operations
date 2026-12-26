@@ -1,5 +1,6 @@
 /**
- * PatchMon agent enrollment for hosts Pulumi already reaches over SSH.
+ * PatchMon agent enrollment for hosts Pulumi already reaches over SSH: every
+ * `ProxmoxHost` and every `DockgeLxc`.
  *
  * The server runs in equestria (kubernetes/apps/equestria/utils/patchmon). Each
  * host enrolls itself with an auto-enrollment token, then installs the agent
@@ -91,7 +92,7 @@ export function patchmonSkipScript(friendlyName: string): string {
   return `echo ${shellQuote(`patchmon: no enrollment token in OpenBao yet, ${friendlyName} not enrolled (docs/runbooks/patchmon.md)`)}\n`;
 }
 
-/** POSIX sh (dash on Proxmox). Needs curl, which every Proxmox VE install has. */
+/** POSIX sh (dash on Proxmox and in the Dockge LXCs). Needs curl, which both already have. */
 export function patchmonEnrollScript(args: { url: string; friendlyName: string; tokenKey: string; tokenSecret: string }): string {
   // Interpolated into JSON by printf below, so it must not need escaping.
   if (!/^[A-Za-z0-9 ._-]+$/.test(args.friendlyName)) throw new Error(`PatchMon friendly name '${args.friendlyName}' must match [A-Za-z0-9 ._-]+`);
