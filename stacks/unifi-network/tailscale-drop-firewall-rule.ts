@@ -3,12 +3,12 @@ import * as pulumi from "@pulumi/pulumi";
 import * as firewall from "@pulumi/terrifi";
 import * as unifi from "@pulumiverse/unifi";
 import axios from "axios";
-import CIDRMatcher from "cidr-matcher";
 import is_ip_private from "private-ip";
 import { Tailscale } from "../../components/constants.ts";
 import type { GlobalResources } from "../../components/globals.ts";
 import { getTailscaleClient } from "../../components/tailscale.ts";
 import type { components } from "../../types/tailscale.ts";
+import { homePeerRelayAddresses, parseEndpoint } from "./peer-relays.ts";
 
 /**
  * A single AT&T endpoint IP for one device, together with every source port Tailscale currently
@@ -75,7 +75,6 @@ function boundName(name: string): string {
  * fresh rule id for the same name. That re-creation churn predates the id key and is accepted.
  */
 export function createTailscaleAttDropFirewallRule(globals: GlobalResources) {
-  const matcher = new CIDRMatcher([Tailscale.subnets.home]);
   const devices = pulumi.output(getTailscaleClient(globals)).apply(async client => {
     const devices = await client.GET("/tailnet/{tailnet}/devices", {
       params: {
@@ -88,17 +87,15 @@ export function createTailscaleAttDropFirewallRule(globals: GlobalResources) {
       ipv4IpsToDrop: DropTarget[];
       ipv6IpsToDrop: DropTarget[];
     }[] = [];
-    const peerRelays: string[] = [];
-    for (const device of devices.data?.devices ?? []) {
+    const allDevices = devices.data?.devices ?? [];
+    const peerRelays = homePeerRelayAddresses(allDevices, Tailscale.tag.peerRelay, [Tailscale.subnets.home]);
+    const relayIps = new Set([...peerRelays.ipv4, ...peerRelays.ipv6]);
+    for (const device of allDevices) {
       const ipv6PortsByIp = new Map<string, Set<number>>();
       const ipv4PortsByIp = new Map<string, Set<number>>();
       const endpoints = device.clientConnectivity?.endpoints ?? [];
-      for (const { ip, port } of endpoints.map(e => ({
-        ip: e.substring(0, e.lastIndexOf(":")).replace("[", "").replace("]", ""),
-        port: +e.substring(e.lastIndexOf(":") + 1),
-      }))) {
-        if (device.tags?.includes(Tailscale.tag.peerRelay) && matcher.contains(ip)) {
-          peerRelays.push(ip);
+      for (const { ip, port } of endpoints.map(parseEndpoint)) {
+        if (relayIps.has(ip.toLowerCase())) {
           continue;
         }
         if (is_ip_private(ip)) {
@@ -128,14 +125,15 @@ export function createTailscaleAttDropFirewallRule(globals: GlobalResources) {
 
   devices.apply(({ devices, peerRelays }) => {
     pulumi.log.info(`Found ${devices.length} Tailscale devices with AT&T IPs to drop`, globals);
-    pulumi.log.info(`Found ${peerRelays.length} Tailscale devices tagged as peer relays: ${peerRelays.map(d => d).join(", ")}`, globals);
+    pulumi.log.info(`Found ${peerRelays.ipv4.length} home peer relay IPv4 addresses: ${peerRelays.ipv4.join(", ")}`, globals);
+    pulumi.log.info(`Found ${peerRelays.ipv6.length} home peer relay IPv6 addresses`, globals);
   });
 
   const internalZone = unifi.firewall.getZoneOutput({ name: "Internal" }, { provider: globals.unifiProvider });
   const externalZone = unifi.firewall.getZoneOutput({ name: "External" }, { provider: globals.unifiProvider });
 
   return devices.apply(({ devices, peerRelays }) => {
-    if (peerRelays.length === 0) {
+    if (peerRelays.ipv4.length === 0) {
       pulumi.log.info("No peer relays found, skipping firewall rule creation", globals);
       return;
     }
@@ -187,7 +185,7 @@ export function createTailscaleAttDropFirewallRule(globals: GlobalResources) {
             },
             destination: {
               zoneId: internalZone.id,
-              ips: peerRelays,
+              ips: peerRelays.ipv4,
               matchOppositeIps: true,
             },
             // No schedule: terrifi reads ALWAYS back as null and defaults to it, so setting it diffs every run.
@@ -228,10 +226,19 @@ export function createTailscaleAttDropFirewallRule(globals: GlobalResources) {
               portGroupId: portGroup.id,
               portMatchingType: "OBJECT",
             },
-            destination: {
-              zoneId: internalZone.id,
-              // TODO: peer-relays that have ipv6?
-            },
+            // Internal, except the home peer relays' global IPv6 addresses (peer-relays.ts), like
+            // the IPv4 rule. With none, the whole of Internal, as before: terrifi turns any
+            // non-null `ips`, even an empty one, into matching_target IP with no addresses.
+            destination:
+              peerRelays.ipv6.length > 0
+                ? {
+                    zoneId: internalZone.id,
+                    ips: peerRelays.ipv6,
+                    matchOppositeIps: true,
+                  }
+                : {
+                    zoneId: internalZone.id,
+                  },
             // No schedule: terrifi reads ALWAYS back as null and defaults to it, so setting it diffs every run.
           },
           {
