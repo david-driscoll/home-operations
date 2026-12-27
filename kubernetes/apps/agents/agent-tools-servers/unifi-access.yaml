@@ -11,7 +11,7 @@ kind: MCPServer
 metadata:
   name: toolhive-unifi-access
 spec:
-  image: ghcr.io/sirkirby/unifi-access-mcp:0.16.0@sha256:ccf658d75e27edf98a215aeeb666fcb46db817ff0345af32845af7e18d88f681
+  image: ghcr.io/sirkirby/unifi-access-mcp:0.16.1@sha256:b906aa3a554bd6b05ecc85c7704eefb856a6a71da5bd9b50ffeef78b717884da
   transport: streamable-http
   proxyPort: 8080
   mcpPort: 8000
