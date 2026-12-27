@@ -102,7 +102,7 @@ data "coder_parameter" "home_disk_size" {
   # home volume and everything on it, so `monotonic` refuses any decrease.
   mutable = true
   order   = 130
-  default = "30"
+  default = "50"
 
   validation {
     min       = 5
