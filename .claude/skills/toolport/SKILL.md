@@ -21,7 +21,7 @@ translate with the naming rule below.
 | --- | --- | --- |
 | `toolport-infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `openbao` | `toolhive-<backend>_<tool>` |
 | `toolport-networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird`, `homelable`, `technitium`, `neo4j` | `toolhive-<backend>_<tool>` |
-| | `cloudflare`, `homelab-diagram` | `<backend>_<tool>` |
+| | `cloudflare` | `<backend>_<tool>` |
 | `toolport-media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex`, `silo` | `toolhive-<backend>_<tool>` |
 | | `arr-plex`, `arr-jellyfin`, `ecm`, `crosswatch` | `<backend>_<tool>` |
 | `toolport-research` | `context7`, `nuget`, `degoog` | `toolhive-<backend>_<tool>` |
@@ -75,8 +75,6 @@ return {"pods": str(pods)[:2000], "containers": [str(p)[:500] for p in ps]}
 - **tdarr** has nothing that deletes media or touches users or plugin code.
   **maintainerr**: load the `maintainerr` skill first; the tools that change
   what gets deleted are hidden.
-- **homelab-diagram** edits the diagram open in a human's editor tab. With no
-  tab open every tool says so; ask them to open it.
 - **finance** is household financial data: read what the task needs.
 - **The agent browser**: load the `agent-browser` skill before the first call.
   It holds the rules (read only, never type a credential, the deny list, your

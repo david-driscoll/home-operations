@@ -119,7 +119,7 @@ own names.
 | Profile | Servers | Names |
 |---|---|---|
 | `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `openbao` | prefixed |
-| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map), `cloudflare`\* (read-only token, hosted), `homelab-diagram`\* (relays to an open editor tab) | prefixed |
+| `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map), `cloudflare`\* (read-only token, hosted) | prefixed |
 | `home` | `ha-mcp`, `home-assistant`\* | own |
 | `media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex`, `silo`, `arr-plex`\*, `arr-jellyfin`\*, `ecm`\*, `crosswatch`\* | prefixed |
 | `postgres` | `postgres` — every database, tools per database | own |
