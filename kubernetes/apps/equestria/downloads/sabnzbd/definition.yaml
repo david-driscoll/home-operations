@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Sabnzbd
-  category: Media Management
+  category: "Downloads"
   description: Sabnzbd is a binary newsreader
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sabnzbd.svg

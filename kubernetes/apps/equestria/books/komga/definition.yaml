@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Komga
-  category: Media
+  category: "Comics"
   description: Comics, manga and ebook server with a web reader, OPDS, and Kobo and KOReader sync
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/komga.svg

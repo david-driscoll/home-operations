@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: LazyLibrarian
-  category: Media Management
+  category: "Books & Audiobooks"
   description: LazyLibrarian follows authors and series and grabs their ebooks, audiobooks and magazines
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/lazylibrarian.png

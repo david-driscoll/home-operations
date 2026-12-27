@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Tdarr
-  category: Media Management
+  category: "Movies & TV"
   url: https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/tdarr.png
   access_policy:

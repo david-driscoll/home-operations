@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Sonarr
-  category: Media Management
+  category: "Movies & TV"
   description: Sonarr is a TV series collection manager
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sonarr.svg

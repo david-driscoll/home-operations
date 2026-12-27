@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Listenarr
-  category: Media Management
+  category: "Music"
   description: Listenarr is an *arr-style audiobook collection manager, with Audible/Audnexus metadata
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/selfhst/icons/svg/listenarr.svg

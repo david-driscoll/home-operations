@@ -6,10 +6,10 @@ metadata:
   name: ${APP}
 spec:
   name: Silo
-  category: Applications
+  category: "Movies & TV"
   description: Silo media server (trial, alongside Jellyfin and Plex)
   url: https://${APP}.${ROOT_DOMAIN}
-  icon: https://siloserver.org/favicon.svg
+  icon: https://siloserver.org/web-app-icon-512.png
   access_policy:
     groups:
       - friends

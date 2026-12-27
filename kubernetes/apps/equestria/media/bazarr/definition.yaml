@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Bazarr
-  category: Media Management
+  category: "Movies & TV"
   description: Bazarr is a subtitle manager
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/bazarr.svg

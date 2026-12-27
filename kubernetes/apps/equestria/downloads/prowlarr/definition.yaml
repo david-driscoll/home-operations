@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Prowlarr
-  category: Media Management
+  category: "Downloads"
   description: Prowlarr is an indexer manager
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/prowlarr.svg

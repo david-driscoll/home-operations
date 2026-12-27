@@ -29,13 +29,14 @@ resources:
   - ./rustdesk/ks.yaml
   # - ./tandoor/ks.yaml
   - ./freshrss/ks.yaml
-  # On trial, to compare against FreshRSS.
-  - ./ttrss/ks.yaml
+  # Was on trial against FreshRSS. Switched off, files kept: re-list to try again.
+  # - ./ttrss/ks.yaml
   - ./searxng/ks.yaml
   - ./degoog/ks.yaml
   # - ./karakeep/ks.yaml
   - ./meilisearch/ks.yaml
-  - ./tududi/ks.yaml
+  # Switched off, files kept: re-list to try again.
+  # - ./tududi/ks.yaml
   - ./homelable/ks.yaml
   - ./postiz/ks.yaml
   - ./outline/ks.yaml
@@ -43,6 +44,7 @@ resources:
   - ./dawarich/ks.yaml
   - ./sure/ks.yaml
   - ./nextcloud/ks.yaml
-  - ./actual-budget/ks.yaml
+  # Switched off, files kept: re-list to try again.
+  # - ./actual-budget/ks.yaml
   - ./paperless/ks.yaml
   - ./donetick/ks.yaml

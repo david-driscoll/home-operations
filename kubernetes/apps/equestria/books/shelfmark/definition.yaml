@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Shelfmark
-  category: Media Management
+  category: "Books & Audiobooks"
   description: Search and download books and audiobooks from Prowlarr indexers and direct sources, with per-user requests
   url: https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/shelfmark.png

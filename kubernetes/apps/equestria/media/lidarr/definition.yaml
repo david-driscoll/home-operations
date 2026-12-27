@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Lidarr
-  category: Media Management
+  category: "Music"
   description: Lidarr is a music collection manager and downloader
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/lidarr.svg

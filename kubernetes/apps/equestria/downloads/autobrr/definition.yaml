@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Autobrr
-  category: Media Management
+  category: "Downloads"
   description: Modern download automation tool for torrents and usenet
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/autobrr.svg

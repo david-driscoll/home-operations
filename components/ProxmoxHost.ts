@@ -416,7 +416,7 @@ prometheus.remote_write "thanos" {
           },
           spec: {
             name: interpolate`${this.title} Proxmox VE`,
-            category: "Infrastructure",
+            category: "Hypervisors",
             description: interpolate`Proxmox Virtual Environment for ${clusterDefinition.title}`,
             url: interpolate`https://${this.tailscaleHostname}:8006/`,
             icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/proxmox.svg",

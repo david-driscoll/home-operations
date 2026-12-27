@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Channel Identifiarr
-  category: Media Management
+  category: "IPTV"
   description: Channel Identifiarr for dispatcharr
   url: &url https://identifiarr.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/dispatcharr.svg

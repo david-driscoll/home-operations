@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Streamystats
-  category: Media Management
+  category: "Movies & TV"
   description: Jellyfin watch statistics, history and recommendations.
   url: https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/streamystats.svg

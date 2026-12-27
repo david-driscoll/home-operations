@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Chaptarr
-  category: Media Management
+  category: "Books & Audiobooks"
   description: Chaptarr is an audiobook and eBook collection manager
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/chaptarr.svg

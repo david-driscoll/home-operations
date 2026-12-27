@@ -205,9 +205,10 @@ spec:
         #
         # Add these as libraries in Komga's UI; nothing creates them.
         globalMounts:
-          # The path ../../media/kapowarr and ../../media/mylar use, so a
-          # series folder reads the same in all three.
-          - path: /comics
+          # Beside /media/ebooks. ../../media/kapowarr and ../../media/mylar
+          # mount the same tree at /comics, so a series folder there is
+          # /comics/<series> and here /media/comics/<series>.
+          - path: /media/comics
             subPath: comics
             readOnly: true
           # The path ../lazylibrarian and ../grimmory use. Komga reads EPUB

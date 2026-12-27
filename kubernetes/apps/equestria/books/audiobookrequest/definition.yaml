@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: AudioBookRequest
-  category: Media Management
+  category: "Books & Audiobooks"
   description: Audiobook wishlist and requests (Overseerr-style) -- searches Audible, and sends approved requests to Prowlarr to download
   url: https://${APP}.${ROOT_DOMAIN}
   icon: https://raw.githubusercontent.com/markbeep/AudioBookRequest/main/static/favicon.svg

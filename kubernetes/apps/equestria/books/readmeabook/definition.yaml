@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: ReadMeABook
-  category: Media Management
+  category: "Books & Audiobooks"
   description: Audiobook requests and automation -- searches Prowlarr, downloads through qBittorrent or SABnzbd, and files the result into the audiobook library
   url: https://${APP}.${ROOT_DOMAIN}
   icon: https://raw.githubusercontent.com/kikootwo/ReadMeABook/main/public/RMAB_180x180_APPICON.png

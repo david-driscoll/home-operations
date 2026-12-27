@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Tracearr
-  category: Media Management
+  category: "Movies & TV"
   description: Live stream monitoring, watch history and account-sharing detection across Plex, Jellyfin and Emby.
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/tracearr.svg

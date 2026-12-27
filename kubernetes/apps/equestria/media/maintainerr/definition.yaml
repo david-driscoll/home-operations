@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Maintainerr
-  category: Media Management
+  category: "Movies & TV"
   description: Maintainerr applies rule-based cleanup across Plex, Sonarr, Radarr, and Overseerr/Jellyseerr
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/maintainerr.svg
