@@ -46,9 +46,10 @@
  *   github-mirror-sync   write, from a collaborator grant below; its token is
  *                        what the relay dispatches the sync workflow with,
  *                        and what that workflow pushes main with
- *   claude-code          read, from a team below: view, diff, comment, review;
- *                        plus Actions write, to run and re-run this
- *                        repository's workflows (see CLAUDE_CODE_MIRROR_UNITS)
+ *   claude-code          code read, from a team below; pull requests, issues
+ *                        and Actions write, to close, edit and label them and
+ *                        to run workflows -- never to push or merge itself
+ *                        (see CLAUDE_CODE_MIRROR_UNITS)
  *   the forge's admins   as owners of the organization
  *
  * Until 2026-10 the repository was owned by a USER called `github-mirror`,
@@ -114,10 +115,22 @@ const UPSTREAM = "david-driscoll/home-operations";
 const REPOSITORY = "home-operations";
 
 /**
- * claude-code's units on the mirror: enough to read code, issues, pull
- * requests and Actions logs, and to comment on and review a pull request.
+ * claude-code's units on the mirror: enough to read code, and to manage
+ * issues, pull requests and workflow runs.
  * `repo.code` stays `read` -- that is the line the header draws: write to
  * main is publishing to GitHub.
+ *
+ *   repo.pulls    write  close, reopen, edit and label any pull request. Read
+ *   repo.issues   write  only allows that on its own, so closing a superseded
+ *                        Renovate PR was a 403 (2026-12-27). Neither can
+ *                        merge: IsUserAllowedToMerge falls back to code write
+ *                        when a rule has no merge allow-list, as main's has
+ *                        not. One indirect path remains: labelling a pull
+ *                        request `renovate/automerge` hands it to
+ *                        merge-window.yml, which merges it as the sync bot
+ *                        inside the window. main's required checks still
+ *                        apply, `renovate/stability-days` included, so that
+ *                        reaches only a green pull request of Renovate's.
  *
  *   repo.actions  write  dispatch, re-run and cancel workflow runs, the same
  *                        unit claude-code's write teams elsewhere hold
@@ -139,8 +152,8 @@ const REPOSITORY = "home-operations";
  */
 const CLAUDE_CODE_MIRROR_UNITS = {
   "repo.code": "read",
-  "repo.issues": "read",
-  "repo.pulls": "read",
+  "repo.issues": "write",
+  "repo.pulls": "write",
   "repo.actions": "write",
 };
 
@@ -393,23 +406,23 @@ export class ForgejoGithubMirrorComponent extends ComponentResource {
       { provider, parent: repository },
     );
 
-    // `claude-code` READS this repository, and that is all. It is a restricted
+    // `claude-code` READS this repository's code, and never writes it. It is a restricted
     // account (./forgejo-renovate.ts), so without a grant of its own the Forgejo
     // MCP server answers every call here -- the pull request, its diff, a file
     // on main -- with "The target couldn't be found", and an agent asked to
     // review one of the forge's Renovate PRs cannot even open it.
     //
-    // `read`, never more. Write here is write to main, and main is what the
-    // sync publishes to GitHub -- see the header. Read is enough to view, diff,
-    // comment on and review a pull request; it cannot push, merge or change
-    // settings. A team covering the whole organization, so a second repository
-    // here would be readable too and nothing more.
+    // Code is `read`, never more. Write there is write to main, and main is
+    // what the sync publishes to GitHub -- see the header. The units above
+    // `read` are in CLAUDE_CODE_MIRROR_UNITS; none of them can push, merge or
+    // change settings. A team covering the whole organization, so a second
+    // repository here would get the same.
     const claudeCodeTeam = new forgejo.Team(
       "forgejo-github-mirror-claude-code-team",
       {
         organization: organization.name,
         name: "claude-code",
-        description: "Claude Code (agentboard): read-only code, can run workflows. Managed by stacks/system.",
+        description: "Claude Code (agentboard): read-only code; can manage pull requests and issues and run workflows. Managed by stacks/system.",
         permission: "read",
         includesAllRepositories: true,
         unitsMap: CLAUDE_CODE_MIRROR_UNITS,
