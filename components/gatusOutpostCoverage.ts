@@ -18,7 +18,7 @@ import type { ApplicationDefinitionSchema, GatusDefinition } from "@openapi/appl
  * as a separate HTTPRoute rule with no outpost on it (lazylibrarian's `/api`).
  *
  * Only an app with NO check that reaches it is reported. One outpost-level
- * check beside a real one (homelab-diagram's SPA shell plus its /api/ping) is a
+ * check beside a real one (an SPA shell plus its /api/ping) is a
  * deliberate pairing, not a mistake.
  *
  * The definition cannot say whether the route really applies the outpost:

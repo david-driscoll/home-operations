@@ -5,17 +5,17 @@
 # cut from the same template -- ./kustomization.yaml explains the shape.
 #
 # Eight servers from ../agent-tools-servers (unifi-{network,protect,access},
-# tailscale, netbird, homelable, technitium, neo4j) and two MCPServerEntry
-# backends from ./server-entries.yaml (cloudflare, homelab-diagram). `prefix`,
-# because several have generic tool names (`find`, `render`, `get_node`, ...)
-# and a collision under `priority` drops EVERY candidate outside
-# priorityOrder (pkg/vmcp/aggregator/priority_resolver.go).
+# tailscale, netbird, homelable, technitium, neo4j) and one MCPServerEntry
+# backend from ./server-entries.yaml (cloudflare). `prefix`, because several
+# have generic tool names (`search`, `execute`, `get_node`, ...) and a
+# collision under `priority` drops EVERY candidate outside priorityOrder
+# (pkg/vmcp/aggregator/priority_resolver.go).
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPGroup
 metadata:
   name: toolport-networking
 spec:
-  description: UniFi x3, Tailscale, NetBird, homelable, Technitium, Neo4j, Cloudflare, homelab-diagram, for the toolport-networking doors
+  description: UniFi x3, Tailscale, NetBird, homelable, Technitium, Neo4j, Cloudflare, for the toolport-networking doors
 ---
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPOIDCConfig

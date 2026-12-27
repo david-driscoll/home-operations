@@ -6,7 +6,7 @@
 # MCP_USER_EMAIL names (./mcp-user.sops.yaml). Its one consumer is the
 # toolport-finance doors, which copy it from this namespace through the
 # `cluster` ClusterSecretStore (kubernetes/apps/agents/toolport-mcp/
-# server-entries.yaml). Same arrangement as ../homelab-diagram.
+# server-entries.yaml).
 #
 # Minted in-cluster rather than kept in OpenBao: ESO's `eso-equestria` policy
 # is read-only there, and nothing outside the cluster needs the value.
