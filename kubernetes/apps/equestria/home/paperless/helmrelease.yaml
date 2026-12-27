@@ -354,7 +354,7 @@ spec:
           app:
             image:
               repository: docker.io/gotenberg/gotenberg
-              tag: 9.16.0@sha256:bb1516dc41ef6cfdea4a38101db56613d21238c6e7bd4cc0066c054a83634c1d
+              tag: 9.17.0@sha256:eac714ad0bcbf9d89bc714ad25798ee2518eea819f2774034d2ac9531bad64f3
               pullPolicy: IfNotPresent
             # `args`, replacing the image's CMD and keeping its tini
             # ENTRYPOINT -- the same thing upstream's compose `command:` does.
