@@ -1,0 +1,46 @@
+---
+# Read access for the Kubernetes panel (the paseo-k8s plugin), which calls the
+# API server itself with ./resources/kubeconfig.yaml. The subject is the
+# ServiceAccount app-template already creates for the pod.
+#
+# READ-ONLY, so the panel's Flux Reconcile/Suspend buttons and any mutating
+# `kubectl` in its shell answer Forbidden. Not `agent-debug`: its write rules
+# are only safe behind the admission policies in ../agent-debug-rbac, and those
+# match the toolhive-kubernetes ServiceAccount by name, not this one.
+#
+# `view` covers workloads, logs, events, metrics and the Flux kinds, and leaves
+# Secrets out. The only thing the panel reads that it lacks is nodes.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ${APP}-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: ${APP}
+    namespace: ${NAMESPACE}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ${APP}-nodes
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ${APP}-nodes
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ${APP}-nodes
+subjects:
+  - kind: ServiceAccount
+    name: ${APP}
+    namespace: ${NAMESPACE}

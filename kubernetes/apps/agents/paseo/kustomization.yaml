@@ -5,11 +5,17 @@ kind: Kustomization
 resources:
   - ./externalsecret.yaml
   - ./pvc.yaml
+  - ./rbac.yaml
   - ./helmrelease.yaml
   - ./httproute.yaml
   - ./tcproute.yaml
   - ./definition.yaml
 configMapGenerator:
+  - name: ${APP}-kubeconfig
+    files:
+      - kubeconfig=./resources/kubeconfig.yaml
+    options:
+      disableNameSuffixHash: true
   - name: ${APP}-ssh
     files:
       - forgejo.conf=./resources/ssh_config

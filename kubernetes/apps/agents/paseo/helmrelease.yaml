@@ -446,6 +446,33 @@ spec:
             sshd:
               - path: /var/run/secrets/commit-signing
                 readOnly: true
+      # The Kubernetes panel's kubeconfig, with the token and CA it points at.
+      # ./rbac.yaml is what the token may do. Projected by hand, with the pod's
+      # automount left off, so only this container gets it. The kubelet rotates
+      # the token in place and the plugin re-reads it per request.
+      # ~/.config/paseo-k8s/clusters.json (on the home volume, not in git)
+      # points the panel at this path.
+      kube-panel:
+        type: custom
+        volumeSpec:
+          projected:
+            defaultMode: 288 # 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - configMap:
+                  name: ${APP}-kubeconfig
+        advancedMounts:
+          *app :
+            app:
+              - path: /var/run/secrets/kube-panel
+                readOnly: true
       ssh-config:
         type: configMap
         name: ${APP}-ssh
