@@ -56,7 +56,7 @@ spec:
               # HelmRelease is Ready, then take the 23.x bump and drop the
               # forge-dashboard entry from the automerge hold list in
               # .github/renovate.json5.
-              tag: 24.19.0@sha256:7a6532b8e54583e9f5a1b29cdd1becd764592ae052ffbeb7616f2a4e0cce2946
+              tag: 24.20.0@sha256:9fae8f7c73bf96a626757d19aee2751287c87a959ed9528d96d1b3819c8c9844
             env:
               TZ: ${TIMEZONE}
               ADDR: :8080
