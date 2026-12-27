@@ -31,6 +31,11 @@ uv = "0.14.0"
 # spelling of the registry's `antigravity-cli`: Renovate's mise manager does
 # not know that short name and would never bump it.
 "aqua:google-antigravity/antigravity-cli" = "1.6.4"
+# `fj`, for the in-cluster Forgejo; its login is ../externalsecret.yaml
+# (`paseo-forgejo-cli`). Renovate's mise manager has no `forgejo:` backend, so
+# the annotation feeds a custom manager in .github/renovate.json5.
+# renovate: datasource=forgejo-releases depName=forgejo-contrib/forgejo-cli
+"forgejo:forgejo-contrib/forgejo-cli" = "0.7.0"
 
 [settings]
 experimental = true

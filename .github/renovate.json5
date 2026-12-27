@@ -2611,6 +2611,21 @@
       datasourceTemplate: "dotnet-version",
     },
     {
+      // `forgejo:` tools in Paseo's mise.toml. Renovate's mise manager has no
+      // case for that backend and skips them, so they carry an annotation.
+      // The tags are `v0.7.0` where mise takes `0.7.0`, hence extractVersion.
+      description: "Annotated forgejo: tools in Paseo's mise.toml",
+      customType: "regex",
+      managerFilePatterns: [
+        "/(^|/)kubernetes/apps/agents/paseo/resources/mise\\.toml$/",
+      ],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>forgejo-releases) depName=(?<depName>\\S+)\\n\"forgejo:[^\"]+\" = \"(?<currentValue>[^\"]+)\"",
+      ],
+      registryUrlTemplate: "https://codeberg.org",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
       description: "Process annotated dependencies",
       customType: "regex",
       managerFilePatterns: [
