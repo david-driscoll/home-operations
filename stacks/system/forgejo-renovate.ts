@@ -173,7 +173,7 @@ const FLUX_READABLE_REPOSITORIES: readonly (readonly [string, string])[] = [["do
  * (./forgejo-github-mirror.ts). It gets Renovate's team like every other
  * organization, but NOT claude-code's write team: write to that repository's
  * main is publishing to GitHub. ./forgejo-github-mirror.ts gives claude-code a
- * read-only team there instead, with Actions at write so it can run workflows.
+ * team there instead that cannot write code (CLAUDE_CODE_MIRROR_UNITS).
  */
 export const GITHUB_MIRROR_ORG = "github-mirror";
 
