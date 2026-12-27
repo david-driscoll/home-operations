@@ -28,7 +28,7 @@
     "@pulumi/oci": "^5.10.0",
     "@pulumi/random": "^4.21.7",
     "@pulumi/technitium": "file:../sdks/technitium",
-    "@pulumi/tls": "^5.6.3",
+    "@pulumi/tls": "^5.6.4",
     "@pulumiverse/unifi": "^0.3.1",
     "moment": "^2.31.0",
     "node-ssh": "^14.0.0",

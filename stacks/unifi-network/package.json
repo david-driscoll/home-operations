@@ -27,7 +27,7 @@
     "@pulumi/random": "^4.21.7",
     "@pulumi/std": "^2.3.3",
     "@pulumi/technitium": "file:../../sdks/technitium",
-    "@pulumi/tls": "^5.6.3",
+    "@pulumi/tls": "^5.6.4",
     "@pulumiverse/unifi": "^0.3.1",
     "cidr-matcher": "^2.1.1",
     "private-ip": "^3.0.2",
