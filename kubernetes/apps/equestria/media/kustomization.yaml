@@ -36,7 +36,15 @@ resources:
   - ./lidarr/ks.yaml
   - ./navidrome/ks.yaml
   # Player/manager on the family Navidrome; downloads through ../downloads/slskd.
-  - ./soulbeet/ks.yaml
+  #
+  # DISABLED with downloads/slskd until both are tested (its ks.yaml
+  # dependsOn slskd). Flux prunes the app, its library-guard CronJob, the
+  # volsync PVC and objects; the system Stack deletes its authentik OIDC
+  # application and Gatus check, and re-creates them (with a new client
+  # secret) when it comes back. The restic repository in Garage keeps
+  # soulbeet.db, secret.key and beets-libraries/, so re-enabling restores them
+  # from the last snapshot. The listener folders on truenas-media stay.
+  # - ./soulbeet/ks.yaml
   - ./mylar/ks.yaml
   - ./crosswatch/ks.yaml
   - ./tdarr/ks.yaml

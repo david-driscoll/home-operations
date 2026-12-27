@@ -40,9 +40,9 @@ interface MediaPortForward {
 
 const MEDIA_PORT_FORWARDS: readonly MediaPortForward[] = [
   { name: "qbittorrent", service: { namespace: "equestria", name: "qbittorrent-bittorrent" }, protocol: "tcp_udp" },
-  // slskd is parked at 0 replicas until it is tested, so its WAN port stays
-  // closed rather than forwarding to nothing. Uncomment with the app; the
-  // Service, its IP and SLSKD_PORT are all still in place.
+  // slskd is disabled (not in downloads/kustomization.yaml), so its WAN port
+  // stays closed rather than forwarding to nothing. Uncomment it in the same
+  // change that re-enables the app; SLSKD_PORT is still in cluster-secrets.
   // { name: "slskd", service: { namespace: "equestria", name: "slskd-soulseek" }, protocol: "tcp" },
 ];
 

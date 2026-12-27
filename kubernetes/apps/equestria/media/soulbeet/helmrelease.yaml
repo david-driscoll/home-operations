@@ -64,11 +64,6 @@ spec:
           reloader.stakater.com/auto: "true"
           # Always up, like Navidrome: Soulbeet's apps play through it.
           downscaler/exclude: "true"
-        # Parked at 0 until it is tested (with downloads/slskd): the volsync
-        # volume, the OIDC client and the secrets all stay. Delete this line
-        # to bring it back, and drop `enabled: false` from its Gatus check in
-        # definition.yaml.
-        replicas: 0
         # SQLite on a RWO volume: never two pods at once.
         strategy: Recreate
         containers:
@@ -216,8 +211,6 @@ spec:
         annotations:
           downscaler/exclude: "true"
         cronjob:
-          # Parked with the app above; nothing moves Library 1 while it is down.
-          suspend: true
           schedule: "*/5 * * * *"
           concurrencyPolicy: Forbid
           successfulJobsHistory: 1

@@ -9,7 +9,17 @@ resources:
   - ./prowlarr/ks.yaml
   - ./qbittorrent/ks.yaml
   # Soulseek client behind media/soulbeet.
-  - ./slskd/ks.yaml
+  #
+  # DISABLED with media/soulbeet until both are tested. Flux prunes the app
+  # (HelmRelease, the volsync PVC and objects, the CiliumNetworkPolicy, the
+  # LoadBalancer Service; SLSKD_IP stays reserved in cluster-secrets), and the
+  # system Stack drops its ApplicationDefinition's Gatus check. The
+  # ExternalSecret's Secret is Retain and stays; the restic repository in
+  # Garage keeps its backups, so re-enabling restores /app from the last
+  # snapshot. Re-enable together with
+  # media/soulbeet, and uncomment its WAN forward in
+  # stacks/unifi-network/media-port-forwards.ts in the same change.
+  # - ./slskd/ks.yaml
   # Stremio addon streaming Prowlarr results through qBittorrent; read by
   # media/aiostreams -> Gelato. docs/runbooks/seedstrem-gelato.md
   - ./seedstrem/ks.yaml

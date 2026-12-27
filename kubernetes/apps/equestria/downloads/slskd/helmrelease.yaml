@@ -49,12 +49,6 @@ spec:
           # "Acquire & Play" falls through to Soulseek, and a queued transfer
           # dies with the pod.
           downscaler/exclude: "true"
-        # Parked at 0 with media/soulbeet until it is tested: the volsync
-        # volume, the credentials and the LoadBalancer IP stay. Delete this
-        # line to bring it back, uncomment its WAN forward in
-        # stacks/unifi-network/media-port-forwards.ts, and drop
-        # `enabled: false` from its Gatus check in definition.yaml.
-        replicas: 0
         # SQLite under /app on a RWO volume: never two pods at once.
         strategy: Recreate
         containers:
