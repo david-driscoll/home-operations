@@ -16,6 +16,7 @@ import { getProxmoxProperties, ProxmoxHost } from "../../components/ProxmoxHost.
 import { createGatusDnsUptime, StandardDns } from "../../components/StandardDns.ts";
 import { TalosVm } from "../../components/TalosVm.ts";
 import { TruenasVm } from "../../components/TruenasVm.ts";
+import { VzdumpJob } from "../../components/vzdumpJob.ts";
 
 const globals = new GlobalResources({}, {});
 const monitor = new TailscaleMonitor(globals);
@@ -318,6 +319,25 @@ const alphaSiteDockgeRuntime = new DockgeLxc("alpha-site-dockge", {
   // middleware — but it has to be right before this host answers for SSO.
   authentikForwardAuthHost: "authentik-server",
 });
+
+// The whole container, weekly, to spike. backrest already copies each stack's
+// data every night; this adds the rest (the LXC's config, Docker, the images),
+// so a dead SSD means one restore instead of a rebuild. This host runs the
+// primary DNS server and authentik, both frozen for the job's short second pass:
+// hence early on a Sunday.
+new VzdumpJob(
+  "alpha-site-dockge",
+  {
+    globals,
+    host: alphaSiteHost,
+    vmId: 100,
+    storage: "alpha-site-backup",
+    schedule: "sun 05:15",
+    pruneBackups: { "keep-weekly": "4", "keep-monthly": "3" },
+    maxAgeDays: 8,
+  },
+  alphaSiteDockgeRuntime,
+);
 
 // Celestia monitors twilight-sparkle + itself; alpha-site monitors only itself
 const celestiaPveHosts = [twilightSparkleHost, celestiaHost];
