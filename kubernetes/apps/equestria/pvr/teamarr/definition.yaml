@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Teamarr
-  category: Media Management
+  category: "IPTV"
   description: Teamarr for dispatcharr
   url: &url https://teamarr.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/dispatcharr.svg

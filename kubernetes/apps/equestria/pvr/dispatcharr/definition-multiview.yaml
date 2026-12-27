@@ -11,7 +11,7 @@ metadata:
   name: ${APP}-multiview
 spec:
   name: Dispatcharr Multiview
-  category: Media Management
+  category: "IPTV"
   description: Tile multiple Dispatcharr channel streams into multi-view outputs, each published as a regular M3U channel.
   url: https://${APP}-multiview.${ROOT_DOMAIN}/dash/
   icon: https://cdn.jsdelivr.net/gh/swvn-dispatch/dispatcharr-multiview@main/src/dash/ui/public/logo.png

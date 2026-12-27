@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Mylar
-  category: Media Management
+  category: "Comics"
   description: Mylar is a software to build and manage a comic book library, fitting in the *arr suite of software.
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/mylar.png

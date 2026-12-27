@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Kapowarr
-  category: Media Management
+  category: "Comics"
   description: Kapowarr is a software for managing and organizing your comic book collection.
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/kapowarr.svg

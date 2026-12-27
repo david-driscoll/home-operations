@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Dispatcharr
-  category: Media Management
+  category: "IPTV"
   description: Dispatcharr is an open-source powerhouse for managing IPTV streams and EPG data with elegance and control.
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/dispatcharr.svg

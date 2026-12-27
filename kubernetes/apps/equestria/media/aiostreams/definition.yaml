@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: AIOStreams
-  category: Media Management
+  category: "Stremio"
   description: Merges Stremio addons into the single manifest Gelato reads
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/stremio.svg

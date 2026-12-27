@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Grimmory
-  category: Applications
+  category: "Books & Audiobooks"
   description: Self-hosted ebook, comic and audiobook library with a built-in reader, OPDS, KOReader and Kobo sync (the BookLore fork)
   url: &url https://${APP}.${ROOT_DOMAIN}
   # Not in homarr-labs/dashboard-icons; upstream's own logo.

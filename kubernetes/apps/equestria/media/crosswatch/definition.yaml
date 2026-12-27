@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: CrossWatch
-  category: Media Management
+  category: "Movies & TV"
   description: Syncs watchlists, ratings, history and playback progress between media servers and trackers.
   url: &url https://${APP}.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/crosswatch.svg

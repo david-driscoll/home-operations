@@ -6,7 +6,7 @@ metadata:
   name: ${APP}
 spec:
   name: Enhanced Channel Manager
-  category: Media Management
+  category: "IPTV"
   description: Enhanced channel manager for dispatcharr
   url: &url https://ecm.${ROOT_DOMAIN}
   icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/dispatcharr.svg
