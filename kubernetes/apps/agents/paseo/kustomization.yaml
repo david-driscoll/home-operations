@@ -25,6 +25,7 @@ configMapGenerator:
       - install-tools.sh=./resources/install-tools.sh
       - apm.yml=./resources/apm.yml
       - apm-refresh.sh=./resources/apm-refresh.sh
+      - login-path.sh=./resources/login-path.sh
     options:
       disableNameSuffixHash: true
       annotations:

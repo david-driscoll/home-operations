@@ -103,7 +103,10 @@ spec:
               # the image lacks -- gh, kubectl, claude, codex, ... -- falls
               # through to the shims. The npm prefix is last, for anything an
               # agent `npm install -g`s itself.
-              PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/paseo/.local/share/mise/shims:/home/paseo/.local/bin:/home/paseo/.local/npm/bin
+              PATH: &path /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/paseo/.local/share/mise/shims:/home/paseo/.local/bin:/home/paseo/.local/npm/bin
+              # The same again, for ./resources/login-path.sh: a login shell's
+              # /etc/profile overwrites PATH, and this is what it is restored from.
+              PASEO_PATH: *path
               # libatomic.so.1 for mise's node >= 25, which the image lacks;
               # ./resources/install-tools.sh puts it there.
               LD_LIBRARY_PATH: /home/paseo/.local/lib/libatomic
@@ -143,6 +146,9 @@ spec:
               # GH_CONFIG_DIR on every invocation, and git's credential helper
               # cats the token on every request.
               GH_CONFIG_DIR: /var/run/secrets/github-token
+              # `fj` outside a clone of a Forgejo repository. Inside a GitHub
+              # clone it takes the host from the remote, so pass `-H` there.
+              FJ_FALLBACK_HOST: https://git.${ROOT_DOMAIN}
               # Git config through the environment rather than a ~/.gitconfig,
               # because there is no entrypoint of ours to write one, and so
               # that it applies to the daemon, every agent it spawns and any
@@ -401,6 +407,26 @@ spec:
             sshd:
               - path: /var/run/secrets/forgejo-ssh
                 readOnly: true
+      # `fj`'s login as `claude-code` -- ./externalsecret.yaml
+      # (`${APP}-forgejo-cli`). fj reads keys.json from its data directory and
+      # takes no token from the environment. A directory mount, so a re-minted
+      # token lands in place. Read-only: `fj auth login` cannot save here.
+      # `custom` for `optional` and `defaultMode`, as for forgejo-ssh above.
+      forgejo-cli:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: ${APP}-forgejo-cli
+            optional: true
+            defaultMode: 256
+        advancedMounts:
+          *app :
+            app:
+              - path: /home/paseo/.local/share/forgejo-cli
+                readOnly: true
+            sshd:
+              - path: /home/paseo/.local/share/forgejo-cli
+                readOnly: true
       # Commit signing -- ./externalsecret.yaml (`${APP}-commit-signing`).
       # `custom` for the same two fields as forgejo-ssh above, for the same
       # reasons: a pod that rolls before the generator has run still starts,
@@ -450,6 +476,10 @@ spec:
               - path: /home/paseo/.config/mise/config.toml
                 subPath: mise.toml
                 readOnly: true
+              - &loginPath
+                path: /etc/profile.d/paseo-path.sh
+                subPath: login-path.sh
+                readOnly: true
             apm:
               - path: /opt/paseo/apm-refresh.sh
                 subPath: apm-refresh.sh
@@ -464,6 +494,7 @@ spec:
               - path: /home/paseo/.config/mise/config.toml
                 subPath: mise.toml
                 readOnly: true
+              - *loginPath
       # ./resources/sshd.sh and the keys allowed in. Both by subPath:
       # authorized_keys HAS to be -- sshd's StrictModes rejects it under a
       # whole-volume mount's 1777 root, and accepts the root-owned 0755
