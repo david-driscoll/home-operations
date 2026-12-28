@@ -56,3 +56,6 @@ spec:
       APP: *app
       VOLSYNC_SCHEDULE: "31 17 * * *"
       NAMESPACE: *namespace
+      # tailscale-local minus error-pages, so the web UI still gets the JSON
+      # body of an error -- see the `local-api` note in ./helmrelease.yaml.
+      TAILSCALE_MIDDLEWARE: tailscale-network
