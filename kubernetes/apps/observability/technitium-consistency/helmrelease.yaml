@@ -1,5 +1,5 @@
 ---
-# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.5.2/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
 #
 # Compares the DNS answers of every Technitium node with the primary's, and
 # serves the result as technitium_consistency_* metrics (./prometheusrule.yaml).
