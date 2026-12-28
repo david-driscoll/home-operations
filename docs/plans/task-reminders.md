@@ -125,8 +125,16 @@ flowchart LR
   - A reminder deleted on the phone is written back. A task archived or deleted in Donetick
     removes its reminder and its task event.
 
-**Home Assistant.** The service reads `binary_sensor.workday_sensor` and a new day-off helper over
-the API. There is no Donetick integration in Home Assistant today and this design does not add one.
+**Home Assistant.** The service reads `binary_sensor.workday_sensor` and `input_boolean.day_off`
+over the API. There is no Donetick integration in Home Assistant today and this design does not
+add one.
+
+- The workday sensor excludes North Carolina **state** holidays, not only federal ones: Good
+  Friday, Veterans Day, the day after Thanksgiving and three days at Christmas are all
+  non-workdays to it. Monday 2026-12-28 is one. A state holiday the owner works behaves like a
+  weekend, and nothing overrides that today.
+- `input_boolean.vacation_mode` already exists and is a different thing: presence automations
+  switch it when the house is empty. Whether it should also count as a day off is undecided.
 
 **On the phone** (by hand, once).
 
@@ -186,12 +194,60 @@ Each is a few minutes with the phone and the Nextcloud web UI. Checks 2 and 3 ca
 Each step is useful on its own and can ship as its own PR.
 
 1. Phone checks (§5). Check 1 passed; the rest were skipped and are picked up in steps 3 and 4.
-2. Credentials: a Donetick API token, a Nextcloud app password for the service, a Home Assistant
-   token, the day-off helper. Secrets through OpenBao.
+2. Credentials for the service, which is named `task-sync`. State on 2026-12-27:
+
+   | Credential | State | Where |
+   | --- | --- | --- |
+   | Home Assistant token | Reused, nothing new | `clusters/equestria/apps/home-assistant/eris-credentials`, property `apikey`: the one token ha-mcp and toolport already share, so a rotation reaches every consumer |
+   | Day-off helper | Created | `input_boolean.day_off` ("Day off"), made in the UI store; the older helpers are YAML |
+   | Donetick API token | Made 2026-12-27 | `clusters/equestria/apps/task-sync/donetick`, property `token` |
+   | Nextcloud app password | Made 2026-12-27 | `clusters/equestria/apps/task-sync/nextcloud`, properties `username` and `password` |
+
+   - The Donetick token is named "OpenBao" in Donetick's settings and **expires 2030-03-28**. The
+     service needs `chores:read`, `chores:write`, `chores:execute`, `chores:history:write` (to
+     reopen a task unticked on the phone), `labels:read`, `labels:write`, `circle:read` and
+     `profile:read`. The token has all of those and more, including `chores:delete`; the service
+     never deletes a task, so that scope is unused rather than needed.
+   - The Nextcloud app password is david's, named "OpenBao" under Settings › Security › Devices &
+     sessions. david reaches all three collections: the capture list and the task events calendar
+     are his, and House Tasks is shared read-write to the `family` group.
+   - Both documents exist in OpenBao under the `clusters/*` prefix the external-secrets role
+     already reads. Their property names were not read back; the ExternalSecret in step 3 fails
+     visibly if one is missing or misnamed.
+   - Neither is bootstrap material: both can be minted again, so `bootstrap/INVENTORY.md` is
+     unchanged.
 3. The service with the window rules and their tests, running one way: Donetick tasks to task
    events. This alone gives the calendar behaviour for tasks created in Donetick. Before moving
    on, confirm check 3 on the phone with real task events: the window-start alert fires and the
    half-hour moves are silent.
+
+   Built 2026-12-27 at `kubernetes/apps/equestria/home/task-sync/`: one file, `resources/App.cs`,
+   run by the .NET SDK image the way `media/leaving-soon` is.
+
+   - **Every minute** it reads the active tasks from Donetick and the workday from Home Assistant,
+     works out where each task event belongs, and writes only the events that differ. It reads
+     both before it writes anything, so a Donetick outage leaves the calendar as it was instead of
+     emptying it. It only reads Donetick in this step.
+   - **Its calendar** is `task-events` ("Task Events") under david, made on first run. Each event
+     is `task-<id>.ics`; the service deletes only files of that name, so anything else put in
+     that calendar by hand is left alone.
+   - **The alert** is on the event only when it sits at a window start (7:00, or 17:30 on a
+     workday) or on a future task's due day. A task dated or edited after the window began gets
+     no alert until the next window, so setting a date at 19:10 does not buzz at once.
+   - **If Home Assistant cannot be reached** it treats Monday to Friday as workdays and says so
+     in `/status` (`workdaySource`). Day off is `input_boolean.day_off` only;
+     `DAY_OFF_ENTITIES` takes a comma-separated list if `vacation_mode` should count too.
+   - **It sleeps 01:00 to 07:00** with the rest of the cluster (it is not excluded from the
+     downscaler), as Donetick and Nextcloud do. Nothing is lost: the 7:00 events and their alerts
+     are written at 22:00 the night before, so the phone has all night to fetch them.
+   - **The rules carry their own tests.** The service runs 54 checks on the window rules and the
+     event text at every start and refuses to run if one fails, so a bad edit to the rules shows
+     as a crash-looping pod rather than as wrong events.
+
+   Checked before deploy: the 54 checks pass; against a local stand-in for the three services it
+   made the calendar, wrote one event per active task, rewrote nothing on later runs, and removed
+   the event of a task that went away. Not checked until it runs in the cluster: the same calls
+   against the real Nextcloud, the two OpenBao property names, and check 3 on the phone.
 4. Two-way sync with the capture list. Siri capture works from here. Before moving on, confirm
    check 2: a task dated in Donetick reaches the phone while it is locked. Read what the phone
    writes for a repeating and a dated capture (checks 5 and 6) before fixing those rules.

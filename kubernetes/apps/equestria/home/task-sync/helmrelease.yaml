@@ -1,0 +1,149 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+#
+# task-sync: one calendar event per active Donetick task, rolled through the
+# day outside work hours (./resources/App.cs). Design:
+# docs/plans/task-reminders.md and ADR 0008.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app task-sync
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 15m
+  driftDetection:
+    mode: enabled
+  timeout: 15m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: 7
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: 7
+      strategy: rollback
+  rollback:
+    force: true
+    cleanupOnFail: true
+    recreate: true
+  uninstall:
+    keepHistory: false
+  values:
+    fullnameOverride: *app
+    controllers:
+      *app :
+        annotations:
+          reloader.stakater.com/auto: "true"
+        # NOT excluded from the nightly downscaler (01:00-07:00), on purpose:
+        # Donetick and Nextcloud are scaled down in the same hours, so there
+        # is nothing to read or write. The 07:00 events are placed at 22:00
+        # the evening before, and the phone schedules their alerts itself.
+        #
+        # Exactly one. Two replicas would both write every event.
+        replicas: 1
+        strategy: Recreate
+        pod:
+          securityContext:
+            runAsNonRoot: true
+            # `app`, the unprivileged user every mcr.microsoft.com/dotnet image ships.
+            runAsUser: 1654
+            runAsGroup: 1654
+            fsGroup: 1654
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          app:
+            # Same pattern and digest as media/leaving-soon: the stock SDK
+            # image runs the single-file app straight from the ConfigMap.
+            # `dotnet run` compiles on every start (~30s). The image carries
+            # tzdata, which the window rules need.
+            image:
+              repository: mcr.microsoft.com/dotnet/sdk
+              tag: 11.0-resolute@sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831
+              pullPolicy: IfNotPresent
+            command: ["dotnet", "run", "/scripts/App.cs"]
+            env:
+              # The windows (07:00, 08:30, 17:30, 22:00) are in this zone.
+              TZ: "${TIMEZONE}"
+              ASPNETCORE_HTTP_PORTS: "8080"
+              DONETICK_URL: http://donetick.equestria.svc.cluster.local:2021
+              # Where a task event's link sends the owner.
+              DONETICK_PUBLIC_URL: "https://donetick.${ROOT_DOMAIN}"
+              # The Service, with the one Host header Nextcloud trusts
+              # (../nextcloud/resources/zz-app.config.php): the Service name
+              # itself is not a trusted domain.
+              NEXTCLOUD_URL: http://nextcloud.equestria.svc.cluster.local
+              NEXTCLOUD_HOST: "cloud.${ROOT_DOMAIN}"
+              # Created on david's account at first start if it is missing.
+              CALENDAR_URI: task-events
+              CALENDAR_NAME: "Task Events"
+              HOMEASSISTANT_URL: http://home-assistant-app.stargate-command.svc.cluster.local:8123
+              WORKDAY_ENTITY: binary_sensor.workday_sensor
+              # Comma-separated; any of them `on` makes today a day off.
+              DAY_OFF_ENTITIES: input_boolean.day_off
+              TICK_SECONDS: "60"
+              # `dotnet run` writes everything under HOME: first-run state,
+              # the NuGet cache and the compiled app itself. /work is an
+              # emptyDir, so the root filesystem can stay read-only.
+              HOME: /work
+              DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+              DOTNET_NOLOGO: "1"
+            envFrom:
+              - secretRef:
+                  name: ${APP}-env
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 10
+                  failureThreshold: 30
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+              readiness: *probe
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                # The compile at startup, not the app, sets this.
+                memory: 1Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+
+    # No service and no route: nothing calls this app (./ciliumnetworkpolicy.yaml).
+
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+      script:
+        type: configMap
+        name: task-sync-script
+        globalMounts:
+          - path: /scripts
+            readOnly: true
+      work:
+        type: emptyDir
+        globalMounts:
+          - path: /work

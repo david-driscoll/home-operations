@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cilium.io/ciliumnetworkpolicy_v2.json
+#
+# Nothing talks to task-sync. It has no page and no API; it only calls out to
+# Donetick, Nextcloud and Home Assistant.
+#
+# Its one listener serves /healthz for the kubelet and /status, which names
+# the owner's tasks. This puts the pod into default-deny for ingress and
+# admits the node (`host` entity, where kubelet probes come from) alone.
+# Egress is left open, as it is for the rest of the namespace.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ${APP}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ${APP}
+  ingress:
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
