@@ -480,8 +480,8 @@ deleted 30 days later unless it carries a decision. `GET /stats` and
 
 `.strm` + `.nfo` files on the `vod-library` volume (Longhorn RWX,
 [`shared/volumes/vod-library.yaml`](../../kubernetes/apps/equestria/shared/volumes/vod-library.yaml)),
-mounted at `/media/vod` read-write in vodlib and read-only in Jellyfin and
-Silo. Plex is left out: it does not play `.strm` files. No Jellyfin or
+mounted at `/media/vod` read-write in vodlib and read-only in Jellyfin,
+Silo and Dispatcharr (for *Telecastarr*). Plex is left out: it does not play `.strm` files. No Jellyfin or
 Dispatcharr plugin is involved. A **movie or episode gets one file**: its best
 variant (`PREF_QUALITY`, then `PREF_SOURCE`) whose stream is not confirmed
 dead. The quality label is always in the name:
@@ -658,6 +658,36 @@ the file; vodlib waits `STARTUP_DELAY` (300 s) before its first pass so the
 copy lands first. Until vodlib's first pass publishes the catalog, xcproxy
 serves an empty one. Left to remove later: the seeder and the `cache` volume,
 and the orphaned `xcproxy` database and role.
+
+## Telecastarr (channels from our own files)
+
+A Dispatcharr plugin that loops media folders as TV-style channels, with guide
+data. Its settings live in Dispatcharr's database, not in git. The pod mounts,
+in both the `app` and `celery` containers:
+
+| Path | Source | Access |
+| --- | --- | --- |
+| `/media/movies`, `/media/tv` | `truenas-media` (subPath) | read-only |
+| `/media/vod` | `vod-library` (vodlib's `.strm` files) | read-only |
+| `/media/dvr` | `truenas-media` (subPath) | read-write: Dispatcharr's DVR records here |
+
+Nothing else on the media share is visible to Dispatcharr.
+
+- **Library folders** is `/media/movies` and `/media/tv`. ⚠️ Do not add
+  `/media/vod`: a `smart:` line would then match thousands of `.strm` files, and
+  a scan runs `ffprobe` on every match with no rate limit. The provider allows
+  about 40 requests a minute and playback shares that budget.
+- **For VOD titles**, name one title's folder on a channel line:
+  `Name = /media/vod/series/Show (Year) [tmdbid-N]`. Every episode costs provider
+  requests at the first scan, and watching the channel uses a provider
+  connection (see *Connection budget*).
+- **Starting channel number** is 2100. The default, 3100, is inside the range the
+  event channels use.
+- A scan reads at most 20,000 files per library folder and drops the rest without
+  saying so. `/media/tv` held about 18,600 on 2026-12-27.
+- Scans run in `celery` as root and the player in `app` as uid 568. The plugin's
+  `/data/plugins/_data/telecastarr/state` folder must be owned by 568, or the
+  player cannot write its playlists.
 
 ## Runbooks
 

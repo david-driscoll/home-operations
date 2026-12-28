@@ -244,8 +244,37 @@ spec:
             # plugins and DVR recordings all live here.
             celery:
               - path: /data
+      # Only the folders Dispatcharr uses, not the whole share. The Telecastarr
+      # plugin builds channels from movies, tv and vod, and only reads them.
+      # dvr is the one writable folder: the DVR records to /media/dvr
+      # (Settings, DVR path templates). Both containers get the same mounts:
+      # the plugin player runs in `app`; its scans and the DVR run in `celery`.
       media:
         existingClaim: truenas-media
+        advancedMounts:
+          app:
+            app: &mediaMounts
+              - path: /media/movies
+                subPath: movies
+                readOnly: true
+              - path: /media/tv
+                subPath: tv
+                readOnly: true
+              - path: /media/dvr
+                subPath: dvr
+            celery: *mediaMounts
+      # The .strm + .nfo files vodlib writes: shared/volumes/vod-library.yaml.
+      # ⚠️ Each .strm holds a provider URL. Telecastarr measures every file a
+      # channel uses with ffprobe, so keep /media/vod out of its "Library
+      # folders": see docs/kubernetes/iptv.md, "Telecastarr".
+      vod:
+        existingClaim: vod-library
+        advancedMounts:
+          app:
+            app: &vodMounts
+              - path: /media/vod
+                readOnly: true
+            celery: *vodMounts
       tmpfs:
         type: emptyDir
         globalMounts:

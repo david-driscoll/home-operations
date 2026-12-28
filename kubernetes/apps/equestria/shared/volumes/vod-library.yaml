@@ -8,7 +8,8 @@
 #
 #   - vodlib, read-write: the only writer (movies/, series/);
 #   - jellyfin, read-only: the "VOD Movies" / "VOD Series" libraries;
-#   - silo (server and transcode workers), read-only.
+#   - silo (server and transcode workers), read-only;
+#   - dispatcharr (web and celery), read-only: the Telecastarr plugin.
 #
 # Plex is left out on purpose: it does not play .strm files.
 #
