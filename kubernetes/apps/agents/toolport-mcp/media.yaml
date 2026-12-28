@@ -4,8 +4,8 @@
 # The `media` door, at https://toolport-media.agents.${ROOT_DOMAIN}/mcp. One of eight files
 # cut from the same template -- ./kustomization.yaml explains the shape.
 #
-# Six servers from ../agent-tools-servers (jellyfin, plex, silo, teamarr,
-# tdarr, maintainerr) and four MCPServerEntry backends from
+# Five servers from ../agent-tools-servers (jellyfin, plex, teamarr, tdarr,
+# maintainerr; silo is disabled with its app) and four MCPServerEntry backends from
 # ./server-entries.yaml (arr-plex, arr-jellyfin, crosswatch, ecm). `prefix`,
 # because arr-plex and arr-jellyfin run the same image, so every one of their
 # tool names collides.
@@ -14,7 +14,7 @@ kind: MCPGroup
 metadata:
   name: toolport-media
 spec:
-  description: arr-mcp x2, CrossWatch, ECM, Jellyfin, Plex, Silo, Teamarr, Tdarr, Maintainerr, for the toolport-media doors
+  description: arr-mcp x2, CrossWatch, ECM, Jellyfin, Plex, Teamarr, Tdarr, Maintainerr, for the toolport-media doors
 ---
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPOIDCConfig

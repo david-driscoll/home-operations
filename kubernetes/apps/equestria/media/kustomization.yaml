@@ -60,7 +60,19 @@ resources:
   - ./leaving-soon/ks.yaml
   - ./seerr/ks.yaml
   # Trial beside jellyfin and plex -- see ./silo/ks.yaml.
-  - ./silo/ks.yaml
+  #
+  # DISABLED 2026-12-28 to free its three i915 slots (the server and two
+  # transcode nodes); Tunarr (../pvr/tunarr) takes one of them. Its MCP server
+  # (agents/agent-tools-servers/silo.yaml) is disabled with it: that pod reads
+  # Silo's OpenAPI spec at startup, so it cannot start without Silo.
+  # Re-enable both together.
+  #
+  # Flux prunes the app, its 60Gi volsync PVC and the volsync objects, and the
+  # system Stack drops its authentik application and Gatus check. Kept: the
+  # restic repository in Garage (re-enabling restores the volume from its last
+  # snapshot), the `silo` database and role (prune-disabled in
+  # components/postgres) and the artwork buckets (deletionPolicy: Retain).
+  # - ./silo/ks.yaml
   # - ./stremio/ks.yaml
   # Merges the TMDB addon and downloads/seedstrem into the one manifest
   # Gelato (Jellyfin plugin) reads. docs/runbooks/seedstrem-gelato.md

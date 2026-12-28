@@ -22,7 +22,7 @@ translate with the naming rule below.
 | `toolport-infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `openbao` | `toolhive-<backend>_<tool>` |
 | `toolport-networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird`, `homelable`, `technitium`, `neo4j` | `toolhive-<backend>_<tool>` |
 | | `cloudflare` | `<backend>_<tool>` |
-| `toolport-media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex`, `silo` | `toolhive-<backend>_<tool>` |
+| `toolport-media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex` | `toolhive-<backend>_<tool>` |
 | | `arr-plex`, `arr-jellyfin`, `ecm`, `crosswatch` | `<backend>_<tool>` |
 | `toolport-research` | `context7`, `nuget`, `degoog` | `toolhive-<backend>_<tool>` |
 | | `microsoft-docs` | `microsoft-docs_<tool>` |

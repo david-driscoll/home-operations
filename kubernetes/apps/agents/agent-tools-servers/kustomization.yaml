@@ -93,7 +93,9 @@ resources:
   # bearer is injected by the vMCP. Plex's delete tools are hidden by an
   # allow-list. Each file carries a NetworkPolicy admitting only the two
   # media doors -- see the headers.
-  - ./silo.yaml
+  #
+  # Silo is DISABLED with the app itself (equestria/media/kustomization.yaml).
+  # - ./silo.yaml
   - ./jellyfin.yaml
   - ./plex.yaml
   # Home Assistant's admin surface (integrations, registries, automations),
