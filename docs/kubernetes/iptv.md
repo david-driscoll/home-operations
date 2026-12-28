@@ -532,6 +532,8 @@ too.
 | `vod_provider_pause` | one row: until when the provider asked us to send nothing (403/429/`Retry-After`), kept across restarts |
 | `tmdb_cache` | TMDb answer |
 | `vod_unmatched` | title left out, for review |
+| `vod_tunarr_pick` | title you want in Tunarr (see *Tunarr*) |
+| `vod_tunarr_program` | Tunarr program made for a picked movie or episode |
 
 ```sql
 -- what the last passes did
@@ -710,11 +712,33 @@ git; volsync backs up the volume.
   `/api/xmltv.xml`. ⚠️ Give players the Dispatcharr lineup, never the public
   hostname: that one is behind the authentik login, which a player cannot pass.
 - **No `.strm`**: its scanner ignores them and Jellyfin has no VOD library, so
-  `/media/vod` is not mounted.
+  `/media/vod` is not mounted. VOD titles come in one by one instead (below).
 - **Search**: it always runs its own bundled Meilisearch. It has no setting for
   an external one.
 - **GPU**: VAAPI on a media worker's iGPU, one `i915` slot. HLS segments go to
   `/transcode` (an emptyDir), set in Settings > FFmpeg.
+
+### VOD titles in Tunarr
+
+vodlib sends the titles listed in `vod_tunarr_pick` (the `vodlib` database) to
+Tunarr as Remote Streams, after each pass or on `POST /tunarr`:
+
+```sql
+insert into vod_tunarr_pick (kind, tmdb_id, note) values ('movie', 603, 'The Matrix');
+insert into vod_tunarr_pick (kind, tmdb_id, season) values ('series', 1400, 4);  -- no season: every one
+select kind, tmdb_id, season, programs, detail, synced_at from vod_tunarr_pick;
+delete from vod_tunarr_pick where kind = 'movie' and tmdb_id = 603;  -- takes it off its channels too
+```
+
+- They land in Tunarr as a flat list named `Title (Year)` or `Show S01E02 - Name`,
+  with no show or season grouping. Schedule them there.
+- The length is TMDb's runtime, since measuring it would cost a provider request.
+  Titles without one are left out, and `detail` says so.
+- A title that leaves the catalog stays in Tunarr; only removing the pick deletes it.
+- ⚠️ They play only on a channel using the experimental ErsatzTV backend (stream
+  mode HLS, HLS Direct v2 or MPEG-TS). Playing one takes one of the provider's
+  two connections.
+- ⚠️ Tunarr's database then holds provider URLs, credentials included.
 
 ## Runbooks
 
