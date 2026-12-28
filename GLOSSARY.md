@@ -237,7 +237,7 @@ An active task due at an exact time rather than on a day. It is shown at that ti
 _Avoid_: Appointment, alarm
 
 **House task**:
-A task that belongs to the household rather than to one person. Family see and tick off house tasks, backlog included, in the shared House Tasks list.
+A task that belongs to the household rather than to one person. Family see and tick off house tasks, backlog included, in the shared House Tasks list. In Donetick it is a task in the "House Tasks" project.
 _Avoid_: Family chore, shared reminder
 
 **Task event**:

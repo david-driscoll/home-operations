@@ -1,35 +1,62 @@
 #!/usr/bin/env -S dotnet run
-// task-sync: puts every active Donetick task on the calendar as a task event
-// and rolls it through the day. Design: docs/plans/task-reminders.md and
+// task-sync: keeps Donetick, the phone's Reminders list and the calendar in
+// step. Design: docs/plans/task-reminders.md and
 // docs/adr/0008-tasks-in-donetick-phone-via-nextcloud-list.md. Terms (task,
-// active, current, timed, task event, window, roll) are in GLOSSARY.md.
+// active, backlog, timed, capture list, task event, window, roll) are in
+// GLOSSARY.md.
 //
-// ONE WAY, for now (build step 3): Donetick -> task events. It reads Donetick,
-// never writes to it, and it does not touch the Reminders lists yet.
+// Donetick is the source of truth. Two things hang off it:
+//
+//   - TASK EVENTS, one way: every active task gets a calendar event that
+//     rolls through the day's windows (build step 3).
+//   - THE CAPTURE LIST, both ways (build step 4): the owner's Reminders list.
+//     A reminder made on the phone becomes a Donetick task; every active task
+//     that is not a house task has a reminder there; ticking, renaming,
+//     re-dating or adding notes on either side reaches the other.
+//     Off unless CAPTURE_LIST_URI is set.
 //
 // Every tick (TICK_SECONDS, a minute by default):
 //
-//   1. read the active tasks from Donetick (open, with a due date)
+//   1. read the open tasks from Donetick
 //   2. ask Home Assistant whether today is a workday
-//   3. work out where each task's event belongs right now (Rules.Place)
-//   4. make the task events calendar match: PUT what changed, DELETE what is
+//   3. make the capture list and Donetick agree (Sync.Plan), then read the
+//      tasks again if Donetick was changed
+//   4. work out where each active task's event belongs right now (Rules.Place)
+//   5. make the task events calendar match: PUT what changed, DELETE what is
 //      no longer wanted
 //
-// NOTHING IS STORED HERE. An event's file name carries the task id
-// (task-<id>.ics) and an X-TASK-SYNC-HASH property carries what was written,
-// so a restart just reads the calendar back and carries on.
+// NOTHING IS STORED HERE. The file name carries the task id (task-<id>.ics,
+// in the calendar and in the capture list alike; a phone cannot rename a
+// file) and an X-TASK-SYNC-HASH property carries what was written, so a
+// restart just reads both back and carries on.
 //
-// WHAT IT MAY TOUCH: only files named task-<digits>.ics inside its own
-// calendar (CALENDAR_URI). Anything else in that calendar, and every other
-// calendar, is left alone.
+// WHO WINS when both sides changed (Sync.Plan):
+//   - a reminder whose title, notes and date still match what was written
+//     was not edited on the phone: Donetick's version goes out
+//   - otherwise the later change wins, and Donetick wins a tie
+//   - a tick completes the task only if the reminder shows the same due date
+//     as the task and was changed after it, so a repeating task advances once
+//   - deleting a reminder does nothing to the task: the reminder comes back
 //
-// IF A READ FAILS the tick stops before step 4. A Donetick outage must never
-// look like "no tasks" and wipe the calendar. If Home Assistant cannot be
-// reached the day is taken as a plain Monday-to-Friday workday.
+// WHAT IT MAY TOUCH:
+//   - its own calendar (CALENDAR_URI): only files named task-<digits>.ics
+//   - the capture list: its own task-<digits>.ics files, and a reminder the
+//     phone made, once, to replace it with the task's reminder after the
+//     task exists in Donetick. A reminder that is already ticked, has no
+//     title, or was changed in the last two minutes is left alone.
+//   - Donetick: create a one-off task, complete a task, change a name, notes
+//     or due date. It never deletes or archives a task and never touches a
+//     repeat schedule.
+//   Every other calendar and list is left alone.
+//
+// IF A READ FAILS the tick stops before anything is written. An outage must
+// never look like "no tasks" and wipe the calendar or the list. A failure in
+// step 3 is logged and the task events still go out. If Home Assistant cannot
+// be reached the day is taken as a plain Monday-to-Friday workday.
 //
 // THE RULES ARE TESTED IN THIS FILE: `dotnet run App.cs -- --self-test`. The
 // same checks run at every start, and the process refuses to start if one
-// fails rather than write events to the wrong times.
+// fails rather than write to the wrong place.
 #:sdk Microsoft.NET.Sdk.Web
 // File-based apps default to AOT, which turns reflection JSON off; the
 // anonymous /status object needs it. Same pair as media/leaving-soon.
@@ -60,7 +87,9 @@ builder.Services.AddSingleton(config);
 builder.Services.AddSingleton<Status>();
 builder.Services.AddSingleton<Donetick>();
 builder.Services.AddSingleton<HomeAssistant>();
+builder.Services.AddSingleton<CalDav>();
 builder.Services.AddSingleton<TaskCalendar>();
+builder.Services.AddSingleton<CaptureList>();
 builder.Services.AddHostedService<Reconciler>();
 
 var app = builder.Build();
@@ -146,9 +175,6 @@ static class Rules
 // Task events as iCalendar text
 // ---------------------------------------------------------------------------
 
-/// <summary>One active task as Donetick reports it.</summary>
-record TaskItem(int Id, string Name, string? Description, DateTimeOffset Due, DateTimeOffset Changed);
-
 /// <summary>A task event ready to be written. Times are UTC.</summary>
 record TaskEvent(int TaskId, string Summary, string Description, string Url, DateTime StartUtc, bool Alarm)
 {
@@ -203,7 +229,7 @@ static class Ics
     return string.Concat(lines.Select(l => Fold(l) + "\r\n"));
   }
 
-  static string Stamp(DateTime utc) => utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
+  public static string Stamp(DateTime utc) => utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
 
   public static string Escape(string text) => text
     .Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,")
@@ -263,13 +289,409 @@ static partial class PlainText
 }
 
 // ---------------------------------------------------------------------------
+// Reminders: the capture list as iCalendar text
+// ---------------------------------------------------------------------------
+
+/// <summary>
+/// A due date as people mean it: a day, and a time only when one was given.
+/// Local wall-clock, to the minute.
+/// </summary>
+readonly record struct Due(DateOnly Day, TimeOnly? Time)
+{
+  /// <summary>Donetick's 23:59:59 means "that day"; anything else is an exact time.</summary>
+  public static Due FromDonetick(DateTime local) => Rules.IsTimed(local)
+    ? new(DateOnly.FromDateTime(local), new TimeOnly(local.Hour, local.Minute))
+    : new(DateOnly.FromDateTime(local), null);
+
+  public DateTime ToDonetick() => Day.ToDateTime(Time ?? new TimeOnly(23, 59, 59));
+
+  public override string ToString() => Time is { } time
+    ? $"{Day:yyyy-MM-dd} {time:HH:mm}"
+    : $"{Day:yyyy-MM-dd}";
+}
+
+/// <summary>What a task and its reminder have in common, and so what is kept in step.</summary>
+record Fields(string Title, string Notes, Due? Due)
+{
+  public static Fields Of(string? title, string? notes, Due? due) => new(Clean(title), Clean(notes), due);
+
+  /// <summary>Line endings and trailing blanks differ between Donetick, Nextcloud and the phone; the words do not.</summary>
+  public static string Clean(string? text) => text is null
+    ? ""
+    : string.Join('\n', text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').Select(line => line.TrimEnd())).Trim();
+
+  public string Hash
+  {
+    get
+    {
+      var parts = string.Join('\u001f', Title, Notes, Due?.ToString() ?? "");
+      return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(parts)))[..16];
+    }
+  }
+}
+
+/// <summary>One entry of the capture list as the server holds it.</summary>
+/// <param name="Modified">When it last changed, by the server's clock where the server says, else by the writer's.</param>
+/// <param name="WrittenHash">The <see cref="Fields.Hash"/> this service stamped on its last write, if the phone kept it.</param>
+/// <param name="Repeat">The repeat rule set on the phone, verbatim, or null.</param>
+record Reminder(
+  string FileName, string ETag, DateTimeOffset Modified, string Uid,
+  Fields Fields, bool Completed, string? Repeat, string? WrittenHash)
+{
+  /// <summary>The Donetick task this reminder mirrors. A capture has none: the phone chose its file name.</summary>
+  public int? TaskId => Vtodo.TaskIdOf(FileName);
+
+  /// <summary>True when the phone changed a synced field since this service last wrote the reminder.</summary>
+  public bool EditedOnPhone => WrittenHash != Fields.Hash;
+}
+
+static partial class Vtodo
+{
+  [GeneratedRegex(@"^task-(\d+)\.ics$")]
+  private static partial Regex MirrorFile();
+
+  public static string FileNameOf(int taskId) => $"task-{taskId}.ics";
+
+  public static int? TaskIdOf(string fileName) =>
+    MirrorFile().Match(fileName) is { Success: true } match
+      ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)
+      : null;
+
+  /// <summary>One content line: NAME;PARAMS:VALUE, split at the first colon outside quotes.</summary>
+  readonly record struct Line(string Name, string Parameters, string Value)
+  {
+    public static Line Parse(string text)
+    {
+      var quoted = false;
+      var colon = -1;
+      for (var i = 0; i < text.Length; i++)
+      {
+        if (text[i] == '"') quoted = !quoted;
+        else if (text[i] == ':' && !quoted) { colon = i; break; }
+      }
+      if (colon < 0) return new(text.ToUpperInvariant(), "", "");
+      var head = text[..colon];
+      var semicolon = head.IndexOf(';');
+      return semicolon < 0
+        ? new(head.ToUpperInvariant(), "", text[(colon + 1)..])
+        : new(head[..semicolon].ToUpperInvariant(), head[(semicolon + 1)..], text[(colon + 1)..]);
+    }
+
+    public string? Parameter(string name)
+    {
+      foreach (var part in Parameters.Split(';', StringSplitOptions.RemoveEmptyEntries))
+      {
+        var equals = part.IndexOf('=');
+        if (equals > 0 && part[..equals].Equals(name, StringComparison.OrdinalIgnoreCase))
+          return part[(equals + 1)..].Trim('"');
+      }
+      return null;
+    }
+  }
+
+  /// <summary>
+  /// Reads the first VTODO of a calendar object. Returns null when there is
+  /// none (an event that strayed into the list). Only the VTODO's own
+  /// properties count: an alarm inside it has a DESCRIPTION of its own.
+  /// </summary>
+  public static Reminder? Parse(string fileName, string etag, DateTimeOffset? serverModified, string calendarData, TimeZoneInfo zone)
+  {
+    var unfolded = calendarData.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n ", "").Replace("\n\t", "");
+    var depth = 0; // 1 inside the VTODO itself, deeper inside its alarms
+    var found = false;
+    string uid = "", title = "", notes = "", status = "";
+    string? repeat = null, hash = null;
+    Due? due = null;
+    DateTimeOffset? lastModified = null;
+    var completed = false;
+
+    foreach (var raw in unfolded.Split('\n'))
+    {
+      if (raw.Length == 0) continue;
+      var line = Line.Parse(raw);
+      if (line.Name == "BEGIN")
+      {
+        if (depth > 0) depth++;
+        else if (!found && line.Value.Equals("VTODO", StringComparison.OrdinalIgnoreCase)) { depth = 1; found = true; }
+        continue;
+      }
+      if (line.Name == "END")
+      {
+        if (depth > 0) depth--;
+        continue;
+      }
+      if (depth != 1) continue;
+
+      switch (line.Name)
+      {
+        case "UID": uid = line.Value.Trim(); break;
+        case "SUMMARY": title = Unescape(line.Value); break;
+        case "DESCRIPTION": notes = Unescape(line.Value); break;
+        case "STATUS": status = line.Value.Trim().ToUpperInvariant(); break;
+        case "COMPLETED": completed = true; break;
+        case "RRULE": repeat = line.Value.Trim(); break;
+        case "DUE": due = ParseDue(line, zone); break;
+        case "LAST-MODIFIED": lastModified = ParseInstant(line.Value); break;
+        case Ics.HashProperty: hash = line.Value.Trim(); break;
+      }
+    }
+    if (!found) return null;
+
+    return new Reminder(
+      fileName, etag, serverModified ?? lastModified ?? DateTimeOffset.MinValue, uid,
+      Fields.Of(title, notes, due), completed || status == "COMPLETED", repeat, hash);
+  }
+
+  static Due? ParseDue(Line line, TimeZoneInfo zone)
+  {
+    var value = line.Value.Trim();
+    const DateTimeStyles none = DateTimeStyles.None;
+    if (value.Length == 8 && DateOnly.TryParseExact(value, "yyyyMMdd", CultureInfo.InvariantCulture, none, out var day))
+      return new Due(day, null);
+
+    var utc = value.EndsWith('Z');
+    if (!DateTime.TryParseExact(value.TrimEnd('Z'), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, none, out var stamp))
+      return null; // unreadable: treated as no date rather than a wrong one
+
+    DateTime local;
+    if (utc)
+    {
+      local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(stamp, DateTimeKind.Utc), zone);
+    }
+    else if (line.Parameter("TZID") is { } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var source) && !source.IsInvalidTime(stamp))
+    {
+      local = TimeZoneInfo.ConvertTime(DateTime.SpecifyKind(stamp, DateTimeKind.Unspecified), source, zone);
+    }
+    else
+    {
+      local = stamp; // floating, or a zone this machine does not know: the owner's wall clock
+    }
+    return new Due(DateOnly.FromDateTime(local), new TimeOnly(local.Hour, local.Minute));
+  }
+
+  static DateTimeOffset? ParseInstant(string value) =>
+    DateTime.TryParseExact(value.Trim().TrimEnd('Z'), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamp)
+      ? new DateTimeOffset(DateTime.SpecifyKind(stamp, DateTimeKind.Utc))
+      : null;
+
+  public static string Unescape(string text)
+  {
+    var result = new StringBuilder(text.Length);
+    for (var i = 0; i < text.Length; i++)
+    {
+      if (text[i] != '\\' || i + 1 == text.Length) { result.Append(text[i]); continue; }
+      var next = text[++i];
+      result.Append(next is 'n' or 'N' ? '\n' : next);
+    }
+    return result.ToString();
+  }
+
+  /// <summary>
+  /// The reminder that mirrors one active task. Written whole every time:
+  /// whatever else the phone attached to it (extra alerts, a flag, a priority)
+  /// is not carried over when Donetick's side changes.
+  /// </summary>
+  public static string Render(int taskId, Fields fields, string url, DateTime stampUtc, Func<DateTime, DateTime> toUtc)
+  {
+    var due = fields.Due ?? throw new InvalidOperationException("only an active task has a reminder, and an active task has a due date");
+    var lines = new List<string>
+    {
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//home-operations//task-sync//EN",
+      "CALSCALE:GREGORIAN",
+      "BEGIN:VTODO",
+      // The same UID every time a task comes back to the list: Nextcloud keeps
+      // deleted entries in a trash bin for 30 days and only clears a trashed
+      // one out of the way of a new one when their UIDs match.
+      $"UID:task-{taskId}@task-sync",
+      $"DTSTAMP:{Ics.Stamp(stampUtc)}",
+      $"LAST-MODIFIED:{Ics.Stamp(stampUtc)}",
+      $"SUMMARY:{Ics.Escape(fields.Title)}",
+    };
+    if (fields.Notes.Length > 0) lines.Add($"DESCRIPTION:{Ics.Escape(fields.Notes)}");
+
+    if (due.Time is { } time)
+    {
+      var at = Ics.Stamp(toUtc(due.Day.ToDateTime(time)));
+      lines.Add($"DUE:{at}");
+      lines.AddRange(["STATUS:NEEDS-ACTION", $"URL:{url}", $"{Ics.HashProperty}:{fields.Hash}"]);
+      // A timed task alerts from Reminders, at its own time; its task event is silent then.
+      lines.AddRange([
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        $"DESCRIPTION:{Ics.Escape(fields.Title)}",
+        $"TRIGGER;VALUE=DATE-TIME:{at}",
+        "END:VALARM",
+      ]);
+    }
+    else
+    {
+      lines.Add($"DUE;VALUE=DATE:{due.Day:yyyyMMdd}");
+      lines.AddRange(["STATUS:NEEDS-ACTION", $"URL:{url}", $"{Ics.HashProperty}:{fields.Hash}"]);
+    }
+    lines.AddRange(["END:VTODO", "END:VCALENDAR"]);
+    return string.Concat(lines.Select(l => Ics.Fold(l) + "\r\n"));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Keeping the capture list and Donetick in step. Pure: this decides what to
+// do and does none of it, so every rule can be tested without a server.
+// ---------------------------------------------------------------------------
+
+/// <summary>One open Donetick task, as far as the capture list is concerned.</summary>
+/// <param name="Changed">When Donetick last changed it, by Donetick's clock.</param>
+/// <param name="House">A house task belongs on the shared House Tasks list, never on the owner's own.</param>
+record SyncTask(int Id, Fields Fields, DateTimeOffset Changed, bool House)
+{
+  /// <summary>Only an active task that is not a house task is shown on the owner's phone.</summary>
+  public bool OnThePhone => Fields.Due is not null && !House;
+}
+
+abstract record SyncAction;
+
+/// <summary>A reminder the phone made: it becomes a task and is replaced by that task's own reminder.</summary>
+sealed record Capture(Reminder Reminder, Fields Fields) : SyncAction;
+
+/// <summary>A capture whose task was made on an earlier run but whose original is still in the list.</summary>
+sealed record FinishCapture(Reminder Reminder, int TaskId) : SyncAction;
+
+/// <summary>Write a task's reminder. <paramref name="Replacing"/> is the ETag of the one it overwrites, null for a new one.</summary>
+sealed record WriteReminder(int TaskId, Fields Fields, string? Replacing, string Why) : SyncAction;
+
+sealed record RemoveReminder(Reminder Reminder, string Why) : SyncAction;
+
+/// <summary>The reminder was ticked on the phone.</summary>
+sealed record CompleteTask(int TaskId, Reminder Reminder) : SyncAction;
+
+/// <summary>The reminder was edited on the phone. Null and false mean "leave that field as it is".</summary>
+sealed record UpdateTask(int TaskId, Reminder Reminder, string? Title, string? Notes, bool DueChanged) : SyncAction;
+
+static class Sync
+{
+  /// <summary>
+  /// A new reminder is left alone this long after its last change. Adding one
+  /// by hand takes several saves (title, then date, then time), and a capture
+  /// replaced between two of them would come back as a second task.
+  /// </summary>
+  public static readonly TimeSpan Settle = TimeSpan.FromMinutes(2);
+
+  /// <summary>A fault that makes every reminder look new must not flood Donetick with tasks.</summary>
+  public const int MaxCapturesPerRun = 5;
+
+  public static string CompletionKey(Reminder reminder) => $"{reminder.FileName} {reminder.ETag}";
+
+  public static string RepeatNote(string rule) =>
+    $"Repeat set on the phone: {rule}. It was not carried over; set the schedule in Donetick.";
+
+  /// <summary>
+  /// Everything one run should do. Donetick is the source of truth: where
+  /// the two sides differ the phone wins only if it changed the reminder and
+  /// did so after Donetick last changed the task. A tie goes to Donetick.
+  /// </summary>
+  /// <param name="unfinishedCaptures">Reminder UID to the task already made for it, from runs of this process.</param>
+  /// <param name="handledCompletions"><see cref="CompletionKey"/> of ticks already passed to Donetick by this process.</param>
+  public static List<SyncAction> Plan(
+    IReadOnlyCollection<SyncTask> tasks, IReadOnlyCollection<Reminder> reminders,
+    DateTimeOffset now, DateOnly today,
+    IReadOnlyDictionary<string, int> unfinishedCaptures, IReadOnlySet<string> handledCompletions)
+  {
+    var actions = new List<SyncAction>();
+    var byId = tasks.ToDictionary(task => task.Id);
+    var present = new HashSet<int>();
+    var captures = 0;
+
+    foreach (var reminder in reminders)
+    {
+      if (reminder.TaskId is { } id)
+      {
+        // Donetick is the only place a task can be removed, parked or handed
+        // to the house: in all three cases its reminder leaves the phone.
+        if (!byId.TryGetValue(id, out var task))
+        {
+          actions.Add(new RemoveReminder(reminder, "its task is done, archived or deleted"));
+          continue;
+        }
+        if (task.Fields.Due is null)
+        {
+          actions.Add(new RemoveReminder(reminder, "its task has no date now"));
+          continue;
+        }
+        if (task.House)
+        {
+          actions.Add(new RemoveReminder(reminder, "its task is a house task"));
+          continue;
+        }
+        present.Add(id);
+
+        if (reminder.Completed)
+        {
+          // A tick counts once, for the occurrence it was made on. After a
+          // repeating task is completed Donetick moves its due date on, and
+          // the same tick must not complete the next occurrence as well.
+          var sameOccurrence = reminder.Fields.Due == task.Fields.Due;
+          if (sameOccurrence && reminder.Modified > task.Changed)
+          {
+            if (!handledCompletions.Contains(CompletionKey(reminder))) actions.Add(new CompleteTask(id, reminder));
+          }
+          else
+          {
+            actions.Add(new WriteReminder(id, task.Fields, reminder.ETag, "open again: Donetick moved on after it was ticked"));
+          }
+          continue;
+        }
+
+        if (reminder.Fields == task.Fields) continue;
+
+        var title = reminder.Fields.Title != task.Fields.Title && reminder.Fields.Title.Length > 0 ? reminder.Fields.Title : null;
+        var notes = reminder.Fields.Notes != task.Fields.Notes ? reminder.Fields.Notes : null;
+        var dueChanged = reminder.Fields.Due != task.Fields.Due;
+        var phoneWins = reminder.EditedOnPhone && reminder.Modified > task.Changed
+          && (title is not null || notes is not null || dueChanged);
+        actions.Add(phoneWins
+          ? new UpdateTask(id, reminder, title, notes, dueChanged)
+          : new WriteReminder(id, task.Fields, reminder.ETag, "Donetick changed"));
+        continue;
+      }
+
+      if (unfinishedCaptures.TryGetValue(reminder.Uid, out var made))
+      {
+        actions.Add(new FinishCapture(reminder, made));
+        continue;
+      }
+      // Ticked before it was ever a task, or still being typed: not a capture.
+      if (reminder.Completed || reminder.Fields.Title.Length == 0) continue;
+      if (now - reminder.Modified < Settle) continue;
+      if (captures++ >= MaxCapturesPerRun) continue;
+
+      // A capture given no date is due the day it was captured (GLOSSARY.md).
+      var captured = reminder.Fields with { Due = reminder.Fields.Due ?? new Due(today, null) };
+      if (reminder.Repeat is { } rule)
+      {
+        var note = RepeatNote(rule);
+        captured = captured with { Notes = captured.Notes.Length == 0 ? note : $"{captured.Notes}\n\n{note}" };
+      }
+      actions.Add(new Capture(reminder, captured));
+    }
+
+    // An active task with no reminder: new in Donetick, newly dated, or its
+    // reminder was deleted on the phone, which is undone here.
+    foreach (var task in tasks.Where(task => task.OnThePhone && !present.Contains(task.Id)).OrderBy(task => task.Id))
+      actions.Add(new WriteReminder(task.Id, task.Fields, null, "active task not on the phone"));
+
+    return actions;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Configuration and status
 // ---------------------------------------------------------------------------
 
 record AppConfig(
   string DonetickUrl, string DonetickToken, string DonetickPublicUrl,
   string NextcloudUrl, string? NextcloudHost, string NextcloudUsername, string NextcloudPassword,
-  string CalendarUri, string CalendarName,
+  string CalDavHome, string CalendarUri, string CalendarName, string? CaptureListUri, string HouseProject,
   string HomeAssistantUrl, string HomeAssistantToken, string WorkdayEntity, string[] DayOffEntities,
   TimeZoneInfo TimeZone, TimeSpan Tick, bool DryRun)
 {
@@ -291,8 +713,13 @@ record AppConfig(
       NextcloudHost: Optional("NEXTCLOUD_HOST"),
       NextcloudUsername: Required("NEXTCLOUD_USERNAME"),
       NextcloudPassword: Required("NEXTCLOUD_PASSWORD"),
+      // Where the owner's calendars and lists live. Nextcloud's layout unless told otherwise.
+      CalDavHome: Optional("CALDAV_HOME") ?? $"/remote.php/dav/calendars/{Uri.EscapeDataString(Required("NEXTCLOUD_USERNAME"))}/",
       CalendarUri: Optional("CALENDAR_URI") ?? "task-events",
       CalendarName: Optional("CALENDAR_NAME") ?? "Task Events",
+      // The owner's Reminders list. Unset, the service leaves reminders and Donetick's tasks alone.
+      CaptureListUri: Optional("CAPTURE_LIST_URI"),
+      HouseProject: Optional("HOUSE_PROJECT") ?? "House Tasks",
       HomeAssistantUrl: Required("HOMEASSISTANT_URL").TrimEnd('/'),
       HomeAssistantToken: Required("HOMEASSISTANT_TOKEN"),
       WorkdayEntity: Optional("WORKDAY_ENTITY") ?? "binary_sensor.workday_sensor",
@@ -329,47 +756,193 @@ sealed class Status
 }
 
 // ---------------------------------------------------------------------------
-// Donetick: read only
+// Donetick. Reads the task list; with a capture list configured it also
+// creates, completes and edits tasks. It never deletes or archives one.
 // ---------------------------------------------------------------------------
+
+/// <summary>One open task as Donetick reports it. A null due date makes it a backlog task.</summary>
+/// <param name="ChangedRaw">updatedAt exactly as sent: the due-date route wants it back character for character.</param>
+record DonetickTask(
+  int Id, string Name, string? Description, DateTimeOffset? Due,
+  DateTimeOffset Changed, string ChangedRaw, long SyncVersion, int? ProjectId);
+
+/// <summary>Donetick said no. The body is kept: some refusals still say what was done.</summary>
+sealed class DonetickRefused(string message, HttpStatusCode status, JsonNode? body) : InvalidOperationException(message)
+{
+  public HttpStatusCode Status { get; } = status;
+  public JsonNode? Body { get; } = body;
+}
 
 sealed class Donetick(AppConfig config)
 {
   readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(30) };
+  int? userId;
+  (int? Id, DateTimeOffset Read)? houseProject;
 
-  /// <summary>Open tasks that have a due date. Throws on anything but a clean answer.</summary>
-  public async Task<List<TaskItem>> ActiveTasks(CancellationToken ct)
+  /// <summary>Every open task. Throws on anything but a clean answer.</summary>
+  public async Task<List<DonetickTask>> OpenTasks(CancellationToken ct)
   {
-    using var request = new HttpRequestMessage(HttpMethod.Get, $"{config.DonetickUrl}/api/v1/chores/");
-    // Donetick's header for API tokens. The token needs chores:read and no more for this.
-    request.Headers.Add("secretkey", config.DonetickToken);
-    using var response = await http.SendAsync(request, ct);
-    if (response.StatusCode != HttpStatusCode.OK)
-      throw new InvalidOperationException($"Donetick answered {(int)response.StatusCode} to the task list");
-
-    var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
+    var body = await Send(HttpMethod.Get, "/api/v1/chores/", null, "the task list", ct);
     var list = body?["res"] as JsonArray
       ?? throw new InvalidOperationException("Donetick's task list has no `res` array");
 
-    var tasks = new List<TaskItem>();
+    var tasks = new List<DonetickTask>();
     foreach (var chore in list)
     {
       if (chore is null) continue;
       if (chore["isActive"]?.GetValue<bool>() != true) continue;
-      var due = chore["nextDueDate"]?.GetValue<string>();
-      if (string.IsNullOrEmpty(due)) continue; // a backlog task: never on the calendar
 
-      var dueAt = DateTimeOffset.Parse(due, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
-      var changed = chore["updatedAt"]?.GetValue<string>() is { Length: > 0 } updated
-        ? DateTimeOffset.Parse(updated, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal)
-        : DateTimeOffset.MinValue;
-      tasks.Add(new TaskItem(
+      var due = chore["nextDueDate"]?.GetValue<string>();
+      var updated = chore["updatedAt"]?.GetValue<string>() ?? "";
+      tasks.Add(new DonetickTask(
         chore["id"]!.GetValue<int>(),
         chore["name"]?.GetValue<string>() ?? "(unnamed task)",
         chore["description"]?.GetValue<string>(),
-        dueAt, changed));
+        string.IsNullOrEmpty(due) ? null : DateTimeOffset.Parse(due, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
+        updated.Length > 0 ? DateTimeOffset.Parse(updated, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal) : DateTimeOffset.MinValue,
+        updated,
+        chore["syncVersion"]?.GetValue<long>() ?? 0,
+        chore["projectId"]?.GetValue<int>()));
     }
     return tasks;
   }
+
+  /// <summary>
+  /// A new one-off task assigned to the token's owner. Returns its id.
+  /// Donetick has no date-only due dates, so a day is sent as 23:59:59 local.
+  /// </summary>
+  public async Task<int> Create(string name, string notes, DateTimeOffset due, CancellationToken ct)
+  {
+    var owner = await UserId(ct);
+    var request = new JsonObject
+    {
+      ["name"] = name,
+      ["frequencyType"] = "once",
+      ["assignStrategy"] = "keep_last_assigned",
+      ["assignees"] = new JsonArray(new JsonObject { ["userId"] = owner }),
+      ["assignedTo"] = owner,
+      ["nextDueDate"] = Instant(due),
+    };
+    if (notes.Length > 0) request["description"] = Html(notes);
+
+    JsonNode? body;
+    try
+    {
+      body = await Send(HttpMethod.Post, "/api/v1/chores/", request, $"creating \"{name}\"", ct);
+    }
+    catch (DonetickRefused refused) when (refused.Body?["res"] is JsonValue made && made.TryGetValue<int>(out var id))
+    {
+      // Donetick saves the task first and attaches the rest after; an error
+      // from that second half still names the task, and it exists.
+      return id;
+    }
+    return body?["res"]?.GetValue<int>()
+      ?? throw new InvalidOperationException("Donetick created a task but did not say which");
+  }
+
+  /// <summary>
+  /// Completes the task as the token's owner. The sync version makes this
+  /// safe to repeat: Donetick refuses (409) if the task changed since it was
+  /// read, where a second plain call would complete a repeating task twice.
+  /// </summary>
+  public async Task Complete(DonetickTask task, CancellationToken ct)
+  {
+    var request = task.SyncVersion > 0
+      ? new JsonObject { ["actionOptions"] = new JsonObject { ["syncVersion"] = task.SyncVersion } }
+      : new JsonObject();
+    await Send(HttpMethod.Post, $"/api/v1/chores/{task.Id}/do", request, $"completing task {task.Id}", ct);
+  }
+
+  /// <summary>Sets or clears the due date. Refused (403) if the task changed since it was read.</summary>
+  public async Task SetDue(DonetickTask task, DateTimeOffset? due, CancellationToken ct)
+  {
+    var request = new JsonObject
+    {
+      // Sent even when null: leaving the key out also clears the date, and that must never happen by accident.
+      ["dueDate"] = due is { } at ? Instant(at) : null,
+      ["updatedAt"] = task.ChangedRaw,
+    };
+    await Send(HttpMethod.Put, $"/api/v1/chores/{task.Id}/dueDate", request, $"changing the due date of task {task.Id}", ct);
+  }
+
+  /// <summary>
+  /// Changes the name, the notes or both; null leaves a field as it is.
+  /// This is the one call made to the older /eapi/v1 API, on purpose: the main
+  /// edit route (PUT /api/v1/chores/) replaces the whole task, and a field
+  /// left out of the request is cleared: assignees, the repeat details,
+  /// notifications, points, the project and more.
+  /// </summary>
+  public async Task Rename(int id, string? name, string? notes, CancellationToken ct)
+  {
+    var request = new JsonObject();
+    if (name is not null) request["name"] = name;
+    if (notes is not null) request["description"] = Html(notes);
+    if (request.Count == 0) return;
+    await Send(HttpMethod.Put, $"/eapi/v1/chore/{id}", request, $"renaming task {id}", ct);
+  }
+
+  /// <summary>
+  /// The id of the project whose tasks are house tasks, or null if Donetick
+  /// has no project of that name. Looked up by name so the project can be
+  /// recreated without a redeploy; remembered for a few minutes. A failed
+  /// lookup throws: guessing "no house tasks" would put every house task on
+  /// the owner's own list.
+  /// </summary>
+  public async Task<int?> HouseProjectId(CancellationToken ct)
+  {
+    if (houseProject is { } known && DateTimeOffset.UtcNow - known.Read < HouseProjectMemory) return known.Id;
+    var body = await Send(HttpMethod.Get, "/api/v1/projects", null, "the project list", ct);
+    var list = body as JsonArray ?? body?["res"] as JsonArray
+      ?? throw new InvalidOperationException("Donetick's project list is not a list");
+    int? id = null;
+    foreach (var project in list)
+      if (string.Equals(project?["name"]?.GetValue<string>(), config.HouseProject, StringComparison.OrdinalIgnoreCase))
+        id = project!["id"]!.GetValue<int>();
+    houseProject = (id, DateTimeOffset.UtcNow);
+    return id;
+  }
+
+  static readonly TimeSpan HouseProjectMemory = TimeSpan.FromMinutes(5);
+
+  async Task<int> UserId(CancellationToken ct)
+  {
+    if (userId is { } known) return known;
+    var body = await Send(HttpMethod.Get, "/api/v1/users/profile", null, "the token's owner", ct);
+    var id = body?["res"]?["id"]?.GetValue<int>()
+      ?? throw new InvalidOperationException("Donetick's profile answer has no user id");
+    userId = id;
+    return id;
+  }
+
+  async Task<JsonNode?> Send(HttpMethod method, string path, JsonNode? body, string what, CancellationToken ct)
+  {
+    using var request = new HttpRequestMessage(method, config.DonetickUrl + path);
+    // Donetick's header for API tokens.
+    request.Headers.Add("secretkey", config.DonetickToken);
+    if (body is not null) request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+
+    using var response = await http.SendAsync(request, ct);
+    var text = await response.Content.ReadAsStringAsync(ct);
+    // Donetick answers an unknown path with its web page and a 200, so the
+    // content type is checked as well as the status.
+    var json = response.Content.Headers.ContentType?.MediaType == "application/json";
+    if (response.StatusCode != HttpStatusCode.OK || !json)
+    {
+      var detail = json ? text.ReplaceLineEndings(" ") : "not JSON";
+      throw new DonetickRefused(
+        $"Donetick answered {(int)response.StatusCode} to {what}: {(detail.Length > 200 ? detail[..200] : detail)}",
+        response.StatusCode, json ? JsonNode.Parse(text) : null);
+    }
+    return JsonNode.Parse(text);
+  }
+
+  static string Instant(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+  /// <summary>Donetick's description is rich text: one paragraph a line, so <see cref="PlainText.Of"/> gives the same lines back.</summary>
+  public static string Html(string notes) => notes.Length == 0
+    ? ""
+    : string.Concat(notes.Split('\n').Select(line =>
+        $"<p>{line.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")}</p>"));
 }
 
 // ---------------------------------------------------------------------------
@@ -419,21 +992,22 @@ sealed class HomeAssistant(AppConfig config, ILogger<HomeAssistant> logger)
 }
 
 // ---------------------------------------------------------------------------
-// The task events calendar, over CalDAV
+// Nextcloud over CalDAV: the task events calendar and the capture list
 // ---------------------------------------------------------------------------
 
-sealed partial class TaskCalendar(AppConfig config, ILogger<TaskCalendar> logger)
+/// <summary>One calendar object as the server lists it.</summary>
+/// <param name="Modified">The server's own record of the last write, when it gives one.</param>
+record DavEntry(string FileName, string ETag, DateTimeOffset? Modified, string Data);
+
+sealed class CalDav(AppConfig config)
 {
   static readonly XNamespace Dav = "DAV:";
-  static readonly XNamespace CalDav = "urn:ietf:params:xml:ns:caldav";
+  static readonly XNamespace CalDavNs = "urn:ietf:params:xml:ns:caldav";
 
   readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(30) };
-  bool exists;
 
-  [GeneratedRegex(@"^task-(\d+)\.ics$")]
-  private static partial Regex ManagedFile();
-
-  string CollectionPath => $"/remote.php/dav/calendars/{Uri.EscapeDataString(config.NextcloudUsername)}/{config.CalendarUri}/";
+  string Path(string collection, string? fileName = null) =>
+    $"{config.CalDavHome}{collection}/{(fileName is null ? "" : Uri.EscapeDataString(fileName))}";
 
   HttpRequestMessage Request(string method, string path, string? body = null, string contentType = "application/xml")
   {
@@ -451,35 +1025,116 @@ sealed partial class TaskCalendar(AppConfig config, ILogger<TaskCalendar> logger
     return request;
   }
 
+  public async Task<bool> Exists(string collection, CancellationToken ct)
+  {
+    using var probe = Request("PROPFIND", Path(collection),
+      """<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/></d:prop></d:propfind>""");
+    probe.Headers.Add("Depth", "0");
+    using var probed = await http.SendAsync(probe, ct);
+    if (probed.StatusCode == HttpStatusCode.MultiStatus) return true;
+    if (probed.StatusCode == HttpStatusCode.NotFound) return false;
+    throw new InvalidOperationException($"Nextcloud answered {(int)probed.StatusCode} when asked for {collection}");
+  }
+
+  public async Task MakeCalendar(string collection, string name, CancellationToken ct)
+  {
+    var body = new XDocument(new XElement(CalDavNs + "mkcalendar",
+      new XAttribute(XNamespace.Xmlns + "d", Dav), new XAttribute(XNamespace.Xmlns + "c", CalDavNs),
+      new XElement(Dav + "set", new XElement(Dav + "prop",
+        new XElement(Dav + "displayname", name),
+        new XElement(CalDavNs + "supported-calendar-component-set",
+          new XElement(CalDavNs + "comp", new XAttribute("name", "VEVENT"))))))).ToString();
+    using var create = Request("MKCALENDAR", Path(collection), body);
+    using var created = await http.SendAsync(create, ct);
+    if (created.StatusCode != HttpStatusCode.Created)
+      throw new InvalidOperationException($"Nextcloud answered {(int)created.StatusCode} to creating {collection}");
+  }
+
+  /// <summary>Every object of one kind (VEVENT or VTODO) in a collection, with its text.</summary>
+  public async Task<List<DavEntry>> List(string collection, string component, CancellationToken ct)
+  {
+    using var request = Request("REPORT", Path(collection),
+      $"""
+      <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+        <d:prop><d:getetag/><d:getlastmodified/><c:calendar-data/></d:prop>
+        <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="{component}"/></c:comp-filter></c:filter>
+      </c:calendar-query>
+      """);
+    request.Headers.Add("Depth", "1");
+    using var response = await http.SendAsync(request, ct);
+    if (response.StatusCode != HttpStatusCode.MultiStatus)
+      throw new InvalidOperationException($"Nextcloud answered {(int)response.StatusCode} to listing {collection}");
+
+    var entries = new List<DavEntry>();
+    var document = XDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+    foreach (var item in document.Descendants(Dav + "response"))
+    {
+      var href = Uri.UnescapeDataString(item.Element(Dav + "href")?.Value ?? "");
+      // A server answers per property: only the ones it reports as found count.
+      var found = item.Elements(Dav + "propstat")
+        .Where(stat => (stat.Element(Dav + "status")?.Value ?? "").Contains(" 200"))
+        .Elements(Dav + "prop").Elements().ToList();
+      var data = found.FirstOrDefault(prop => prop.Name == CalDavNs + "calendar-data")?.Value;
+      if (string.IsNullOrEmpty(data)) continue;
+
+      var modified = found.FirstOrDefault(prop => prop.Name == Dav + "getlastmodified")?.Value;
+      entries.Add(new DavEntry(
+        href[(href.LastIndexOf('/') + 1)..],
+        found.FirstOrDefault(prop => prop.Name == Dav + "getetag")?.Value ?? "",
+        DateTimeOffset.TryParse(modified, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
+        data));
+    }
+    return entries;
+  }
+
+  /// <summary>
+  /// Writes one object. With <paramref name="replacing"/> the write only
+  /// happens if the object still has that ETag; false means it changed in the
+  /// meantime (the phone got there first) and nothing was written.
+  /// </summary>
+  public async Task<bool> Put(string collection, string fileName, string body, string? replacing, CancellationToken ct)
+  {
+    using var request = Request("PUT", Path(collection, fileName), body, "text/calendar");
+    if (!string.IsNullOrEmpty(replacing)) request.Headers.TryAddWithoutValidation("If-Match", replacing);
+    using var response = await http.SendAsync(request, ct);
+    if (response.StatusCode == HttpStatusCode.PreconditionFailed) return false;
+    if (response.StatusCode is not (HttpStatusCode.Created or HttpStatusCode.NoContent))
+      throw new InvalidOperationException($"Nextcloud answered {(int)response.StatusCode} to writing {fileName}");
+    return true;
+  }
+
+  /// <summary>Deletes one object; already gone counts as done. False as for <see cref="Put"/>.</summary>
+  public async Task<bool> Delete(string collection, string fileName, string? replacing, CancellationToken ct)
+  {
+    using var request = Request("DELETE", Path(collection, fileName));
+    if (!string.IsNullOrEmpty(replacing)) request.Headers.TryAddWithoutValidation("If-Match", replacing);
+    using var response = await http.SendAsync(request, ct);
+    if (response.StatusCode == HttpStatusCode.PreconditionFailed) return false;
+    if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.NoContent or HttpStatusCode.NotFound))
+      throw new InvalidOperationException($"Nextcloud answered {(int)response.StatusCode} to deleting {fileName}");
+    return true;
+  }
+}
+
+sealed partial class TaskCalendar(AppConfig config, CalDav dav, ILogger<TaskCalendar> logger)
+{
+  bool exists;
+
+  [GeneratedRegex(@"^task-(\d+)\.ics$")]
+  private static partial Regex ManagedFile();
+
   /// <summary>Makes the calendar on first use. In a dry run a missing calendar is only reported.</summary>
   public async Task<bool> Ensure(CancellationToken ct)
   {
     if (exists) return true;
-
-    using var probe = Request("PROPFIND", CollectionPath,
-      """<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/></d:prop></d:propfind>""");
-    probe.Headers.Add("Depth", "0");
-    using var probed = await http.SendAsync(probe, ct);
-    if (probed.StatusCode == HttpStatusCode.MultiStatus) return exists = true;
-    if (probed.StatusCode != HttpStatusCode.NotFound)
-      throw new InvalidOperationException($"Nextcloud answered {(int)probed.StatusCode} when asked for the task events calendar");
+    if (await dav.Exists(config.CalendarUri, ct)) return exists = true;
 
     if (config.DryRun)
     {
       logger.LogInformation("dry run: would create calendar {Uri} ({Name})", config.CalendarUri, config.CalendarName);
       return false;
     }
-
-    var body = new XDocument(new XElement(CalDav + "mkcalendar",
-      new XAttribute(XNamespace.Xmlns + "d", Dav), new XAttribute(XNamespace.Xmlns + "c", CalDav),
-      new XElement(Dav + "set", new XElement(Dav + "prop",
-        new XElement(Dav + "displayname", config.CalendarName),
-        new XElement(CalDav + "supported-calendar-component-set",
-          new XElement(CalDav + "comp", new XAttribute("name", "VEVENT"))))))).ToString();
-    using var create = Request("MKCALENDAR", CollectionPath, body);
-    using var created = await http.SendAsync(create, ct);
-    if (created.StatusCode != HttpStatusCode.Created)
-      throw new InvalidOperationException($"Nextcloud answered {(int)created.StatusCode} to creating the task events calendar");
+    await dav.MakeCalendar(config.CalendarUri, config.CalendarName, ct);
     logger.LogInformation("created calendar {Uri} ({Name})", config.CalendarUri, config.CalendarName);
     return exists = true;
   }
@@ -487,61 +1142,81 @@ sealed partial class TaskCalendar(AppConfig config, ILogger<TaskCalendar> logger
   /// <summary>Every task event already in the calendar: task id to the hash it was written with.</summary>
   public async Task<Dictionary<int, string?>> List(CancellationToken ct)
   {
-    using var request = Request("REPORT", CollectionPath,
-      """
-      <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
-        <d:prop><d:getetag/><c:calendar-data/></d:prop>
-        <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"/></c:comp-filter></c:filter>
-      </c:calendar-query>
-      """);
-    request.Headers.Add("Depth", "1");
-    using var response = await http.SendAsync(request, ct);
-    if (response.StatusCode == HttpStatusCode.NotFound) exists = false;
-    if (response.StatusCode != HttpStatusCode.MultiStatus)
-      throw new InvalidOperationException($"Nextcloud answered {(int)response.StatusCode} to listing task events");
-
     var found = new Dictionary<int, string?>();
-    var document = XDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-    foreach (var item in document.Descendants(Dav + "response"))
+    foreach (var entry in await dav.List(config.CalendarUri, "VEVENT", ct))
     {
-      var href = Uri.UnescapeDataString(item.Element(Dav + "href")?.Value ?? "");
-      var match = ManagedFile().Match(href[(href.LastIndexOf('/') + 1)..]);
+      var match = ManagedFile().Match(entry.FileName);
       if (!match.Success) continue; // not ours: someone put it here by hand
-      var data = item.Descendants(CalDav + "calendar-data").FirstOrDefault()?.Value ?? "";
-      found[int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)] = Ics.ReadHash(data);
+      found[int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)] = Ics.ReadHash(entry.Data);
     }
     return found;
   }
 
-  public async Task Put(TaskEvent e, CancellationToken ct)
+  public Task Put(TaskEvent e, CancellationToken ct) =>
+    dav.Put(config.CalendarUri, e.FileName, Ics.Render(e, DateTime.UtcNow), null, ct);
+
+  public Task Delete(int taskId, CancellationToken ct) =>
+    dav.Delete(config.CalendarUri, $"task-{taskId}.ics", null, ct);
+}
+
+/// <summary>
+/// The owner's Reminders list. Unlike the task events calendar it is never
+/// created here: it is the list the phone already uses, and a wrong name must
+/// fail loudly rather than start a second, empty list.
+/// </summary>
+sealed class CaptureList(AppConfig config, CalDav dav)
+{
+  string Uri => config.CaptureListUri ?? throw new InvalidOperationException("CAPTURE_LIST_URI is not set");
+
+  /// <summary>True when the last listing carried the server's own change times.</summary>
+  public bool ServerKeepsTime { get; private set; }
+
+  public async Task<List<Reminder>> List(CancellationToken ct)
   {
-    using var request = Request("PUT", CollectionPath + e.FileName, Ics.Render(e, DateTime.UtcNow), "text/calendar");
-    using var response = await http.SendAsync(request, ct);
-    if (response.StatusCode is not (HttpStatusCode.Created or HttpStatusCode.NoContent))
-      throw new InvalidOperationException($"Nextcloud answered {(int)response.StatusCode} to writing {e.FileName}");
+    var reminders = new List<Reminder>();
+    var entries = await dav.List(Uri, "VTODO", ct);
+    ServerKeepsTime = entries.Any(entry => entry.Modified is not null);
+    foreach (var entry in entries)
+    {
+      if (Vtodo.Parse(entry.FileName, entry.ETag, entry.Modified, entry.Data, config.TimeZone) is { } reminder)
+        reminders.Add(reminder);
+    }
+    return reminders;
   }
 
-  public async Task Delete(int taskId, CancellationToken ct)
-  {
-    using var request = Request("DELETE", $"{CollectionPath}task-{taskId}.ics");
-    using var response = await http.SendAsync(request, ct);
-    if (response.StatusCode is not (HttpStatusCode.NoContent or HttpStatusCode.NotFound))
-      throw new InvalidOperationException($"Nextcloud answered {(int)response.StatusCode} to deleting task-{taskId}.ics");
-  }
+  public Task<bool> Put(int taskId, string body, string? replacing, CancellationToken ct) =>
+    dav.Put(Uri, Vtodo.FileNameOf(taskId), body, replacing, ct);
+
+  public Task<bool> Delete(Reminder reminder, bool onlyIfUnchanged, CancellationToken ct) =>
+    dav.Delete(Uri, reminder.FileName, onlyIfUnchanged ? reminder.ETag : null, ct);
 }
 
 // ---------------------------------------------------------------------------
 // The loop
 // ---------------------------------------------------------------------------
 
+/// <summary>What one run did to the capture list and, through it, to Donetick.</summary>
+record SyncOutcome(int Reminders, int Captured, int Completed, int TasksEdited, int Written, int Removed, int LeftForNextRun, int Failed)
+{
+  public int DonetickChanges => Captured + Completed + TasksEdited;
+}
+
 sealed class Reconciler(
-  AppConfig config, Donetick donetick, HomeAssistant homeAssistant, TaskCalendar calendar,
+  AppConfig config, Donetick donetick, HomeAssistant homeAssistant, TaskCalendar calendar, CaptureList captureList,
   Status status, ILogger<Reconciler> logger) : BackgroundService
 {
+  // Both are lost on a restart, and that is safe. They only shorten the odds
+  // on a half-finished step: a capture whose task was made but whose original
+  // could not be removed, and a tick Donetick accepted without (yet) showing it.
+  readonly Dictionary<string, int> unfinishedCaptures = [];
+  readonly HashSet<string> handledCompletions = [];
+  bool saidWhoseClock;
+  int? saidHouseProject = -1;
+
   protected override async Task ExecuteAsync(CancellationToken stoppingToken)
   {
-    logger.LogInformation("task-sync started: tick {Tick}s, zone {Zone}, calendar {Calendar}{DryRun}",
-      config.Tick.TotalSeconds, config.TimeZone.Id, config.CalendarUri, config.DryRun ? ", DRY RUN" : "");
+    logger.LogInformation("task-sync started: tick {Tick}s, zone {Zone}, calendar {Calendar}, capture list {List}{DryRun}",
+      config.Tick.TotalSeconds, config.TimeZone.Id, config.CalendarUri, config.CaptureListUri ?? "off", config.DryRun ? ", DRY RUN" : "");
 
     using var timer = new PeriodicTimer(config.Tick);
     do
@@ -556,7 +1231,7 @@ sealed class Reconciler(
       }
       catch (Exception e)
       {
-        // Nothing was written this tick. The next one starts from scratch.
+        // The next one starts from scratch.
         status.Failed(e.Message);
         logger.LogError("tick failed: {Reason}", e.Message);
       }
@@ -568,20 +1243,39 @@ sealed class Reconciler(
     var nowUtc = DateTimeOffset.UtcNow;
     var now = TimeZoneInfo.ConvertTime(nowUtc, config.TimeZone).DateTime;
 
-    // Both reads come before any write. If either throws, the calendar is left as it is.
-    var tasks = await donetick.ActiveTasks(ct);
+    // Both reads come before any write. If either throws, everything is left as it is.
+    var tasks = await donetick.OpenTasks(ct);
     var (workday, source) = await homeAssistant.IsWorkday(now, ct);
+
+    object reminders = "off";
+    if (config.CaptureListUri is not null)
+    {
+      try
+      {
+        var outcome = await SyncReminders(tasks, nowUtc, now, ct);
+        reminders = outcome;
+        // The calendar must show what Donetick holds now, not a moment ago.
+        if (outcome.DonetickChanges > 0) tasks = await donetick.OpenTasks(ct);
+      }
+      catch (Exception e) when (!ct.IsCancellationRequested)
+      {
+        // The task events still get their run.
+        reminders = $"failed: {e.Message}";
+        logger.LogError("reminder sync failed: {Reason}", e.Message);
+      }
+    }
 
     var wanted = new Dictionary<int, TaskEvent>();
     foreach (var task in tasks)
     {
-      var due = TimeZoneInfo.ConvertTime(task.Due, config.TimeZone).DateTime;
+      if (task.Due is not { } dueAt) continue; // a backlog task: never on the calendar
+      var due = TimeZoneInfo.ConvertTime(dueAt, config.TimeZone).DateTime;
       var changed = task.Changed == DateTimeOffset.MinValue
         ? DateTime.MinValue
         : TimeZoneInfo.ConvertTime(task.Changed, config.TimeZone).DateTime;
       var placement = Rules.Place(now, due, changed, workday);
 
-      var url = $"{config.DonetickPublicUrl}/chores/{task.Id}";
+      var url = TaskUrl(task.Id);
       var notes = PlainText.Of(task.Description);
       var description = notes.Length == 0 ? $"Open in Donetick: {url}" : $"{notes}\n\nOpen in Donetick: {url}";
       wanted[task.Id] = new TaskEvent(task.Id, task.Name, description, url, ToUtc(placement.Start), placement.Alarm);
@@ -616,8 +1310,157 @@ sealed class Reconciler(
           e.TaskId, e.Summary, TimeZoneInfo.ConvertTimeFromUtc(e.StartUtc, config.TimeZone), e.Alarm ? ", with alert" : "");
     }
 
-    status.Ok(new { at = nowUtc, local = now, workday, workdaySource = source, activeTasks = tasks.Count, written, removed, dryRun = config.DryRun });
+    status.Ok(new
+    {
+      at = nowUtc, local = now, workday, workdaySource = source,
+      openTasks = tasks.Count, activeTasks = wanted.Count, written, removed, reminders, dryRun = config.DryRun,
+    });
   }
+
+  /// <summary>Makes the capture list and Donetick agree. One failed step does not stop the others.</summary>
+  async Task<SyncOutcome> SyncReminders(List<DonetickTask> tasks, DateTimeOffset nowUtc, DateTime now, CancellationToken ct)
+  {
+    var reminders = await captureList.List(ct);
+    if (!saidWhoseClock && reminders.Count > 0)
+    {
+      saidWhoseClock = true;
+      logger.LogInformation("capture list read: {Count} reminders; change times come from {Clock}", reminders.Count,
+        captureList.ServerKeepsTime ? "the server" : "the reminders themselves (the server gave none)");
+    }
+
+    var house = await donetick.HouseProjectId(ct);
+    if (house != saidHouseProject)
+    {
+      saidHouseProject = house;
+      if (house is { } found) logger.LogInformation("house tasks are the tasks in Donetick project {Id} \"{Name}\"; they stay off the capture list", found, config.HouseProject);
+      else logger.LogWarning("Donetick has no project named \"{Name}\": every dated task is treated as the owner's own", config.HouseProject);
+    }
+
+    var byId = tasks.ToDictionary(task => task.Id);
+    var plan = Sync.Plan(
+      [.. tasks.Select(task => ToSyncTask(task, house))], reminders, nowUtc, DateOnly.FromDateTime(now), unfinishedCaptures, handledCompletions);
+
+    int captured = 0, completed = 0, edited = 0, written = 0, removed = 0, left = 0, failed = 0;
+    foreach (var action in plan)
+    {
+      var what = Describe(action);
+      if (config.DryRun)
+      {
+        logger.LogInformation("dry run: would {What}", what);
+        continue;
+      }
+      try
+      {
+        switch (action)
+        {
+          case Capture capture:
+          {
+            var due = capture.Fields.Due!.Value;
+            var id = await donetick.Create(capture.Fields.Title, capture.Fields.Notes, ToInstant(due), ct);
+            unfinishedCaptures[capture.Reminder.Uid] = id;
+            captured++;
+            // Written as Donetick will report the task back, so the next run finds nothing to correct.
+            var mirror = Fields.Of(capture.Fields.Title, PlainText.Of(Donetick.Html(capture.Fields.Notes)), Due.FromDonetick(due.ToDonetick()));
+            await captureList.Put(id, Render(id, mirror), null, ct);
+            written++;
+            await captureList.Delete(capture.Reminder, onlyIfUnchanged: false, ct);
+            unfinishedCaptures.Remove(capture.Reminder.Uid);
+            logger.LogInformation("reminders: \"{Title}\" from the phone is now task {Id}, due {Due}", capture.Fields.Title, id, due);
+            break;
+          }
+          case FinishCapture finish:
+            await captureList.Delete(finish.Reminder, onlyIfUnchanged: false, ct);
+            unfinishedCaptures.Remove(finish.Reminder.Uid);
+            removed++;
+            logger.LogInformation("reminders: {What}", what);
+            break;
+          case WriteReminder write:
+            if (await captureList.Put(write.TaskId, Render(write.TaskId, write.Fields), write.Replacing, ct))
+            {
+              written++;
+              logger.LogInformation("reminders: {What}", what);
+            }
+            else
+            {
+              left++;
+              logger.LogInformation("reminders: did not {What}: the phone changed it first, the next run decides", what);
+            }
+            break;
+          case RemoveReminder remove:
+            if (await captureList.Delete(remove.Reminder, onlyIfUnchanged: true, ct))
+            {
+              removed++;
+              logger.LogInformation("reminders: {What}", what);
+            }
+            else
+            {
+              left++;
+              logger.LogInformation("reminders: did not {What}: the phone changed it first, the next run decides", what);
+            }
+            break;
+          case CompleteTask complete:
+            try
+            {
+              await donetick.Complete(byId[complete.TaskId], ct);
+              handledCompletions.Add(Sync.CompletionKey(complete.Reminder));
+              completed++;
+              logger.LogInformation("reminders: {What}", what);
+            }
+            catch (DonetickRefused refused) when (refused.Status == HttpStatusCode.Conflict)
+            {
+              left++;
+              logger.LogInformation("reminders: did not {What}: it changed in Donetick at the same moment, the next run decides", what);
+            }
+            break;
+          case UpdateTask update:
+          {
+            // The due date first: that route checks the task has not changed since it was read, and renaming changes it.
+            if (update.DueChanged)
+              await donetick.SetDue(byId[update.TaskId], update.Reminder.Fields.Due is { } due ? ToInstant(due) : null, ct);
+            await donetick.Rename(update.TaskId, update.Title, update.Notes, ct);
+            edited++;
+            logger.LogInformation("reminders: {What}", what);
+            break;
+          }
+        }
+      }
+      catch (Exception e) when (!ct.IsCancellationRequested)
+      {
+        failed++;
+        logger.LogError("reminders: could not {What}: {Reason}", what, e.Message);
+      }
+    }
+
+    handledCompletions.IntersectWith(reminders.Select(Sync.CompletionKey));
+    return new SyncOutcome(reminders.Count, captured, completed, edited, written, removed, left, failed);
+  }
+
+  SyncTask ToSyncTask(DonetickTask task, int? houseProject) => new(
+    task.Id,
+    Fields.Of(task.Name, PlainText.Of(task.Description),
+      task.Due is { } due ? Due.FromDonetick(TimeZoneInfo.ConvertTime(due, config.TimeZone).DateTime) : null),
+    task.Changed,
+    houseProject is { } house && task.ProjectId == house);
+
+  static string Describe(SyncAction action) => action switch
+  {
+    Capture capture => $"turn \"{capture.Fields.Title}\" from the phone into a task due {capture.Fields.Due}",
+    FinishCapture finish => $"remove the phone's own entry for task {finish.TaskId}, now that the task has its reminder",
+    WriteReminder write => $"write the reminder of task {write.TaskId} \"{write.Fields.Title}\", due {write.Fields.Due} ({write.Why})",
+    RemoveReminder remove => $"remove the reminder {remove.Reminder.FileName} \"{remove.Reminder.Fields.Title}\" ({remove.Why})",
+    CompleteTask complete => $"complete task {complete.TaskId} \"{complete.Reminder.Fields.Title}\", ticked on the phone",
+    UpdateTask update => $"change task {update.TaskId} as edited on the phone:"
+      + (update.Title is null ? "" : $" title \"{update.Title}\"")
+      + (update.Notes is null ? "" : " notes")
+      + (update.DueChanged ? $" due {update.Reminder.Fields.Due?.ToString() ?? "cleared"}" : ""),
+    _ => action.ToString(),
+  };
+
+  string TaskUrl(int id) => $"{config.DonetickPublicUrl}/chores/{id}";
+
+  string Render(int id, Fields fields) => Vtodo.Render(id, fields, TaskUrl(id), DateTime.UtcNow, ToUtc);
+
+  DateTimeOffset ToInstant(Due due) => new(ToUtc(due.ToDonetick()), TimeSpan.Zero);
 
   DateTime ToUtc(DateTime local)
   {
@@ -736,6 +1579,151 @@ static class SelfTest
 
     Check("rich text becomes plain", PlainText.Of("<p>Call &amp; confirm</p><p>Bring <b>ID</b></p>") == "Call & confirm\nBring ID");
     Check("no description stays empty", PlainText.Of(null) == "" && PlainText.Of("  ") == "");
+
+    // --- Reminders as the phone and others write them ------------------------
+    var eastern = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+    static string Todo(params string[] lines) =>
+      "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\n" + string.Join("\r\n", lines) + "\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+
+    // What iOS 27 wrote for "Hey Siri, remind me to test one" (plan, check 1).
+    var siri = Vtodo.Parse("66FAF8AE.ics", "\"e1\"", null, Todo(
+      "CREATED:20261228T002523Z", "DTSTAMP:20261228T002524Z", "LAST-MODIFIED:20261228T002524Z",
+      "STATUS:NEEDS-ACTION", "SUMMARY:Test", "UID:66FAF8AE"), eastern);
+    Check("a Siri capture is read", siri is { Uid: "66FAF8AE", Completed: false, Repeat: null } && siri.Fields == Fields.Of("Test", "", null));
+    Check("a capture has no task yet", siri?.TaskId is null);
+    Check("without the server's time the reminder's own is used", siri?.Modified == new DateTimeOffset(2026, 12, 28, 0, 25, 24, TimeSpan.Zero));
+
+    var serverTime = new DateTimeOffset(2026, 12, 28, 1, 0, 0, TimeSpan.Zero);
+    var ticked = Vtodo.Parse("66FAF8AE.ics", "\"e2\"", serverTime, Todo(
+      "COMPLETED:20261228T163056Z", "LAST-MODIFIED:20261228T163057Z", "PERCENT-COMPLETE:100",
+      "STATUS:COMPLETED", "SUMMARY:Test", "UID:66FAF8AE"), eastern);
+    Check("a ticked reminder is read as completed", ticked is { Completed: true });
+    Check("the server's time wins over the reminder's own", ticked?.Modified == serverTime);
+
+    // What another app wrote into House Tasks: folded title, UTC time, repeat rule, a stamp with no zone.
+    var weekly = Vtodo.Parse("dwhe9fu.ics", "\"e3\"", null, Todo(
+      "UID:dwhe9fu", "SUMMARY:Clean off my desk and the shelf above it and the floor under it and t", " he chair",
+      "DTSTAMP:20261116T221500", "STATUS:NEEDS-ACTION", "PRIORITY:3", "DUE:20261026T213000Z",
+      "RRULE:FREQ=WEEKLY;BYDAY=SA"), eastern);
+    Check("a folded title is joined", weekly?.Fields.Title == "Clean off my desk and the shelf above it and the floor under it and the chair");
+    Check("a UTC due time becomes local", weekly?.Fields.Due == new Due(new DateOnly(2026, 10, 26), new TimeOnly(17, 30)));
+    Check("a repeat rule is kept verbatim", weekly?.Repeat == "FREQ=WEEKLY;BYDAY=SA");
+
+    var dated = Vtodo.Parse("a.ics", "", null, Todo("UID:a", "SUMMARY:Vacuum", "DUE;VALUE=DATE:20261004"), eastern);
+    Check("a date-only due has no time", dated?.Fields.Due == new Due(new DateOnly(2026, 10, 4), null));
+    var chicago = Vtodo.Parse("b.ics", "", null, Todo("UID:b", "SUMMARY:Call", "DUE;TZID=America/Chicago:20270104T090000"), eastern);
+    Check("a due time in another zone is converted", chicago?.Fields.Due == new Due(new DateOnly(2027, 1, 4), new TimeOnly(10, 0)));
+    var floating = Vtodo.Parse("c.ics", "", null, Todo("UID:c", "SUMMARY:Call", "DUE:20270104T090000"), eastern);
+    Check("a due time with no zone is the owner's clock", floating?.Fields.Due == new Due(new DateOnly(2027, 1, 4), new TimeOnly(9, 0)));
+
+    var alarmed = Vtodo.Parse("d.ics", "", null, Todo(
+      "UID:d", "SUMMARY:Milk\\, eggs\\; bread", "DESCRIPTION:Aisle 4\\nBack wall",
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Reminder", "TRIGGER;VALUE=DATE-TIME:20270104T140000Z", "END:VALARM"), eastern);
+    Check("escapes are undone", alarmed?.Fields.Title == "Milk, eggs; bread" && alarmed.Fields.Notes == "Aisle 4\nBack wall");
+    Check("an alarm's text is not the reminder's notes", alarmed?.Fields.Notes.Contains("Reminder") == false);
+    Check("an event is not a reminder", Vtodo.Parse("e.ics", "", null, "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", eastern) is null);
+
+    // --- The reminder this service writes ----------------------------------
+    DateTime ToUtc(DateTime local) => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), eastern);
+    var monday = new DateOnly(2027, 1, 4);
+    var timed = Fields.Of("Call the dentist; ask about X-rays", "Line one\nLine two", new Due(monday, new TimeOnly(15, 0)));
+    var untimed = timed with { Due = new Due(monday, null) };
+    var timedText = Vtodo.Render(12, timed, "https://example.invalid/chores/12", startUtc, ToUtc);
+    var untimedText = Vtodo.Render(12, untimed, "https://example.invalid/chores/12", startUtc, ToUtc);
+    Check("reminder has the task's UID", timedText.Contains("UID:task-12@task-sync\r\n"));
+    Check("a timed reminder is due at its time", timedText.Contains("DUE:20270104T200000Z\r\n"));
+    Check("a timed reminder alerts at its time", timedText.Contains("TRIGGER;VALUE=DATE-TIME:20270104T200000Z\r\n"));
+    Check("an untimed reminder is due on its day", untimedText.Contains("DUE;VALUE=DATE:20270104\r\n"));
+    Check("an untimed reminder has no alert", !untimedText.Contains("VALARM"));
+    var timedBack = Vtodo.Parse(Vtodo.FileNameOf(12), "\"e\"", null, timedText, eastern);
+    var untimedBack = Vtodo.Parse(Vtodo.FileNameOf(12), "\"e\"", null, untimedText, eastern);
+    Check("a timed reminder reads back as written", timedBack?.Fields == timed && timedBack.TaskId == 12);
+    Check("an untimed reminder reads back as written", untimedBack?.Fields == untimed);
+    Check("an untouched reminder is not taken for a phone edit", timedBack is { EditedOnPhone: false, Completed: false });
+    Check("a retitled reminder is taken for a phone edit",
+      Vtodo.Parse(Vtodo.FileNameOf(12), "", null, timedText.Replace("SUMMARY:Call", "SUMMARY:Ring"), eastern) is { EditedOnPhone: true });
+
+    Check("23:59:59 in Donetick is a day", Due.FromDonetick(At(4, 0, 0) + endOfDay) == new Due(monday, null));
+    Check("15:00 in Donetick is a time", Due.FromDonetick(At(4, 15, 0)) == new Due(monday, new TimeOnly(15, 0)));
+    Check("a day goes to Donetick as 23:59:59", new Due(monday, null).ToDonetick() == At(4, 0, 0) + endOfDay);
+    Check("notes survive Donetick's rich text", PlainText.Of(Donetick.Html("a < b & c\n\nsecond")) == "a < b & c\n\nsecond");
+    Check("line endings do not count as a change", Fields.Of("T ", "a  \r\nb\r\n", null) == Fields.Of("T", "a\nb", null));
+    Check("only task-<id>.ics is a task's reminder", Vtodo.TaskIdOf("task-7.ics") == 7 && Vtodo.TaskIdOf("task-7-deleted.ics") is null && Vtodo.TaskIdOf("66FAF8AE.ics") is null);
+
+    // --- Keeping the list and Donetick in step ------------------------------
+    var nowUtc = new DateTimeOffset(2027, 1, 4, 20, 0, 0, TimeSpan.Zero);
+    var earlier = nowUtc.AddHours(-5);
+    var later = nowUtc.AddMinutes(-10);
+    var dueToday = new Due(monday, null);
+    var dueTomorrow = new Due(monday.AddDays(1), null);
+    var noCaptures = new Dictionary<string, int>();
+    var noTicks = new HashSet<string>();
+
+    static Fields F(string title, Due? due, string notes = "") => Fields.Of(title, notes, due);
+    static Reminder Mirror(int id, Fields fields, DateTimeOffset modified, bool completed = false, bool stamped = true) =>
+      new(Vtodo.FileNameOf(id), "\"m\"", modified, $"task-{id}@task-sync", fields, completed, null, stamped ? fields.Hash : null);
+    static Reminder Phone(string uid, Fields fields, DateTimeOffset modified, bool completed = false, string? repeat = null) =>
+      new($"{uid}.ics", "\"p\"", modified, uid, fields, completed, repeat, null);
+    List<SyncAction> Plan(SyncTask[] tasks, Reminder[] list, Dictionary<string, int>? unfinished = null, HashSet<string>? ticks = null) =>
+      Sync.Plan(tasks, list, nowUtc, monday, unfinished ?? noCaptures, ticks ?? noTicks);
+
+    var captured = Plan([], [Phone("A", F("Buy milk", null), earlier)]);
+    Check("a capture becomes a task", captured is [Capture]);
+    Check("a capture with no date is due the day it was captured", captured is [Capture { Fields.Due: var stamped }] && stamped == dueToday);
+    Check("a capture keeps the date it was given",
+      Plan([], [Phone("A", F("Buy milk", dueTomorrow), earlier)]) is [Capture { Fields.Due: var kept }] && kept == dueTomorrow);
+    Check("a capture still being typed is left alone", Plan([], [Phone("A", F("Buy milk", null), nowUtc.AddSeconds(-30))]) is []);
+    Check("a reminder ticked before it was a task is left alone", Plan([], [Phone("A", F("Buy milk", null), earlier, completed: true)]) is []);
+    Check("a reminder with no title is left alone", Plan([], [Phone("A", F("", null), earlier)]) is []);
+    Check("a repeat set on the phone is noted, not lost",
+      Plan([], [Phone("A", F("Bins", null, "Blue one"), earlier, repeat: "FREQ=WEEKLY")]) is [Capture { Fields.Notes: var noted }]
+        && noted.StartsWith("Blue one\n\n") && noted.Contains("FREQ=WEEKLY"));
+    Check("one run makes at most five tasks",
+      Plan([], [.. Enumerable.Range(0, 8).Select(i => Phone($"U{i}", F($"Thing {i}", null), earlier))]).Count == Sync.MaxCapturesPerRun);
+    Check("a half-finished capture is finished, not captured again",
+      Plan([], [Phone("A", F("Buy milk", null), earlier)], unfinished: new() { ["A"] = 31 }) is [FinishCapture { TaskId: 31 }]);
+
+    Check("an active task gets a reminder",
+      Plan([new(5, F("Pay rent", dueToday), earlier, false)], []) is [WriteReminder { TaskId: 5, Replacing: null }]);
+    Check("a backlog task stays off the phone", Plan([new(5, F("Pay rent", null), earlier, false)], []) is []);
+    Check("a house task stays off the owner's list", Plan([new(5, F("Mop", dueToday), earlier, true)], []) is []);
+    Check("a reminder deleted on the phone comes back",
+      Plan([new(5, F("Pay rent", dueToday), earlier, false), new(6, F("Call", dueToday), earlier, false)],
+        [Mirror(6, F("Call", dueToday), later)]) is [WriteReminder { TaskId: 5 }]);
+    Check("a task in step with its reminder is left alone",
+      Plan([new(5, F("Pay rent", dueToday), earlier, false)], [Mirror(5, F("Pay rent", dueToday), later)]) is []);
+
+    Check("a finished task's reminder is removed", Plan([], [Mirror(5, F("Pay rent", dueToday), later)]) is [RemoveReminder]);
+    Check("a parked task's reminder is removed",
+      Plan([new(5, F("Pay rent", null), later, false)], [Mirror(5, F("Pay rent", dueToday), earlier)]) is [RemoveReminder]);
+    Check("a task handed to the house leaves the owner's list",
+      Plan([new(5, F("Mop", dueToday), later, true)], [Mirror(5, F("Mop", dueToday), earlier)]) is [RemoveReminder]);
+
+    var open = new SyncTask(5, F("Pay rent", dueToday), earlier, false);
+    var tick = Mirror(5, F("Pay rent", dueToday), later, completed: true);
+    Check("a tick on the phone completes the task", Plan([open], [tick]) is [CompleteTask { TaskId: 5 }]);
+    Check("a tick already passed on is not passed on twice", Plan([open], [tick], ticks: [Sync.CompletionKey(tick)]) is []);
+    Check("a tick older than Donetick's last change is undone",
+      Plan([open with { Changed = nowUtc }], [tick]) is [WriteReminder { TaskId: 5, Replacing: "\"m\"" }]);
+    Check("a tick never completes the next occurrence",
+      Plan([open with { Fields = F("Pay rent", dueTomorrow) }], [tick]) is [WriteReminder { Fields.Due: var next }] && next == dueTomorrow);
+
+    Check("a rename on the phone reaches Donetick",
+      Plan([open], [Mirror(5, F("Pay the rent", dueToday), later, stamped: false)]) is [UpdateTask { Title: "Pay the rent", Notes: null, DueChanged: false }]);
+    Check("a new date on the phone reaches Donetick",
+      Plan([open], [Mirror(5, F("Pay rent", dueTomorrow), later, stamped: false)]) is [UpdateTask { Title: null, DueChanged: true }]);
+    Check("a date cleared on the phone parks the task",
+      Plan([open], [Mirror(5, F("Pay rent", null), later, stamped: false)]) is [UpdateTask { DueChanged: true, Reminder.Fields.Due: null }]);
+    Check("notes edited on the phone reach Donetick",
+      Plan([open], [Mirror(5, F("Pay rent", dueToday, "Ask for a receipt"), later, stamped: false)]) is [UpdateTask { Title: null, Notes: "Ask for a receipt" }]);
+    Check("a change in Donetick reaches the phone, even when the reminder was written later",
+      Plan([open with { Fields = F("Pay the rent", dueToday) }], [Mirror(5, F("Pay rent", dueToday), later)]) is [WriteReminder { Fields.Title: "Pay the rent" }]);
+    Check("edited on both sides, the later one wins",
+      Plan([open with { Fields = F("Rent!", dueToday), Changed = nowUtc }], [Mirror(5, F("Pay the rent", dueToday), later, stamped: false)]) is [WriteReminder { Fields.Title: "Rent!" }]);
+    Check("edited at the same moment, Donetick wins",
+      Plan([open with { Fields = F("Rent!", dueToday), Changed = later }], [Mirror(5, F("Pay the rent", dueToday), later, stamped: false)]) is [WriteReminder]);
+    Check("a title blanked on the phone is put back",
+      Plan([open], [Mirror(5, F("", dueToday), later, stamped: false)]) is [WriteReminder { Fields.Title: "Pay rent" }]);
 
     return new Result(passed, failures);
   }
