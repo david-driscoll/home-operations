@@ -70,7 +70,7 @@ spec:
           install-plugins:
             image: &image
               repository: ghcr.io/tt-rss/tt-rss
-              tag: 20261228-024847@sha256:2713318681216482f4522bdd1fbd7df4caba962c03220ba7017f0e24910fb753
+              tag: 20261228-204104@sha256:c50295a66dc08ec1ff3ba7d9ac077c8c31094c41edb2e63eb3e4d80a5ce72baf
             command: ["/bin/sh", "-c"]
             args:
               - |
@@ -170,7 +170,7 @@ spec:
           nginx:
             image:
               repository: ghcr.io/tt-rss/tt-rss-web-nginx
-              tag: 20261228-024847@sha256:ea191d6d3b83e1b243522c21181536c165b67203933b51e193feeb09422e727d
+              tag: 20261228-204104@sha256:cb5b570791d7a0c6e8821d80aa986a114e0afb6646a233753afa929e9bc512ef
             env:
               TZ: "${TIMEZONE}"
               # A literal address, so nginx never consults the `resolver` its
