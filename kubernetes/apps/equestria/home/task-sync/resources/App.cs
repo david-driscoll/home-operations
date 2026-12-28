@@ -52,6 +52,9 @@ if (args.Contains("--self-test")) return selfTest.Failures.Count == 0 ? 0 : 1;
 if (selfTest.Failures.Count > 0) return 1;
 
 var builder = WebApplication.CreateBuilder(args);
+// The kubelet probes /healthz every 10 s and ASP.NET Core logs ten lines
+// per request at Information: about sixty lines a minute of nothing.
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 var config = AppConfig.FromEnvironment();
 builder.Services.AddSingleton(config);
 builder.Services.AddSingleton<Status>();
