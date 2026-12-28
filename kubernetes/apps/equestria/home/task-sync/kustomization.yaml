@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./helmrelease.yaml
+  - ./externalsecret.yaml
+  - ./ciliumnetworkpolicy.yaml
+configMapGenerator:
+  - files:
+      - App.cs=./resources/App.cs
+    name: task-sync-script
+    options:
+      annotations:
+        # C# source is not a template. Without this, a `${...}` that ever
+        # appears in it would be filled in (or rejected) by Flux's postBuild.
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+generatorOptions:
+  disableNameSuffixHash: true

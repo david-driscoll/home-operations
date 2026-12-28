@@ -48,3 +48,5 @@ resources:
   # - ./actual-budget/ks.yaml
   - ./paperless/ks.yaml
   - ./donetick/ks.yaml
+  # One calendar event per active Donetick task (docs/plans/task-reminders.md).
+  - ./task-sync/ks.yaml
