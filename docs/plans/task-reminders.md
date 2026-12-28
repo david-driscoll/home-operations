@@ -246,8 +246,21 @@ Each step is useful on its own and can ship as its own PR.
 
    Checked before deploy: the 54 checks pass; against a local stand-in for the three services it
    made the calendar, wrote one event per active task, rewrote nothing on later runs, and removed
-   the event of a task that went away. Not checked until it runs in the cluster: the same calls
-   against the real Nextcloud, the two OpenBao property names, and check 3 on the phone.
+   the event of a task that went away.
+
+   Deployed 2026-12-27, 9:32 PM Eastern:
+
+   | Check | Result |
+   | --- | --- |
+   | Credentials reach the pod | Pass. The ExternalSecret synced, so `token`, `username` and `password` are the right property names |
+   | The service starts | Pass. 54 checks passed at start |
+   | Calendar on the real Nextcloud | Pass. "Task Events" (`task-events`, events only) exists under david, made by the service through the app password and the Host header |
+   | Donetick and Home Assistant reads | No error and no fallback in the log. Not yet shown by a written event |
+   | An event on the real Nextcloud | Not run. All 8 tasks in Donetick were undated, so there was nothing to write |
+   | Check 3 on the phone | Not run. Needs a dated task and a window start |
+
+   Still to do before step 4: give one Donetick task a date, see its event in Nextcloud and on
+   the phone, and run check 3 at the next window start.
 4. Two-way sync with the capture list. Siri capture works from here. Before moving on, confirm
    check 2: a task dated in Donetick reaches the phone while it is locked. Read what the phone
    writes for a repeating and a dated capture (checks 5 and 6) before fixing those rules.
