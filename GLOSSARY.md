@@ -209,3 +209,57 @@ _Avoid_: Session (ambiguous with an agent session), credentials, auth
 **Take over / hand back**:
 A human taking control of the agent browser from an agent, and returning it. Only one of them drives at a time.
 _Avoid_: Interrupt, pause, steal control
+
+## Tasks and reminders
+
+**Task**:
+Something a person has to do. Donetick holds every task and is the only place one can be removed.
+_Avoid_: Chore (Donetick's word), to-do, reminder (when you mean the task, not how the phone shows it)
+
+**Capture**:
+A task created from the phone, by Siri or by hand in Reminders. A capture given no date is due the day it was captured.
+_Avoid_: Inbox item, quick add
+
+**Active task**:
+An open task that has a due date. Active tasks are the only ones shown on the owner's phone and calendar.
+_Avoid_: Scheduled task, dated task
+
+**Backlog task**:
+An open task with no due date. It stays in Donetick, off the phone and the calendar, until it is given a date.
+_Avoid_: Someday task, undated reminder
+
+**Current task**:
+An active task due today or earlier. Only current tasks roll.
+_Avoid_: Overdue task (a task due today is current but not overdue)
+
+**Timed task**:
+An active task due at an exact time rather than on a day. It is shown at that time, and rolls like any other current task only once that time has passed.
+_Avoid_: Appointment, alarm
+
+**House task**:
+A task that belongs to the household rather than to one person. Family see and tick off house tasks, backlog included, in the shared House Tasks list.
+_Avoid_: Family chore, shared reminder
+
+**Task event**:
+The calendar entry that stands for one active task. It is display only, and goes away when the task is completed.
+_Avoid_: Time block, reminder event, appointment
+
+**Workday**:
+A Monday to Friday that is neither a public holiday nor a day off.
+_Avoid_: Weekday (a holiday is a weekday but not a workday)
+
+**Day off**:
+A day the owner marks as not working, which then behaves like a weekend.
+_Avoid_: PTO, vacation mode
+
+**Work hours**:
+8:30 AM to 5:30 PM on a workday. Current tasks are held back until work hours end.
+_Avoid_: Office hours, busy time
+
+**Window**:
+A stretch of the day when current tasks are put in front of the owner: 7:00 to 8:30 AM and 5:30 to 10:00 PM on a workday, 7:00 AM to 10:00 PM on any other day.
+_Avoid_: Slot (a half-hour position inside a window), focus time
+
+**Roll**:
+Moving a current task's task event forward while the task stays open: every half hour inside a window, across work hours to the evening, and at 10:00 PM to the next morning. The task's due date does not change.
+_Avoid_: Snooze, reschedule, postpone
