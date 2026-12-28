@@ -13,6 +13,7 @@ resources:
   - ./game-thumbs/ks.yaml
   - ./identifiarr/ks.yaml
   - ./teamarr/ks.yaml
+  - ./tunarr/ks.yaml
   - ./kptv-fast/ks.yaml
   - ./xcproxy/ks.yaml
   - ./vodlib/ks.yaml

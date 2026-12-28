@@ -15,12 +15,13 @@ after the 2026-09-24 clean-up, when all three had happened at once. Updated
 | game-thumbs | [`kubernetes/apps/equestria/pvr/game-thumbs/`](../../kubernetes/apps/equestria/pvr/game-thumbs/) — `dispatcharr-thumbs.<root domain>` | Renders matchup/team logos. Teamarr's `epg.art_base_url` points here. |
 | xcproxy | [`kubernetes/apps/equestria/pvr/xcproxy/`](../../kubernetes/apps/equestria/pvr/xcproxy/) | The VOD proxy: an Xtream Codes API for TiviMate over vodlib's catalog (see *VOD (vodlib and xcproxy)* below). Also serves static M3Us from [`playlists.sops.yaml`](../../kubernetes/apps/equestria/pvr/xcproxy/playlists.sops.yaml) at `/playlists/<key>`, one file per Secret key. Dispatcharr's USNewsON account reads `http://xcproxy.equestria.svc.cluster.local:8080/playlists/usnewson.m3u`. |
 | vodlib | [`kubernetes/apps/equestria/pvr/vodlib/`](../../kubernetes/apps/equestria/pvr/vodlib/) | The VOD catalog: reads the provider's VOD lists, matches them on TMDb, writes them as a `.strm` + `.nfo` library on the `vod-library` volume (`/media/vod`) for Jellyfin and Silo, and publishes the catalog xcproxy serves (see *VOD (vodlib and xcproxy)* below). Replaces the Jellyfin Xtream Library plugin. |
+| Tunarr | [`kubernetes/apps/equestria/pvr/tunarr/`](../../kubernetes/apps/equestria/pvr/tunarr/) — `tunarr.<root domain>` | TV-style channels scheduled from the Jellyfin library, on channels 2200-2299 (see *Tunarr* below). |
 | Teamarr MCP | [`kubernetes/apps/agents/agent-tools-servers/teamarr.yaml`](../../kubernetes/apps/agents/agent-tools-servers/teamarr.yaml) | `ghcr.io/lukeeexd/teamarr-mcp`; writes allowed, destructive tools off. |
 
 `equestria` is shed nightly 01:00-07:00 local
 ([power states](../cluster-consolidation/24-power-states.md)); ECM and its MCP
 are unreachable then. Dispatcharr,
-Teamarr, game-thumbs, xcproxy and vodlib are excluded from the shed and stay up.
+Teamarr, Tunarr, game-thumbs, xcproxy and vodlib are excluded from the shed and stay up.
 
 ## Inputs
 
@@ -693,6 +694,27 @@ Nothing else on the media share is visible to Dispatcharr.
 - Scans run in `celery` as root and the player in `app` as uid 568. The plugin's
   `/data/plugins/_data/telecastarr/state` folder must be owned by 568, or the
   player cannot write its playlists.
+
+## Tunarr (channels from the Jellyfin library)
+
+Schedules TV and movies from Jellyfin as channels with a guide, on trial beside
+Telecastarr. Channels, schedules and sources live in its SQLite database, not in
+git; volsync backs up the volume.
+
+- **Library**: the Jellyfin server is its media source. `/media/tv` and
+  `/media/movies` are mounted read-only at Jellyfin's paths, so Tunarr plays the
+  file from disk. Jellyfin collections arrive as tags (`tags:"Star Wars
+  Collection"`).
+- **Players**: Dispatcharr reads
+  `http://tunarr.equestria.svc.cluster.local:8000/api/channels.m3u` and
+  `/api/xmltv.xml`. ⚠️ Give players the Dispatcharr lineup, never the public
+  hostname: that one is behind the authentik login, which a player cannot pass.
+- **No `.strm`**: its scanner ignores them and Jellyfin has no VOD library, so
+  `/media/vod` is not mounted.
+- **Search**: it always runs its own bundled Meilisearch. It has no setting for
+  an external one.
+- **GPU**: VAAPI on a media worker's iGPU, one `i915` slot. HLS segments go to
+  `/transcode` (an emptyDir), set in Settings > FFmpeg.
 
 ## Runbooks
 
