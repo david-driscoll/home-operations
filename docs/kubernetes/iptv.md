@@ -673,10 +673,13 @@ in both the `app` and `celery` containers:
 
 Nothing else on the media share is visible to Dispatcharr.
 
-- **Library folders** is `/media/movies` and `/media/tv`. ⚠️ Do not add
-  `/media/vod`: a `smart:` line would then match thousands of `.strm` files, and
-  a scan runs `ffprobe` on every match with no rate limit. The provider allows
-  about 40 requests a minute and playback shares that budget.
+- **Library folders** is `/media/movies`, `/media/tv`, `/media/vod/series` and
+  `/media/vod/movies`. ⚠️ Every `smart:` line searches all four, and a scan runs
+  `ffprobe` on every match with no rate limit. The provider allows about 40
+  requests a minute and playback shares that budget, so a broad line over the
+  `.strm` files can break live TV. End each line with `in`: use
+  `in /media/movies, /media/tv` for our own files, and only add a `/media/vod`
+  path next to filters that match a few titles.
 - **For VOD titles**, name one title's folder on a channel line:
   `Name = /media/vod/series/Show (Year) [tmdbid-N]`. Every episode costs provider
   requests at the first scan, and watching the channel uses a provider
@@ -684,7 +687,9 @@ Nothing else on the media share is visible to Dispatcharr.
 - **Starting channel number** is 2100. The default, 3100, is inside the range the
   event channels use.
 - A scan reads at most 20,000 files per library folder and drops the rest without
-  saying so. `/media/tv` held about 18,600 on 2026-12-27.
+  saying so. On 2026-12-27 `/media/tv` held about 18,600 and vodlib about 53,500
+  episodes, so `smart:` lines miss the shows late in the alphabet under
+  `/media/vod/series`. A channel line naming the show's folder still works.
 - Scans run in `celery` as root and the player in `app` as uid 568. The plugin's
   `/data/plugins/_data/telecastarr/state` folder must be owned by 568, or the
   player cannot write its playlists.
