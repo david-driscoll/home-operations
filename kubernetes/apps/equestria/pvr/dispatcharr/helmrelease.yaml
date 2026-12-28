@@ -271,7 +271,13 @@ spec:
                 extensionRef:
                   group: traefik.io
                   kind: Middleware
-                  name: local-user
+                  # `local-api`, not `local-user`: the same LAN-only gate minus
+                  # error-pages, which replaces every 402-599 body with HTML.
+                  # The web UI reads those bodies. A plugin update that asks for
+                  # new capabilities answers 409 with a JSON list of them; as
+                  # HTML, the approval dialog never opens and the update just
+                  # fails. Tailnet twin: TAILSCALE_MIDDLEWARE in ./ks.yaml.
+                  name: local-api
       # Hostname is published to DNS by external-dns from this route, like
       # every other `internal` gateway route. The dashboard logs in with
       # Dispatcharr credentials itself; local-user keeps it LAN-only.
