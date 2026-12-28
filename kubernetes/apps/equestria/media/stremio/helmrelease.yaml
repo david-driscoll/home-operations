@@ -41,7 +41,7 @@ spec:
           server:
             image:
               repository: stremio/server
-              tag: v4.25.2@sha256:112c5dac7ebbe4947ca4d2dde549292dd4bd30065a9a0e8457c41bd83c247591
+              tag: v4.25.3@sha256:0d24dd5eb3bd7fe9485a6bc9243b67720ae741df7df7669221c8429181662560
               pullPolicy: IfNotPresent
             env:
               TZ: ${TIMEZONE}
