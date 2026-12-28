@@ -1,0 +1,176 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app tunarr
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 2
+  interval: 1h
+  driftDetection:
+    mode: enabled
+  timeout: 10m
+  install:
+    createNamespace: true
+    replace: true
+    remediation:
+      retries: -1
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: -1
+      strategy: rollback
+  rollback:
+    force: true
+    cleanupOnFail: true
+    recreate: true
+  uninstall:
+    keepHistory: false
+  values:
+    fullnameOverride: *app
+    controllers:
+      app:
+        annotations:
+          reloader.stakater.com/auto: "true"
+          # Always up, like Dispatcharr and Jellyfin: excluded from the nightly
+          # 01:00-07:00 shed, or its channels would fail to tune overnight.
+          downscaler/exclude: "true"
+        # SQLite and the bundled Meilisearch both need a single writer.
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/chrisbenincasa/tunarr
+              tag: 2026.12.1@sha256:d6e1db1ca5c560d30c76539acd5a39da75f40ebb5729c23fd9a53deab25af8bf
+            env:
+              TZ: ${TIMEZONE}
+              # Set rather than left to Tunarr's container detection.
+              TUNARR_DATABASE_PATH: &data /config/tunarr
+              # Tunarr always spawns its own Meilisearch and connects to it on
+              # localhost with no key, so the shared instance (home/meilisearch)
+              # cannot serve it. Meilisearch sizes itself from the HOST's RAM
+              # and cores, not the cgroup, so both caps are needed.
+              TUNARR_SEARCH_MAX_MEMORY: 512Mb
+              TUNARR_SEARCH_MAX_INDEXING_THREADS: "2"
+              # Experimental upstream; without it HDR titles look washed out.
+              TUNARR_TONEMAP_ENABLED: "true"
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/version
+                    port: &port 8000
+                  periodSeconds: 20
+                  timeoutSeconds: 10
+                  failureThreshold: 5
+              readiness: *probes
+              # Database migrations and the search index run before it listens.
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/version
+                    port: *port
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 60
+            securityContext:
+              allowPrivilegeEscalation: false
+              # Upstream does not support a read-only root filesystem.
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                gpu.intel.com/i915: 1
+                cpu: 200m
+                memory: 1Gi
+              limits:
+                gpu.intel.com/i915: 1
+                memory: 6Gi
+
+    defaultPodOptions:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+        fsGroupChangePolicy: OnRootMismatch
+        # video/render for /dev/dri; 10000 is the media group on truenas-media.
+        supplementalGroups: [44, 109, 303, 568, 10000]
+        seccompProfile: { type: RuntimeDefault }
+      # The media workers' iGPU, not the control planes'.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: gpu.intel.com/device-id.0300-46a6.present
+                    operator: In
+                    values:
+                      - "true"
+
+    service:
+      app:
+        controller: app
+        type: ClusterIP
+        ports:
+          http:
+            port: *port
+
+    persistence:
+      config:
+        existingClaim: ${APP}
+        globalMounts:
+          - path: *data
+      # Same paths as in Jellyfin, so Tunarr plays the file Jellyfin reports
+      # straight from disk instead of pulling it through Jellyfin.
+      # /media/vod is left out: Tunarr cannot play .strm files.
+      media:
+        existingClaim: truenas-media
+        globalMounts:
+          - path: /media/movies
+            subPath: movies
+            readOnly: true
+          - path: /media/tv
+            subPath: tv
+            readOnly: true
+      # HLS segments. Selected in Tunarr's FFmpeg settings (its database).
+      transcode:
+        type: emptyDir
+        sizeLimit: 20Gi
+        globalMounts:
+          - path: /transcode
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+
+    route:
+      # Browsers only. Dispatcharr reads the M3U, guide and streams from the
+      # in-cluster Service, which has no login in front of it.
+      app:
+        parentRefs:
+          - name: internal
+            namespace: network
+            kind: Gateway
+        hostnames:
+          - "${APP}.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: authenticated-user
