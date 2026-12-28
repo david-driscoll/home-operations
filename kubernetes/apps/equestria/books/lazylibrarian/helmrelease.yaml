@@ -46,7 +46,7 @@ spec:
               # A digest-pinned `latest` is the form Renovate tracks, the same
               # one ersatztv and kptv-fast use. Today all three tags resolve to
               # this digest (upstream commit 16ce29fe, build ls373).
-              tag: latest@sha256:c87dc35a721f672f2aa28000e0525421a2a8419604f94f0cdc08231282c1da10
+              tag: latest@sha256:cfe221615aa7ae957ae8b00dcdc77863085a83e44620db0fc6be1a967de4c603
               pullPolicy: IfNotPresent
             env:
               TZ: ${TIMEZONE}
