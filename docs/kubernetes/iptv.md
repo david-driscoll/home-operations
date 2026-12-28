@@ -514,7 +514,8 @@ files, check their streams, publish the catalog, write what changed, delete what
 in Postgres, then ask Jellyfin to scan the changed folders
 (`POST /Library/Media/Updated`). `GET /status` shows the last pass. vodlib runs
 no pass without its database. It is excluded from the nightly shed
-(`downscaler/exclude`), so passes and the stream sweeper run overnight too.
+(`downscaler/exclude`), so passes run, and failed plays are acted on, overnight
+too.
 
 **Tables** (the `vodlib` database, `toolport-postgres`):
 
@@ -549,41 +550,41 @@ select f.path, c.status, c.dead_streak, c.first_dead_at, c.playback_404_at from 
 **Gone titles.** A title the provider stops listing drops out of the next
 pass's plan, and its files (or whole folder) are deleted then, under the
 guards below. A title it still lists but no longer serves (the stream answers
-404; Adventure Boyz, 2026-12-22) is caught by the **stream check**: a `HEAD`
-request per `.strm` URL, following the provider's 302 to its stream server by
-hand (it redirects https to http, which .NET will not follow), so no video is
-downloaded. Dead answers come from three places:
+404; Adventure Boyz, 2026-12-22) is found **when someone presses play**, and only
+then: vodlib does not check the library on its own (off since 2026-12-27, to save
+the provider's request allowance for playback).
 
-- **New URLs, in the pass:** up to `STREAM_CHECK_PASS_MAX` (10) URLs not on
-  disk yet are checked before they are written, unless they answered 200 in the
-  last day; a dead one is not written. The rest are written unchecked.
-- **The stream sweeper:** `STREAM_SWEEP_BATCH` (1) URL already on disk every
-  `STREAM_SWEEP_INTERVAL` (15 min). Dead or unknown answers are asked again an
-  hour later, then never-checked URLs at random, then any that answered 200
-  more than `STREAM_RECHECK_AFTER` (24 h) ago. At 96 a day it only samples the
-  library. It waits while a pass runs.
-- **Someone pressing play:** Jellyfin probes the URL with ffprobe on every
-  play and logs `<url>: Server returned 404 Not Found`. vodlib reads those
-  lines from Loki every minute (`LOKI_URL`, `LOKI_SELECTOR`) and marks the URL
-  dead, with `playback_404_at` set; retries within an hour count once. It then
-  asks the provider once itself. A second 404 confirms it, and a pass starts
-  right away to remove the title (at most one such pass every 15 min); a 200
-  clears the mark; anything else leaves it to the sweeper an hour later.
-  TiviMate plays through xcproxy's redirect, so its 404s are not seen.
+- Jellyfin probes the URL with ffprobe on every play and logs `<url>: Server
+  returned 404 Not Found`. vodlib reads those lines from Loki every minute
+  (`LOKI_URL`, `LOKI_SELECTOR`) and marks the URL dead, with `playback_404_at`
+  set; retries within an hour count once.
+- It then asks the provider once itself: a `HEAD`, following the 302 to the
+  stream server by hand (it redirects https to http, which .NET will not follow),
+  so no video is downloaded. A second 404 confirms it, and a pass starts right
+  away to remove the title (at most one such pass every 15 min). A 200 clears the
+  mark. Anything else keeps the mark, and the next failed play an hour or more
+  later confirms it.
+- Only Jellyfin's plays count. TiviMate plays through xcproxy's redirect and
+  Silo is not in `LOKI_SELECTOR`, so their 404s are not seen.
+
+Two optional checks are in the code, both set to `0` (off): `STREAM_SWEEP_BATCH`
+(URLs on disk checked every `STREAM_SWEEP_INTERVAL`, 15 min) and
+`STREAM_CHECK_PASS_MAX` (new URLs checked in a pass before they are written).
 
 A pass removes a file (or switches it to its next variant) once its stream has
-been dead twice in a row: two checks at least an hour apart, or a failed play
-and the check that confirms it. It leaves the disk, the catalog and, through
+been dead twice in a row: a failed play and the check that confirms it, or two
+failed plays at least an hour apart. It leaves the disk, the catalog and, through
 `POST /Library/Media/Updated`, Jellyfin. A folder
 left with no `.strm` is removed whole. Only 404/410 count as dead: a timeout,
 403, 429 or 5xx (a connection limit, a ban, an outage) never removes anything,
 and when over half of 100+ fresh checks come back dead they are stored as
-unknown. `STREAM_CHECK_CONCURRENCY` (1) caps HEAD requests in flight; `0` turns
-the checks off. A removed title comes back on its own once its stream answers
-again (its row expires after 30 days).
+unknown. `STREAM_CHECK_CONCURRENCY` (1) caps HEAD requests in flight; do not set it
+to `0`, which also stops the removal of titles a play found dead. A removed title
+gets another chance after 30 days, when its row expires; if its stream is still
+dead, the next failed play removes it again.
 
-⚠️ **Keep the checks a trickle.** The provider answers 429 above about **40
-requests a minute**, and to short bursts (12 checks in 2.2 s), so checks in a
+⚠️ **If you turn the checks back on, keep them a trickle.** The provider answers
+429 above about **40 requests a minute**, and to short bursts (12 checks in 2.2 s), so checks in a
 pass are `STREAM_CHECK_PAUSE_MS` (3 s) apart. It also seems to limit the total:
 after a few hundred requests it blocks the **whole account** for 24 h (403,
 `account temporarily blocked: too many requests`). The sweeper used to run
