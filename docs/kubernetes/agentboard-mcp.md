@@ -121,7 +121,7 @@ own names.
 | `infrastructure` | `kubernetes`, `docker-{celestia,luna,skystar,alpha-site}`, `github`, `forgejo`, `openbao` | prefixed |
 | `networking` | `unifi-{network,protect,access}`, `tailscale`, `netbird` (read-only), `homelable`, `technitium` (read-only), `neo4j` (read-only: the network map), `cloudflare`\* (read-only token, hosted) | prefixed |
 | `home` | `ha-mcp`, `home-assistant`\* | own |
-| `media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex`, `silo`, `arr-plex`\*, `arr-jellyfin`\*, `ecm`\*, `crosswatch`\* | prefixed |
+| `media` | `teamarr`, `tdarr`, `maintainerr`, `jellyfin`, `plex`, `arr-plex`\*, `arr-jellyfin`\*, `ecm`\*, `crosswatch`\* | prefixed |
 | `postgres` | `postgres` — every database, tools per database | own |
 | `research` | `context7`, `nuget`, `degoog`, `microsoft-docs`\* | prefixed |
 | `browser` | `agent-browser` — the shared, human-logged-in agent browser; 16 allow-listed Playwright tools through `agent-tools-servers/agent-browser.yaml`. Agents load the `agent-browser` skill first | own |
