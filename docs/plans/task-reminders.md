@@ -1,9 +1,9 @@
 # Task reminders: Siri, Donetick and the calendar as one system
 
 **Status:** design agreed 2026-12-27 ([ADR 0008](../adr/0008-tasks-in-donetick-phone-via-nextcloud-list.md)).
-Build steps 2 and 3 (§6) are deployed: every dated Donetick task has a task event. Step 4, the
-two-way sync with the capture list, is written and tested against local servers but not yet
-deployed. Of the phone checks in §5 only the first was run up front; David chose on 2026-12-27 to
+Build steps 2 to 4 (§6) are deployed: every dated Donetick task has a task event, and the
+capture list and Donetick are kept in step both ways. Step 5, the same for the shared House
+Tasks list, is written and tested against local servers but not yet deployed. Of the phone checks in §5 only the first was run up front; David chose on 2026-12-27 to
 skip the rest, so build steps 3 and 4 each end by confirming the one they depend on. Check 3 is
 still open. Owner: David.
 
@@ -106,8 +106,9 @@ flowchart LR
 **Nextcloud** (`kubernetes/apps/equestria/home/nextcloud/`, 35.0.4, Tasks 0.18.1).
 
 - Capture list: david's existing "My Tasks" list (empty today).
-- House Tasks: the `shared` user's list, read-write to the `family` group. 16 items today, 4 with
-  a due date, 3 repeating.
+- House Tasks: the `shared` user's list, read-write to the `family` group. 16 items on
+  2026-12-27, 4 with a due date, 3 repeating. On 2026-12-28 David ticked every item and made the
+  chores again in Donetick, so nothing was left to move (step 5 in §6).
 - Task events: a new calendar on david's account. No name is chosen yet; it must not be confused
   with the "My Tasks" list on the phone.
 - Changes are read with the CalDAV `sync-collection` report. Nextcloud's `webhook_listeners`
@@ -348,11 +349,83 @@ Each step is useful on its own and can ship as its own PR.
      writing a reminder back does.
    - Checks 2, 5 and 6 on the phone.
 
-   On first deploy the three reminders David added on 2026-12-28 become Donetick tasks. None of
-   the seven chores appears on the phone's list: they are all house tasks.
+   Deployed 2026-12-28, 8:51 PM Eastern (the pod restarted twice: once for the new script, once
+   for the new setting):
+
+   | Check | Result |
+   | --- | --- |
+   | The service starts with the capture list on | Pass. 112 checks passed at start |
+   | Nextcloud's own change times | Pass. The log says change times come from the server |
+   | The House Tasks project is found | Pass. Project 34, by name |
+   | Captures on the real list | Pass. The four reminders David had added became tasks 34 to 37: the timed one kept 8:00 PM, the three undated ones were dated 2026-12-28. Each was swapped for its `task-<id>.ics` (Nextcloud answered 201 to each write and 204 to each delete) |
+   | Runs after the first | Pass. Three more runs read the list and wrote nothing |
+   | The phone shows the swap | Not seen yet. The phone had not fetched the list in the three minutes after the deploy |
+   | Checks 2, 5 and 6 | Not run |
+
+   One thing was not as expected. Three chores ("Clean the bathroom", "Clean the toilet", "vacuum
+   the bedroom floor") were in the "Chores" project by then, not "House Tasks", although all
+   seven were in "House Tasks" at noon. They were edited one by one between 12:11 and 12:13 PM.
+   Being dated and not house tasks, they got reminders on David's own list. Moving them back
+   into "House Tasks" takes them off it on the next run.
 5. Move the House Tasks items into Donetick, then start the House Tasks mirror. The Donetick side
    is the "House Tasks" project: every task in it, dated or not, belongs on the Nextcloud House
    Tasks list and nowhere else.
+
+   Written 2026-12-28, the same day as step 4 and at David's request before step 4 was deployed.
+   It is off unless `HOUSE_LIST_URI` is set, and the HelmRelease sets it to
+   `house-tasks_shared_by_shared`: the `shared` user's list under the name david's account sees
+   it by.
+
+   - **Nothing to move.** At 11:53 AM on 2026-12-28 all 21 items in the list were ticked from a
+     phone, and the seven chores already existed in Donetick (four of them in the "House Tasks"
+     project at the time of writing, three in "Chores"; see step 4's deploy notes). The
+     ticked items stay in the list as its history; the service never touches a ticked reminder
+     it did not write.
+   - **Same rules as the capture list**, run a second time over a different set of tasks. Three
+     things differ:
+
+     | | Capture list | House list |
+     | --- | --- | --- |
+     | Shows | Active tasks that are not house tasks | Every open house task, backlog included |
+     | A reminder added with no date | Becomes the owner's task, due that day | Becomes a house task and stays undated |
+     | Alerts | A timed task alerts at its time | Never |
+
+   - **No alerts on the shared list.** Other people's phones read it, and the decisions in §1
+     give the family nothing new. A timed house task therefore alerts from its task event, on
+     the owner's calendar, where every other timed task's event is silent. This was not asked
+     of David; it is one line to turn round.
+   - **A ticked house task leaves the list** on the next run unless it repeats, in which case it
+     comes back with its next date. The list does not build up a history of ticked items from
+     here on; Donetick has the history.
+   - **A reminder anyone adds to the list becomes a house task**, assigned to the token's owner
+     like every other task: Donetick has one user.
+   - **A task moved into or out of the project** changes lists on the next run.
+   - **If Donetick has no project of that name** the house list is left completely alone, and
+     the log says so. Without the project nothing says which tasks are house tasks.
+   - **Calendar events on the shared calendar** are not read or touched; "House Tasks" holds
+     both kinds.
+   - **Tududi still holds a two-way link to this list** in its database. Tududi is not deployed
+     (`./tududi/ks.yaml` is commented out). If it is ever brought back, that link must be removed
+     first, or two programs will be writing the same list.
+
+   Checked before deploy: 129 built-in checks pass (17 new, on the house list rules, undated
+   reminders and the event alert). Against the same local Donetick and CalDAV server as step 4,
+   with a shared list built like the real one (a ticked item, a calendar event, two reminders
+   added from a phone):
+
+   | Case | Result |
+   | --- | --- |
+   | Dated, timed and backlog tasks in the project | Pass. Each got a reminder; none carries an alert; the timed one's event does |
+   | Reminders added to the list, with and without a date | Pass. Both became tasks in the project; the undated one stayed undated |
+   | Tick a backlog task and a repeating task | Pass. One left the list; the other came back with its next date |
+   | Give a backlog task a date, rename a task | Pass. Both reached Donetick |
+   | The ticked item and the calendar event | Pass. Untouched |
+   | The capture list alongside | Pass. Unchanged, and no task appears on both lists |
+   | Runs with nothing to do | Pass. Nothing written |
+
+   To check after deploy, on top of step 4's list: that david's app password can write to the
+   shared list under that name (a wrong name fails every run with an error and changes
+   nothing), and what the family's phones show when a ticked item disappears.
 6. Remove the "DoneTick" subscription and the n8n workflow with its app password.
 7. A runbook in `docs/kubernetes/`, and a heartbeat for the service.
 
