@@ -1,5 +1,5 @@
 ---
-# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.5.2/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
 #
 # slskd: the Soulseek client behind media/soulbeet. Soulbeet drives it over the
 # API (SLSKD_URL / SLSKD_API_KEY in Soulbeet's externalsecret.yaml), then picks
