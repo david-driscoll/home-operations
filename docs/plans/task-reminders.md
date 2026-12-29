@@ -1,10 +1,11 @@
 # Task reminders: Siri, Donetick and the calendar as one system
 
 **Status:** design agreed 2026-12-27 ([ADR 0008](../adr/0008-tasks-in-donetick-phone-via-nextcloud-list.md)).
-Nothing is built. Three of the design's assumptions are not documented anywhere and can only be
-confirmed on the owner's iPhone. Of the phone checks in §5 only the first was run; David chose on
-2026-12-27 to skip the rest, so build steps 3 and 4 (§6) each end by confirming the one they depend
-on. Owner: David.
+Build steps 2 and 3 (§6) are deployed: every dated Donetick task has a task event. Step 4, the
+two-way sync with the capture list, is written and tested against local servers but not yet
+deployed. Of the phone checks in §5 only the first was run up front; David chose on 2026-12-27 to
+skip the rest, so build steps 3 and 4 each end by confirming the one they depend on. Check 3 is
+still open. Owner: David.
 
 **Goal:** a reminder spoken to Siri lands beside the tasks in Donetick, can be completed from
 either place, and is put in front of the owner on the calendar outside work hours until it is done.
@@ -90,7 +91,11 @@ flowchart LR
 - The service uses an API token against `/api/v1`. Since v0.1.90 a token reaches the full task
   routes there (create and edit with schedule, labels and priority; complete; skip; due date;
   archive). The older `/eapi/v1` takes only name, description and due date and is marked for
-  removal in the source, so it is not used.
+  removal in the source. Step 4 uses it for one call all the same, renaming a task or changing
+  its notes: the `/api/v1` edit route replaces the whole task and clears every field left out of
+  the request (assignees, repeat details, notifications, points, the project).
+- A house task is a task in the Donetick project named "House Tasks" (made 2026-12-28; all seven
+  existing chores are in it). The service finds the project by name.
 - There is no "changed since" route for tokens (`/api/v1/sync/changes` needs a browser session),
   so the service polls the task list and compares `updatedAt` / `syncVersion`.
 - Donetick's webhook (`task.created`, `task.completed`, `task.skipped`) is used only to trigger an
@@ -112,11 +117,13 @@ flowchart LR
 **The service** (new, single-file .NET, next to Donetick in `equestria/home`).
 
 - The window rules in §2 are pure functions of (now, task, workday, day off) and get unit tests.
-- It keeps a small table mapping Donetick task id, reminder UID and task event UID. The phone is
-  not guaranteed to preserve custom fields on a reminder, so the mapping cannot live there.
+- It was going to keep a small table mapping Donetick task id, reminder UID and task event UID.
+  Step 4 needs none: a task's reminder and its event are both the file `task-<id>.ics`, and a
+  phone cannot rename a file. See step 4 in §6.
 - Sync rules:
-  - A reminder with no mapping is a capture: create the task, stamp today's date if it has none,
-    convert any repeat rule, then write the result back to the reminder.
+  - A reminder that is not a `task-<id>.ics` file is a capture: create the task, stamp today's
+    date if it has none, then replace the reminder with the task's own. A repeat rule is not
+    converted yet; it is noted on the task.
   - Active tasks that are not house tasks mirror to the capture list. A task that loses its date
     leaves the phone. House tasks mirror to House Tasks, dated or not, and nowhere else.
   - Completion flows both ways. For a repeating task Donetick advances the due date and the
@@ -189,6 +196,13 @@ Each is a few minutes with the phone and the Nextcloud web UI. Checks 2 and 3 ca
    to phrase a location reminder to Siri, 5 and 6 shape the capture rules in build step 4, and 7
    decides one switch on the phone.
 
+   Seen since, without running the checks: on 2026-12-28 David added three reminders to "My
+   Tasks" by hand. Two had no date and arrived as bare tasks like check 1. The third had a date
+   and time, and the phone wrote `DTSTART` and `DUE` in local time with a `TZID`, plus an alarm
+   at the same instant as an absolute UTC trigger. That is half of check 6 (what the phone
+   writes); what it shows for a date the server sets is still unknown, and so is the repeat rule
+   of check 5.
+
 ## 6. Build order
 
 Each step is useful on its own and can ship as its own PR.
@@ -206,8 +220,9 @@ Each step is useful on its own and can ship as its own PR.
    - The Donetick token is named "OpenBao" in Donetick's settings and **expires 2030-03-28**. The
      service needs `chores:read`, `chores:write`, `chores:execute`, `chores:history:write` (to
      reopen a task unticked on the phone), `labels:read`, `labels:write`, `circle:read` and
-     `profile:read`. The token has all of those and more, including `chores:delete`; the service
-     never deletes a task, so that scope is unused rather than needed.
+     `profile:read`, and since step 4 `projects:read` to find the House Tasks project. The token
+     has all of those and more, including `chores:delete`; the service never deletes a task, so
+     that scope is unused rather than needed.
    - The Nextcloud app password is david's, named "OpenBao" under Settings › Security › Devices &
      sessions. david reaches all three collections: the capture list and the task events calendar
      are his, and House Tasks is shared read-write to the `family` group.
@@ -259,12 +274,85 @@ Each step is useful on its own and can ship as its own PR.
    | An event on the real Nextcloud | Not run. All 8 tasks in Donetick were undated, so there was nothing to write |
    | Check 3 on the phone | Not run. Needs a dated task and a window start |
 
-   Still to do before step 4: give one Donetick task a date, see its event in Nextcloud and on
-   the phone, and run check 3 at the next window start.
+   On 2026-12-28 (a state holiday, so not a workday) David dated four tasks in Donetick:
+
+   | Check | Result |
+   | --- | --- |
+   | An event on the real Nextcloud | Pass. Each event was written within a minute of the edit: a timed task at its own time (9:00 PM) with no alert, three future tasks at 7:00 AM on their due day with an alert |
+   | Events reach the phone | Pass. David saw them in the Calendar app, and Nextcloud's log shows the phone fetching `task-events` |
+   | Waking at 7:00 | One tick failed at 7:01 AM with a 30-second timeout while Donetick was still starting; the next one worked. No other warning or error up to midday |
+   | Check 3 on the phone | Not run. First chance is 7:00 AM on Tuesday 2026-12-29 |
+
+   Step 4 was started before check 3 was confirmed, at David's request.
 4. Two-way sync with the capture list. Siri capture works from here. Before moving on, confirm
    check 2: a task dated in Donetick reaches the phone while it is locked. Read what the phone
    writes for a repeating and a dated capture (checks 5 and 6) before fixing those rules.
-5. Move the House Tasks items into Donetick, then start the House Tasks mirror.
+
+   Written 2026-12-28 in the same file, `resources/App.cs`. It is off unless `CAPTURE_LIST_URI`
+   is set, and the HelmRelease sets it to david's "My Tasks".
+
+   - **A capture becomes a task, then is replaced.** A reminder the phone made is turned into a
+     one-off Donetick task assigned to the token's owner. A reminder with no date gets the day it
+     is picked up. Then the service writes the task's own reminder, `task-<id>.ics`, and deletes
+     the phone's entry. On the phone this looks like the reminder gaining a date and a link.
+   - **No mapping table.** The file name is the link between a reminder and its task, as it
+     already is for task events. Nothing is stored in the service, so a restart loses nothing.
+   - **Guards on capture.** A reminder is left alone for two minutes after its last change (the
+     phone may still be saving it), and so is one that is already ticked or has no title. At most
+     five captures are taken per run.
+   - **Who wins.** Each reminder the service writes carries a fingerprint of its title, notes and
+     date. If the fingerprint still fits, the phone did not edit it and Donetick's version goes
+     out. Otherwise the later change wins, and Donetick wins a tie. If a phone ever drops the
+     fingerprint, the rule falls back to "later change wins" alone; tested.
+   - **Ticking.** A tick completes the task only if the reminder shows the task's current due
+     date and was changed after the task was. For a repeating task Donetick then advances the
+     date and the reminder is reopened with it. A stale ticked copy arriving later does not
+     complete the next occurrence; tested.
+   - **Deleting a reminder** on the phone does nothing to the task, and the reminder is written
+     back. A task that is completed, archived, deleted or loses its date leaves the phone.
+   - **House tasks stay off this list.** They are the tasks in the Donetick project named by
+     `HOUSE_PROJECT` ("House Tasks"). If the project list cannot be read, the reminder sync stops
+     for that run instead of guessing; task events still go out.
+   - **Repeats are not converted yet.** A repeating capture becomes a one-off task with the
+     phone's rule written into its notes, until check 5 shows what the phone really sends.
+   - **Writes to Donetick** are four calls: create, complete, set due date, and rename or change
+     notes. The last uses `/eapi/v1` (see §3). The service never deletes or archives a task.
+   - **A reminder the service writes is rebuilt whole.** Extra alerts or a priority added on the
+     phone are not kept the next time Donetick's side changes.
+   - **A timed task** gets a reminder with a due time and one alert at that time, as agreed; an
+     untimed task gets a date-only reminder with no alert.
+
+   Checked before deploy: 112 built-in checks pass (the 54 from step 3 and 58 on reading and
+   writing reminders and on every sync rule). Then the service ran against a real Donetick
+   v0.1.91 and a CalDAV server (Radicale), both local:
+
+   | Case | Result |
+   | --- | --- |
+   | Undated, timed and just-typed captures, shaped like the phone's | Pass. Tasks made with the right date and time; the just-typed one waited two minutes |
+   | Tick a one-off, tick a repeating task, replay a stale tick | Pass. One completion each in Donetick's history |
+   | Rename, re-date and add notes on the phone side | Pass. Notes with commas, `<`, `&` and line breaks survive the round trip |
+   | Rename in Donetick, clear a date in Donetick | Pass. Reminder rewritten; reminder and event removed |
+   | Delete a reminder | Pass. Written back on the next run |
+   | Repeating capture, already-ticked capture, backlog task | Pass. One-off with the rule noted; left alone; no reminder |
+   | Task in the House Tasks project; project list refused | Pass. No reminder; sync stopped for the run and nothing was written |
+   | Runs with nothing to do, and a restart | Pass. Nothing written |
+
+   Not provable off the real system, so to check after deploy:
+
+   - Nextcloud's own change time for a reminder. Radicale gives none, so the local runs used the
+     time inside the reminder; the real runs will use the server's.
+   - Whether the phone keeps the fingerprint when it edits a reminder, and what it does when a
+     reminder it made is swapped for another (expected: one disappears, one appears).
+   - Nextcloud's trash bin: deleting a reminder moves it to the trash for 30 days. Its source
+     (v35.0.4) clears a trashed item when one with the same UID is written again, which is what
+     writing a reminder back does.
+   - Checks 2, 5 and 6 on the phone.
+
+   On first deploy the three reminders David added on 2026-12-28 become Donetick tasks. None of
+   the seven chores appears on the phone's list: they are all house tasks.
+5. Move the House Tasks items into Donetick, then start the House Tasks mirror. The Donetick side
+   is the "House Tasks" project: every task in it, dated or not, belongs on the Nextcloud House
+   Tasks list and nowhere else.
 6. Remove the "DoneTick" subscription and the n8n workflow with its app password.
 7. A runbook in `docs/kubernetes/`, and a heartbeat for the service.
 

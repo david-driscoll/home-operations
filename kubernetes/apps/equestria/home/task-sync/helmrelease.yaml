@@ -2,7 +2,8 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
 #
 # task-sync: one calendar event per active Donetick task, rolled through the
-# day outside work hours (./resources/App.cs). Design:
+# day outside work hours, and the owner's Reminders list kept in step with
+# Donetick both ways (./resources/App.cs). Design:
 # docs/plans/task-reminders.md and ADR 0008.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -84,6 +85,15 @@ spec:
               # Created on david's account at first start if it is missing.
               CALENDAR_URI: task-events
               CALENDAR_NAME: "Task Events"
+              # The capture list: david's "My Tasks", the phone's default
+              # Reminders list. The value is the list's CalDAV name, which
+              # the phone chose and nothing can rename. Remove this line and
+              # the service goes back to task events only; reminders already
+              # written stay where they are.
+              CAPTURE_LIST_URI: 43FE9370-CF7E-4D45-8762-11C581D325B0
+              # Tasks in this Donetick project are house tasks: they stay
+              # off the capture list. Matched by name.
+              HOUSE_PROJECT: "House Tasks"
               HOMEASSISTANT_URL: http://home-assistant-app.stargate-command.svc.cluster.local:8123
               WORKDAY_ENTITY: binary_sensor.workday_sensor
               # Comma-separated; any of them `on` makes today a day off.
