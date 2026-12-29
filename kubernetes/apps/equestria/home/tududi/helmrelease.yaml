@@ -47,7 +47,7 @@ spec:
           *app :
             image:
               repository: docker.io/chrisvel/tududi
-              tag: 2.1.11@sha256:1713e24aedfd3bc831b9ec4dc83e537574262c977ae3492a11a42dde92357ac4
+              tag: 2.1.12@sha256:80d79578bee1ddc4ecee8bbd4e471d2fdc316b3c1bd59ea670d30e8a3d28a2bc
               pullPolicy: IfNotPresent
             envFrom:
               - secretRef:
