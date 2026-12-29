@@ -101,6 +101,10 @@ spec:
               # there becomes a task in that project. Remove this line and
               # the list is left as it is.
               HOUSE_LIST_URI: house-tasks_shared_by_shared
+              # A timed house task alerts from its reminder, on every phone
+              # that has the list. "false" keeps the list silent and alerts
+              # the owner alone, from the task's calendar event.
+              HOUSE_LIST_ALERTS: "true"
               HOMEASSISTANT_URL: http://home-assistant-app.stargate-command.svc.cluster.local:8123
               WORKDAY_ENTITY: binary_sensor.workday_sensor
               # Comma-separated; any of them `on` makes today a day off.
