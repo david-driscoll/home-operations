@@ -95,7 +95,7 @@ spec:
           mcp:
             image:
               repository: ghcr.io/motwakorb/enhancedchannelmanager-mcp
-              tag: "0.18@sha256:4312802781d7e82b6d860520d16f2af99a2bd6b78a07880bcc26cb4569ab7b07"
+              tag: "0.18@sha256:37b52f9436cb1080d60afcb39ad134158bae96b201bae2e17db025672d68e782"
             # A list, not a map: app-template renders a map alphabetically, and
             # MCP_ALLOWED_HOSTS below expands $(POD_IP), which Kubernetes only
             # resolves when POD_IP is defined EARLIER in the list.
