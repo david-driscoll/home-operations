@@ -108,7 +108,7 @@ services:
 
   # Management + Signal (+ Relay + STUN when server.relays is empty).
   netbird-server:
-    image: netbirdio/netbird-server:0.86.0@sha256:b79f759fa7043cd7e8397468299e68413a04b6f784096a290d35cc08e63bdb14
+    image: netbirdio/netbird-server:0.86.1@sha256:f120af4a588bd4e7eb7531af9a92c510b8e98f18eda168bbf3d01e2818186479
     container_name: netbird-server
     restart: ${NETBIRD_SERVER_RESTART:-unless-stopped}
     networks: [netbird]
@@ -159,7 +159,7 @@ services:
   # behind Traefik, which terminates TLS for NETBIRD_RELAY_DOMAIN with its own
   # resolver; relay.env is rendered by components/netbird/server.ts.
   relay:
-    image: netbirdio/relay:0.86.0@sha256:cf8a3c4a1ea4a83b98385cfccd4fc1cbbc814cb2580e8efbcc95cadf1067578b
+    image: netbirdio/relay:0.86.1@sha256:f97bb060b062977c20259df7139a4c5a561c17de35e6ebbc43aa5d8d09dffc16
     container_name: netbird-relay
     profiles: [relay]
     restart: unless-stopped
