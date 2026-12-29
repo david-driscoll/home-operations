@@ -73,7 +73,7 @@ spec:
           app:
             image:
               repository: ghcr.io/291-group/lan-orangutan
-              tag: 4.0.1@sha256:fdf0d18b737f28f89e00240431fd6710d17d7eac72b0dc4f8ef7c3cc481ceaa9
+              tag: 4.0.2@sha256:e33087358e7b9deba4413cfe88933fa7ea00600612b7646cd26f6be2fab27ffd
               pullPolicy: IfNotPresent
             # https://github.com/291-Group/LAN-Orangutan/blob/main/config.example.ini
             env:
