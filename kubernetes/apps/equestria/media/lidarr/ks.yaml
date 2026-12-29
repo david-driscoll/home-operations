@@ -77,3 +77,9 @@ spec:
       # image cache (~1G) pushed it past 85%. Only ever raise this: see
       # components/volsync/AGENTS.md.
       VOLSYNC_CAPACITY: 10Gi
+      # The restic metadata cache. The component default (2Gi) filled on
+      # 2026-12-28: ~243k small files (mostly /cache/soundtrack-cache) made
+      # the backup die at 97% with "no space left on device". VolSync grows
+      # the existing cache PVC in place. Pinned for both movers, so the
+      # restore no longer inherits the destination's 8Gi default.
+      VOLSYNC_CACHE_CAPACITY: 4Gi
