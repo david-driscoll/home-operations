@@ -41,7 +41,7 @@ spec:
           app:
             image:
               repository: ghcr.io/motwakorb/enhancedchannelmanager
-              tag: "0.18@sha256:2ef4645a618283264f2966b1db2ae387c9629ed254831fea4365bfec604fa0fb"
+              tag: "0.18@sha256:86678ca419e7941a01d3da0bd5aade524e42bdaf7d83105cb3b5c2d9cb7b510c"
             probes:
               liveness: &probes
                 enabled: true
