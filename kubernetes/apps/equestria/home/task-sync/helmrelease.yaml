@@ -2,8 +2,8 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
 #
 # task-sync: one calendar event per active Donetick task, rolled through the
-# day outside work hours, and the owner's Reminders list kept in step with
-# Donetick both ways (./resources/App.cs). Design:
+# day outside work hours, and two Reminders lists (the owner's and the shared
+# House Tasks) kept in step with Donetick both ways (./resources/App.cs). Design:
 # docs/plans/task-reminders.md and ADR 0008.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -94,6 +94,13 @@ spec:
               # Tasks in this Donetick project are house tasks: they stay
               # off the capture list. Matched by name.
               HOUSE_PROJECT: "House Tasks"
+              # The house list: the `shared` user's "House Tasks", under the
+              # name david's account sees it by (it is shared to the family
+              # group, so it is <list>_shared_by_<owner>). Every task in the
+              # project above has a reminder there, and a reminder added
+              # there becomes a task in that project. Remove this line and
+              # the list is left as it is.
+              HOUSE_LIST_URI: house-tasks_shared_by_shared
               HOMEASSISTANT_URL: http://home-assistant-app.stargate-command.svc.cluster.local:8123
               WORKDAY_ENTITY: binary_sensor.workday_sensor
               # Comma-separated; any of them `on` makes today a day off.

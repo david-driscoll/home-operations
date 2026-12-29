@@ -14,13 +14,19 @@
 //     that is not a house task has a reminder there; ticking, renaming,
 //     re-dating or adding notes on either side reaches the other.
 //     Off unless CAPTURE_LIST_URI is set.
+//   - THE HOUSE LIST, both ways (build step 5): the shared House Tasks list.
+//     Same rules, a different set of tasks: every task in the Donetick
+//     project named by HOUSE_PROJECT, dated or not. A reminder added there
+//     becomes a house task. Its reminders never alert, because other
+//     people's phones read that list; a timed house task alerts from its
+//     task event instead. Off unless HOUSE_LIST_URI is set.
 //
 // Every tick (TICK_SECONDS, a minute by default):
 //
 //   1. read the open tasks from Donetick
 //   2. ask Home Assistant whether today is a workday
-//   3. make the capture list and Donetick agree (Sync.Plan), then read the
-//      tasks again if Donetick was changed
+//   3. make each list and Donetick agree (Sync.Plan), reading the tasks
+//      again whenever Donetick was changed
 //   4. work out where each active task's event belongs right now (Rules.Place)
 //   5. make the task events calendar match: PUT what changed, DELETE what is
 //      no longer wanted
@@ -40,18 +46,19 @@
 //
 // WHAT IT MAY TOUCH:
 //   - its own calendar (CALENDAR_URI): only files named task-<digits>.ics
-//   - the capture list: its own task-<digits>.ics files, and a reminder the
-//     phone made, once, to replace it with the task's reminder after the
-//     task exists in Donetick. A reminder that is already ticked, has no
-//     title, or was changed in the last two minutes is left alone.
+//   - the capture list and the house list: its own task-<digits>.ics files,
+//     and a reminder a phone made, once, to replace it with the task's
+//     reminder after the task exists in Donetick. A reminder that is already
+//     ticked, has no title, or was changed in the last two minutes is left
+//     alone, and so is every calendar event on the shared calendar.
 //   - Donetick: create a one-off task, complete a task, change a name, notes
 //     or due date. It never deletes or archives a task and never touches a
 //     repeat schedule.
 //   Every other calendar and list is left alone.
 //
 // IF A READ FAILS the tick stops before anything is written. An outage must
-// never look like "no tasks" and wipe the calendar or the list. A failure in
-// step 3 is logged and the task events still go out. If Home Assistant cannot
+// never look like "no tasks" and wipe the calendar or a list. A failure in
+// step 3 is logged; the other list and the task events still go out. If Home Assistant cannot
 // be reached the day is taken as a plain Monday-to-Friday workday.
 //
 // THE RULES ARE TESTED IN THIS FILE: `dotnet run App.cs -- --self-test`. The
@@ -89,7 +96,6 @@ builder.Services.AddSingleton<Donetick>();
 builder.Services.AddSingleton<HomeAssistant>();
 builder.Services.AddSingleton<CalDav>();
 builder.Services.AddSingleton<TaskCalendar>();
-builder.Services.AddSingleton<CaptureList>();
 builder.Services.AddHostedService<Reconciler>();
 
 var app = builder.Build();
@@ -132,13 +138,18 @@ static class Rules
   /// the task was last edited: a task that only appeared after a window opened
   /// joins it without an alert.
   /// </summary>
-  public static Placement Place(DateTime now, DateTime due, DateTime changed, bool workday)
+  /// <param name="alertAtOwnTime">
+  /// True for a timed task whose reminder carries no alert of its own (a
+  /// house task: the shared list must not buzz the family's phones).
+  /// </param>
+  public static Placement Place(DateTime now, DateTime due, DateTime changed, bool workday, bool alertAtOwnTime = false)
   {
     if (IsTimed(due))
     {
-      // A timed task sits at its own time, silent: Reminders alerts for it.
-      // It keeps that place until its half hour is over, then rolls.
-      if (now < due + Slot) return new(due, false);
+      // A timed task sits at its own time. Silent as a rule: Reminders
+      // alerts for it. It keeps that place until its half hour is over,
+      // then rolls.
+      if (now < due + Slot) return new(due, alertAtOwnTime);
     }
     else if (due.Date > now.Date)
     {
@@ -487,13 +498,14 @@ static partial class Vtodo
   }
 
   /// <summary>
-  /// The reminder that mirrors one active task. Written whole every time:
-  /// whatever else the phone attached to it (extra alerts, a flag, a priority)
-  /// is not carried over when Donetick's side changes.
+  /// The reminder that mirrors one task. Written whole every time: whatever
+  /// else the phone attached to it (extra alerts, a flag, a priority) is not
+  /// carried over when Donetick's side changes. A backlog task (only the
+  /// house list shows those) has no due date. <paramref name="alert"/> is
+  /// false on the house list, which other people's phones read too.
   /// </summary>
-  public static string Render(int taskId, Fields fields, string url, DateTime stampUtc, Func<DateTime, DateTime> toUtc)
+  public static string Render(int taskId, Fields fields, string url, DateTime stampUtc, Func<DateTime, DateTime> toUtc, bool alert = true)
   {
-    var due = fields.Due ?? throw new InvalidOperationException("only an active task has a reminder, and an active task has a due date");
     var lines = new List<string>
     {
       "BEGIN:VCALENDAR",
@@ -511,24 +523,27 @@ static partial class Vtodo
     };
     if (fields.Notes.Length > 0) lines.Add($"DESCRIPTION:{Ics.Escape(fields.Notes)}");
 
-    if (due.Time is { } time)
+    string? alertAt = null;
+    if (fields.Due is { Time: { } time } timedDue)
     {
-      var at = Ics.Stamp(toUtc(due.Day.ToDateTime(time)));
-      lines.Add($"DUE:{at}");
-      lines.AddRange(["STATUS:NEEDS-ACTION", $"URL:{url}", $"{Ics.HashProperty}:{fields.Hash}"]);
+      alertAt = Ics.Stamp(toUtc(timedDue.Day.ToDateTime(time)));
+      lines.Add($"DUE:{alertAt}");
+    }
+    else if (fields.Due is { } day)
+    {
+      lines.Add($"DUE;VALUE=DATE:{day.Day:yyyyMMdd}");
+    }
+    lines.AddRange(["STATUS:NEEDS-ACTION", $"URL:{url}", $"{Ics.HashProperty}:{fields.Hash}"]);
+    if (alert && alertAt is not null)
+    {
       // A timed task alerts from Reminders, at its own time; its task event is silent then.
       lines.AddRange([
         "BEGIN:VALARM",
         "ACTION:DISPLAY",
         $"DESCRIPTION:{Ics.Escape(fields.Title)}",
-        $"TRIGGER;VALUE=DATE-TIME:{at}",
+        $"TRIGGER;VALUE=DATE-TIME:{alertAt}",
         "END:VALARM",
       ]);
-    }
-    else
-    {
-      lines.Add($"DUE;VALUE=DATE:{due.Day:yyyyMMdd}");
-      lines.AddRange(["STATUS:NEEDS-ACTION", $"URL:{url}", $"{Ics.HashProperty}:{fields.Hash}"]);
     }
     lines.AddRange(["END:VTODO", "END:VCALENDAR"]);
     return string.Concat(lines.Select(l => Ics.Fold(l) + "\r\n"));
@@ -536,17 +551,31 @@ static partial class Vtodo
 }
 
 // ---------------------------------------------------------------------------
-// Keeping the capture list and Donetick in step. Pure: this decides what to
+// Keeping a Reminders list and Donetick in step. Pure: this decides what to
 // do and does none of it, so every rule can be tested without a server.
+//
+// There are two lists and one set of rules. They differ in three ways:
+//
+//                     capture list (the owner's)      house list (shared)
+//   shows             active tasks, house tasks not   every house task, backlog too
+//   a new reminder    becomes the owner's task,       becomes a house task and
+//   with no date      due the day it is picked up     stays undated (backlog)
+//   alerts            a timed task alerts             never (other people's phones)
 // ---------------------------------------------------------------------------
 
-/// <summary>One open Donetick task, as far as the capture list is concerned.</summary>
+/// <summary>One open Donetick task, as far as a Reminders list is concerned.</summary>
 /// <param name="Changed">When Donetick last changed it, by Donetick's clock.</param>
 /// <param name="House">A house task belongs on the shared House Tasks list, never on the owner's own.</param>
 record SyncTask(int Id, Fields Fields, DateTimeOffset Changed, bool House)
 {
-  /// <summary>Only an active task that is not a house task is shown on the owner's phone.</summary>
-  public bool OnThePhone => Fields.Due is not null && !House;
+  /// <summary>Why the task has no place on the list, or null if it belongs there.</summary>
+  public string? Elsewhere(bool houseList) => (houseList, House) switch
+  {
+    (true, true) => null,
+    (true, false) => "its task is not a house task",
+    (false, true) => "its task is a house task",
+    (false, false) => Fields.Due is null ? "its task has no date now" : null,
+  };
 }
 
 abstract record SyncAction;
@@ -595,7 +624,8 @@ static class Sync
   public static List<SyncAction> Plan(
     IReadOnlyCollection<SyncTask> tasks, IReadOnlyCollection<Reminder> reminders,
     DateTimeOffset now, DateOnly today,
-    IReadOnlyDictionary<string, int> unfinishedCaptures, IReadOnlySet<string> handledCompletions)
+    IReadOnlyDictionary<string, int> unfinishedCaptures, IReadOnlySet<string> handledCompletions,
+    bool houseList = false)
   {
     var actions = new List<SyncAction>();
     var byId = tasks.ToDictionary(task => task.Id);
@@ -613,14 +643,9 @@ static class Sync
           actions.Add(new RemoveReminder(reminder, "its task is done, archived or deleted"));
           continue;
         }
-        if (task.Fields.Due is null)
+        if (task.Elsewhere(houseList) is { } why)
         {
-          actions.Add(new RemoveReminder(reminder, "its task has no date now"));
-          continue;
-        }
-        if (task.House)
-        {
-          actions.Add(new RemoveReminder(reminder, "its task is a house task"));
+          actions.Add(new RemoveReminder(reminder, why));
           continue;
         }
         present.Add(id);
@@ -665,8 +690,9 @@ static class Sync
       if (now - reminder.Modified < Settle) continue;
       if (captures++ >= MaxCapturesPerRun) continue;
 
-      // A capture given no date is due the day it was captured (GLOSSARY.md).
-      var captured = reminder.Fields with { Due = reminder.Fields.Due ?? new Due(today, null) };
+      // The owner's capture given no date is due the day it was captured
+      // (GLOSSARY.md). On the house list it is a backlog task and stays undated.
+      var captured = houseList ? reminder.Fields : reminder.Fields with { Due = reminder.Fields.Due ?? new Due(today, null) };
       if (reminder.Repeat is { } rule)
       {
         var note = RepeatNote(rule);
@@ -675,10 +701,11 @@ static class Sync
       actions.Add(new Capture(reminder, captured));
     }
 
-    // An active task with no reminder: new in Donetick, newly dated, or its
-    // reminder was deleted on the phone, which is undone here.
-    foreach (var task in tasks.Where(task => task.OnThePhone && !present.Contains(task.Id)).OrderBy(task => task.Id))
-      actions.Add(new WriteReminder(task.Id, task.Fields, null, "active task not on the phone"));
+    // A task that belongs here and has no reminder: new in Donetick, newly
+    // dated, newly a house task, or its reminder was deleted on a phone,
+    // which is undone here.
+    foreach (var task in tasks.Where(task => task.Elsewhere(houseList) is null && !present.Contains(task.Id)).OrderBy(task => task.Id))
+      actions.Add(new WriteReminder(task.Id, task.Fields, null, houseList ? "house task not on the list" : "active task not on the phone"));
 
     return actions;
   }
@@ -691,7 +718,7 @@ static class Sync
 record AppConfig(
   string DonetickUrl, string DonetickToken, string DonetickPublicUrl,
   string NextcloudUrl, string? NextcloudHost, string NextcloudUsername, string NextcloudPassword,
-  string CalDavHome, string CalendarUri, string CalendarName, string? CaptureListUri, string HouseProject,
+  string CalDavHome, string CalendarUri, string CalendarName, string? CaptureListUri, string? HouseListUri, string HouseProject,
   string HomeAssistantUrl, string HomeAssistantToken, string WorkdayEntity, string[] DayOffEntities,
   TimeZoneInfo TimeZone, TimeSpan Tick, bool DryRun)
 {
@@ -719,6 +746,8 @@ record AppConfig(
       CalendarName: Optional("CALENDAR_NAME") ?? "Task Events",
       // The owner's Reminders list. Unset, the service leaves reminders and Donetick's tasks alone.
       CaptureListUri: Optional("CAPTURE_LIST_URI"),
+      // The shared House Tasks list, as the owner's account sees it. Unset, house tasks are on no list.
+      HouseListUri: Optional("HOUSE_LIST_URI"),
       HouseProject: Optional("HOUSE_PROJECT") ?? "House Tasks",
       HomeAssistantUrl: Required("HOMEASSISTANT_URL").TrimEnd('/'),
       HomeAssistantToken: Required("HOMEASSISTANT_TOKEN"),
@@ -810,8 +839,9 @@ sealed class Donetick(AppConfig config)
   /// <summary>
   /// A new one-off task assigned to the token's owner. Returns its id.
   /// Donetick has no date-only due dates, so a day is sent as 23:59:59 local.
+  /// No due date makes a backlog task; a project makes it a house task.
   /// </summary>
-  public async Task<int> Create(string name, string notes, DateTimeOffset due, CancellationToken ct)
+  public async Task<int> Create(string name, string notes, DateTimeOffset? due, int? project, CancellationToken ct)
   {
     var owner = await UserId(ct);
     var request = new JsonObject
@@ -821,8 +851,9 @@ sealed class Donetick(AppConfig config)
       ["assignStrategy"] = "keep_last_assigned",
       ["assignees"] = new JsonArray(new JsonObject { ["userId"] = owner }),
       ["assignedTo"] = owner,
-      ["nextDueDate"] = Instant(due),
     };
+    if (due is { } at) request["nextDueDate"] = Instant(at);
+    if (project is { } inProject) request["projectId"] = inProject;
     if (notes.Length > 0) request["description"] = Html(notes);
 
     JsonNode? body;
@@ -903,6 +934,9 @@ sealed class Donetick(AppConfig config)
   }
 
   static readonly TimeSpan HouseProjectMemory = TimeSpan.FromMinutes(5);
+
+  /// <summary>What the last successful lookup found, however old. Null before the first one.</summary>
+  public int? LastKnownHouseProject => houseProject?.Id;
 
   async Task<int> UserId(CancellationToken ct)
   {
@@ -1160,13 +1194,26 @@ sealed partial class TaskCalendar(AppConfig config, CalDav dav, ILogger<TaskCale
 }
 
 /// <summary>
-/// The owner's Reminders list. Unlike the task events calendar it is never
-/// created here: it is the list the phone already uses, and a wrong name must
-/// fail loudly rather than start a second, empty list.
+/// One Reminders list kept in step with Donetick: the owner's capture list
+/// or the shared house list. Unlike the task events calendar it is never
+/// created here: it is a list phones already use, and a wrong name must fail
+/// loudly rather than start a second, empty list.
 /// </summary>
-sealed class CaptureList(AppConfig config, CalDav dav)
+sealed class ReminderList(AppConfig config, CalDav dav, string uri, string name, bool house)
 {
-  string Uri => config.CaptureListUri ?? throw new InvalidOperationException("CAPTURE_LIST_URI is not set");
+  /// <summary>"capture list" or "house list", for the log and /status.</summary>
+  public string Name => name;
+
+  /// <summary>The shared list: shows house tasks, dated or not, and never alerts.</summary>
+  public bool House => house;
+
+  // Both are lost on a restart, and that is safe. They only shorten the odds
+  // on a half-finished step: a capture whose task was made but whose original
+  // could not be removed, and a tick Donetick accepted without (yet) showing it.
+  public Dictionary<string, int> UnfinishedCaptures { get; } = [];
+  public HashSet<string> HandledCompletions { get; } = [];
+
+  public bool SaidWhoseClock { get; set; }
 
   /// <summary>True when the last listing carried the server's own change times.</summary>
   public bool ServerKeepsTime { get; private set; }
@@ -1174,7 +1221,7 @@ sealed class CaptureList(AppConfig config, CalDav dav)
   public async Task<List<Reminder>> List(CancellationToken ct)
   {
     var reminders = new List<Reminder>();
-    var entries = await dav.List(Uri, "VTODO", ct);
+    var entries = await dav.List(uri, "VTODO", ct);
     ServerKeepsTime = entries.Any(entry => entry.Modified is not null);
     foreach (var entry in entries)
     {
@@ -1185,38 +1232,39 @@ sealed class CaptureList(AppConfig config, CalDav dav)
   }
 
   public Task<bool> Put(int taskId, string body, string? replacing, CancellationToken ct) =>
-    dav.Put(Uri, Vtodo.FileNameOf(taskId), body, replacing, ct);
+    dav.Put(uri, Vtodo.FileNameOf(taskId), body, replacing, ct);
 
   public Task<bool> Delete(Reminder reminder, bool onlyIfUnchanged, CancellationToken ct) =>
-    dav.Delete(Uri, reminder.FileName, onlyIfUnchanged ? reminder.ETag : null, ct);
+    dav.Delete(uri, reminder.FileName, onlyIfUnchanged ? reminder.ETag : null, ct);
 }
 
 // ---------------------------------------------------------------------------
 // The loop
 // ---------------------------------------------------------------------------
 
-/// <summary>What one run did to the capture list and, through it, to Donetick.</summary>
+/// <summary>What one run did to one Reminders list and, through it, to Donetick.</summary>
 record SyncOutcome(int Reminders, int Captured, int Completed, int TasksEdited, int Written, int Removed, int LeftForNextRun, int Failed)
 {
   public int DonetickChanges => Captured + Completed + TasksEdited;
 }
 
 sealed class Reconciler(
-  AppConfig config, Donetick donetick, HomeAssistant homeAssistant, TaskCalendar calendar, CaptureList captureList,
+  AppConfig config, Donetick donetick, HomeAssistant homeAssistant, TaskCalendar calendar, CalDav dav,
   Status status, ILogger<Reconciler> logger) : BackgroundService
 {
-  // Both are lost on a restart, and that is safe. They only shorten the odds
-  // on a half-finished step: a capture whose task was made but whose original
-  // could not be removed, and a tick Donetick accepted without (yet) showing it.
-  readonly Dictionary<string, int> unfinishedCaptures = [];
-  readonly HashSet<string> handledCompletions = [];
-  bool saidWhoseClock;
+  // The owner's list first: a capture there is the more urgent of the two.
+  readonly List<ReminderList> lists =
+  [
+    .. config.CaptureListUri is { } capture ? [new ReminderList(config, dav, capture, "capture list", house: false)] : Array.Empty<ReminderList>(),
+    .. config.HouseListUri is { } shared ? [new ReminderList(config, dav, shared, "house list", house: true)] : Array.Empty<ReminderList>(),
+  ];
   int? saidHouseProject = -1;
 
   protected override async Task ExecuteAsync(CancellationToken stoppingToken)
   {
-    logger.LogInformation("task-sync started: tick {Tick}s, zone {Zone}, calendar {Calendar}, capture list {List}{DryRun}",
-      config.Tick.TotalSeconds, config.TimeZone.Id, config.CalendarUri, config.CaptureListUri ?? "off", config.DryRun ? ", DRY RUN" : "");
+    logger.LogInformation("task-sync started: tick {Tick}s, zone {Zone}, calendar {Calendar}, capture list {List}, house list {House}{DryRun}",
+      config.Tick.TotalSeconds, config.TimeZone.Id, config.CalendarUri, config.CaptureListUri ?? "off", config.HouseListUri ?? "off",
+      config.DryRun ? ", DRY RUN" : "");
 
     using var timer = new PeriodicTimer(config.Tick);
     do
@@ -1248,18 +1296,43 @@ sealed class Reconciler(
     var (workday, source) = await homeAssistant.IsWorkday(now, ct);
 
     object reminders = "off";
-    if (config.CaptureListUri is not null)
+    int? house = null;
+    if (lists.Count > 0)
     {
       try
       {
-        var outcome = await SyncReminders(tasks, nowUtc, now, ct);
-        reminders = outcome;
-        // The calendar must show what Donetick holds now, not a moment ago.
-        if (outcome.DonetickChanges > 0) tasks = await donetick.OpenTasks(ct);
+        house = await HouseProject(ct);
+        var outcomes = new Dictionary<string, object>();
+        foreach (var list in lists)
+        {
+          if (list.House && house is null)
+          {
+            // Without the project nothing says which tasks are house tasks:
+            // every reminder on the shared list would look misplaced.
+            outcomes[list.Name] = "skipped: Donetick has no house project";
+            continue;
+          }
+          try
+          {
+            var outcome = await SyncReminders(list, tasks, house, nowUtc, now, ct);
+            outcomes[list.Name] = outcome;
+            // The next list and the calendar must see what Donetick holds now, not a moment ago.
+            if (outcome.DonetickChanges > 0) tasks = await donetick.OpenTasks(ct);
+          }
+          catch (Exception e) when (!ct.IsCancellationRequested)
+          {
+            // The other list and the task events still get their run.
+            outcomes[list.Name] = $"failed: {e.Message}";
+            logger.LogError("{List} sync failed: {Reason}", list.Name, e.Message);
+          }
+        }
+        reminders = outcomes;
       }
       catch (Exception e) when (!ct.IsCancellationRequested)
       {
-        // The task events still get their run.
+        // Not knowing which tasks are house tasks, no list is touched. The
+        // task events still get their run, on what was last known.
+        house = donetick.LastKnownHouseProject;
         reminders = $"failed: {e.Message}";
         logger.LogError("reminder sync failed: {Reason}", e.Message);
       }
@@ -1273,7 +1346,8 @@ sealed class Reconciler(
       var changed = task.Changed == DateTimeOffset.MinValue
         ? DateTime.MinValue
         : TimeZoneInfo.ConvertTime(task.Changed, config.TimeZone).DateTime;
-      var placement = Rules.Place(now, due, changed, workday);
+      // A house task's reminder carries no alert, so its event does the alerting.
+      var placement = Rules.Place(now, due, changed, workday, alertAtOwnTime: house is { } project && task.ProjectId == project);
 
       var url = TaskUrl(task.Id);
       var notes = PlainText.Of(task.Description);
@@ -1317,28 +1391,35 @@ sealed class Reconciler(
     });
   }
 
-  /// <summary>Makes the capture list and Donetick agree. One failed step does not stop the others.</summary>
-  async Task<SyncOutcome> SyncReminders(List<DonetickTask> tasks, DateTimeOffset nowUtc, DateTime now, CancellationToken ct)
+  /// <summary>Which Donetick project holds the house tasks, said once and again whenever it changes.</summary>
+  async Task<int?> HouseProject(CancellationToken ct)
   {
-    var reminders = await captureList.List(ct);
-    if (!saidWhoseClock && reminders.Count > 0)
-    {
-      saidWhoseClock = true;
-      logger.LogInformation("capture list read: {Count} reminders; change times come from {Clock}", reminders.Count,
-        captureList.ServerKeepsTime ? "the server" : "the reminders themselves (the server gave none)");
-    }
-
     var house = await donetick.HouseProjectId(ct);
     if (house != saidHouseProject)
     {
       saidHouseProject = house;
-      if (house is { } found) logger.LogInformation("house tasks are the tasks in Donetick project {Id} \"{Name}\"; they stay off the capture list", found, config.HouseProject);
-      else logger.LogWarning("Donetick has no project named \"{Name}\": every dated task is treated as the owner's own", config.HouseProject);
+      if (house is { } found) logger.LogInformation("house tasks are the tasks in Donetick project {Id} \"{Name}\"", found, config.HouseProject);
+      else logger.LogWarning("Donetick has no project named \"{Name}\": every task is treated as the owner's own and the house list is left alone", config.HouseProject);
+    }
+    return house;
+  }
+
+  /// <summary>Makes one list and Donetick agree. One failed step does not stop the others.</summary>
+  async Task<SyncOutcome> SyncReminders(
+    ReminderList list, List<DonetickTask> tasks, int? house, DateTimeOffset nowUtc, DateTime now, CancellationToken ct)
+  {
+    var reminders = await list.List(ct);
+    if (!list.SaidWhoseClock && reminders.Count > 0)
+    {
+      list.SaidWhoseClock = true;
+      logger.LogInformation("{List} read: {Count} reminders; change times come from {Clock}", list.Name, reminders.Count,
+        list.ServerKeepsTime ? "the server" : "the reminders themselves (the server gave none)");
     }
 
     var byId = tasks.ToDictionary(task => task.Id);
     var plan = Sync.Plan(
-      [.. tasks.Select(task => ToSyncTask(task, house))], reminders, nowUtc, DateOnly.FromDateTime(now), unfinishedCaptures, handledCompletions);
+      [.. tasks.Select(task => ToSyncTask(task, house))], reminders, nowUtc, DateOnly.FromDateTime(now),
+      list.UnfinishedCaptures, list.HandledCompletions, houseList: list.House);
 
     int captured = 0, completed = 0, edited = 0, written = 0, removed = 0, left = 0, failed = 0;
     foreach (var action in plan)
@@ -1346,7 +1427,7 @@ sealed class Reconciler(
       var what = Describe(action);
       if (config.DryRun)
       {
-        logger.LogInformation("dry run: would {What}", what);
+        logger.LogInformation("{List}: dry run: would {What}", list.Name, what);
         continue;
       }
       try
@@ -1355,61 +1436,64 @@ sealed class Reconciler(
         {
           case Capture capture:
           {
-            var due = capture.Fields.Due!.Value;
-            var id = await donetick.Create(capture.Fields.Title, capture.Fields.Notes, ToInstant(due), ct);
-            unfinishedCaptures[capture.Reminder.Uid] = id;
+            var due = capture.Fields.Due;
+            var id = await donetick.Create(
+              capture.Fields.Title, capture.Fields.Notes, due is { } on ? ToInstant(on) : null, list.House ? house : null, ct);
+            list.UnfinishedCaptures[capture.Reminder.Uid] = id;
             captured++;
             // Written as Donetick will report the task back, so the next run finds nothing to correct.
-            var mirror = Fields.Of(capture.Fields.Title, PlainText.Of(Donetick.Html(capture.Fields.Notes)), Due.FromDonetick(due.ToDonetick()));
-            await captureList.Put(id, Render(id, mirror), null, ct);
+            var mirror = Fields.Of(capture.Fields.Title, PlainText.Of(Donetick.Html(capture.Fields.Notes)),
+              due is { } kept ? Due.FromDonetick(kept.ToDonetick()) : null);
+            await list.Put(id, Render(list, id, mirror), null, ct);
             written++;
-            await captureList.Delete(capture.Reminder, onlyIfUnchanged: false, ct);
-            unfinishedCaptures.Remove(capture.Reminder.Uid);
-            logger.LogInformation("reminders: \"{Title}\" from the phone is now task {Id}, due {Due}", capture.Fields.Title, id, due);
+            await list.Delete(capture.Reminder, onlyIfUnchanged: false, ct);
+            list.UnfinishedCaptures.Remove(capture.Reminder.Uid);
+            logger.LogInformation("{List}: \"{Title}\" from the phone is now task {Id}, {Due}", list.Name, capture.Fields.Title, id,
+              due is null ? "with no date" : $"due {due}");
             break;
           }
           case FinishCapture finish:
-            await captureList.Delete(finish.Reminder, onlyIfUnchanged: false, ct);
-            unfinishedCaptures.Remove(finish.Reminder.Uid);
+            await list.Delete(finish.Reminder, onlyIfUnchanged: false, ct);
+            list.UnfinishedCaptures.Remove(finish.Reminder.Uid);
             removed++;
-            logger.LogInformation("reminders: {What}", what);
+            logger.LogInformation("{List}: {What}", list.Name, what);
             break;
           case WriteReminder write:
-            if (await captureList.Put(write.TaskId, Render(write.TaskId, write.Fields), write.Replacing, ct))
+            if (await list.Put(write.TaskId, Render(list, write.TaskId, write.Fields), write.Replacing, ct))
             {
               written++;
-              logger.LogInformation("reminders: {What}", what);
+              logger.LogInformation("{List}: {What}", list.Name, what);
             }
             else
             {
               left++;
-              logger.LogInformation("reminders: did not {What}: the phone changed it first, the next run decides", what);
+              logger.LogInformation("{List}: did not {What}: the phone changed it first, the next run decides", list.Name, what);
             }
             break;
           case RemoveReminder remove:
-            if (await captureList.Delete(remove.Reminder, onlyIfUnchanged: true, ct))
+            if (await list.Delete(remove.Reminder, onlyIfUnchanged: true, ct))
             {
               removed++;
-              logger.LogInformation("reminders: {What}", what);
+              logger.LogInformation("{List}: {What}", list.Name, what);
             }
             else
             {
               left++;
-              logger.LogInformation("reminders: did not {What}: the phone changed it first, the next run decides", what);
+              logger.LogInformation("{List}: did not {What}: the phone changed it first, the next run decides", list.Name, what);
             }
             break;
           case CompleteTask complete:
             try
             {
               await donetick.Complete(byId[complete.TaskId], ct);
-              handledCompletions.Add(Sync.CompletionKey(complete.Reminder));
+              list.HandledCompletions.Add(Sync.CompletionKey(complete.Reminder));
               completed++;
-              logger.LogInformation("reminders: {What}", what);
+              logger.LogInformation("{List}: {What}", list.Name, what);
             }
             catch (DonetickRefused refused) when (refused.Status == HttpStatusCode.Conflict)
             {
               left++;
-              logger.LogInformation("reminders: did not {What}: it changed in Donetick at the same moment, the next run decides", what);
+              logger.LogInformation("{List}: did not {What}: it changed in Donetick at the same moment, the next run decides", list.Name, what);
             }
             break;
           case UpdateTask update:
@@ -1419,7 +1503,7 @@ sealed class Reconciler(
               await donetick.SetDue(byId[update.TaskId], update.Reminder.Fields.Due is { } due ? ToInstant(due) : null, ct);
             await donetick.Rename(update.TaskId, update.Title, update.Notes, ct);
             edited++;
-            logger.LogInformation("reminders: {What}", what);
+            logger.LogInformation("{List}: {What}", list.Name, what);
             break;
           }
         }
@@ -1427,11 +1511,11 @@ sealed class Reconciler(
       catch (Exception e) when (!ct.IsCancellationRequested)
       {
         failed++;
-        logger.LogError("reminders: could not {What}: {Reason}", what, e.Message);
+        logger.LogError("{List}: could not {What}: {Reason}", list.Name, what, e.Message);
       }
     }
 
-    handledCompletions.IntersectWith(reminders.Select(Sync.CompletionKey));
+    list.HandledCompletions.IntersectWith(reminders.Select(Sync.CompletionKey));
     return new SyncOutcome(reminders.Count, captured, completed, edited, written, removed, left, failed);
   }
 
@@ -1444,9 +1528,11 @@ sealed class Reconciler(
 
   static string Describe(SyncAction action) => action switch
   {
-    Capture capture => $"turn \"{capture.Fields.Title}\" from the phone into a task due {capture.Fields.Due}",
+    Capture capture => $"turn \"{capture.Fields.Title}\" from the phone into a task"
+      + (capture.Fields.Due is { } due ? $" due {due}" : " with no date"),
     FinishCapture finish => $"remove the phone's own entry for task {finish.TaskId}, now that the task has its reminder",
-    WriteReminder write => $"write the reminder of task {write.TaskId} \"{write.Fields.Title}\", due {write.Fields.Due} ({write.Why})",
+    WriteReminder write => $"write the reminder of task {write.TaskId} \"{write.Fields.Title}\", "
+      + (write.Fields.Due is { } due ? $"due {due}" : "no date") + $" ({write.Why})",
     RemoveReminder remove => $"remove the reminder {remove.Reminder.FileName} \"{remove.Reminder.Fields.Title}\" ({remove.Why})",
     CompleteTask complete => $"complete task {complete.TaskId} \"{complete.Reminder.Fields.Title}\", ticked on the phone",
     UpdateTask update => $"change task {update.TaskId} as edited on the phone:"
@@ -1458,7 +1544,8 @@ sealed class Reconciler(
 
   string TaskUrl(int id) => $"{config.DonetickPublicUrl}/chores/{id}";
 
-  string Render(int id, Fields fields) => Vtodo.Render(id, fields, TaskUrl(id), DateTime.UtcNow, ToUtc);
+  string Render(ReminderList list, int id, Fields fields) =>
+    Vtodo.Render(id, fields, TaskUrl(id), DateTime.UtcNow, ToUtc, alert: !list.House);
 
   DateTimeOffset ToInstant(Due due) => new(ToUtc(due.ToDonetick()), TimeSpan.Zero);
 
@@ -1664,8 +1751,8 @@ static class SelfTest
       new(Vtodo.FileNameOf(id), "\"m\"", modified, $"task-{id}@task-sync", fields, completed, null, stamped ? fields.Hash : null);
     static Reminder Phone(string uid, Fields fields, DateTimeOffset modified, bool completed = false, string? repeat = null) =>
       new($"{uid}.ics", "\"p\"", modified, uid, fields, completed, repeat, null);
-    List<SyncAction> Plan(SyncTask[] tasks, Reminder[] list, Dictionary<string, int>? unfinished = null, HashSet<string>? ticks = null) =>
-      Sync.Plan(tasks, list, nowUtc, monday, unfinished ?? noCaptures, ticks ?? noTicks);
+    List<SyncAction> Plan(SyncTask[] tasks, Reminder[] list, Dictionary<string, int>? unfinished = null, HashSet<string>? ticks = null, bool house = false) =>
+      Sync.Plan(tasks, list, nowUtc, monday, unfinished ?? noCaptures, ticks ?? noTicks, house);
 
     var captured = Plan([], [Phone("A", F("Buy milk", null), earlier)]);
     Check("a capture becomes a task", captured is [Capture]);
@@ -1724,6 +1811,48 @@ static class SelfTest
       Plan([open with { Fields = F("Rent!", dueToday), Changed = later }], [Mirror(5, F("Pay the rent", dueToday), later, stamped: false)]) is [WriteReminder]);
     Check("a title blanked on the phone is put back",
       Plan([open], [Mirror(5, F("", dueToday), later, stamped: false)]) is [WriteReminder { Fields.Title: "Pay rent" }]);
+
+    // --- The house list: same rules, a different set of tasks ---------------
+    var mop = new SyncTask(7, F("Mop the kitchen", dueToday), earlier, true);
+    var gutters = new SyncTask(8, F("Clear the gutters", null), earlier, true);
+    Check("a dated house task is on the house list", Plan([mop], [], house: true) is [WriteReminder { TaskId: 7 }]);
+    Check("a backlog house task is on the house list too",
+      Plan([gutters], [], house: true) is [WriteReminder { TaskId: 8, Fields.Due: null }]);
+    Check("the owner's own task stays off the house list", Plan([open], [], house: true) is []);
+    Check("a task taken out of the house project leaves the house list",
+      Plan([open], [Mirror(5, F("Pay rent", dueToday), earlier)], house: true) is [RemoveReminder]);
+    Check("a house task in step with its reminder is left alone",
+      Plan([mop, gutters], [Mirror(7, F("Mop the kitchen", dueToday), later), Mirror(8, F("Clear the gutters", null), later)], house: true) is []);
+    Check("a reminder added to the house list with no date stays a backlog task",
+      Plan([], [Phone("H", F("Fix the gate", null), earlier)], house: true) is [Capture { Fields.Due: null }]);
+    Check("a reminder added to the house list keeps the date it was given",
+      Plan([], [Phone("H", F("Fix the gate", dueTomorrow), earlier)], house: true) is [Capture { Fields.Due: var houseDue }] && houseDue == dueTomorrow);
+    Check("a tick on an undated house task completes it",
+      Plan([gutters], [Mirror(8, F("Clear the gutters", null), later, completed: true)], house: true) is [CompleteTask { TaskId: 8 }]);
+    Check("a date given to a backlog house task on a phone reaches Donetick",
+      Plan([gutters], [Mirror(8, F("Clear the gutters", dueTomorrow), later, stamped: false)], house: true) is [UpdateTask { DueChanged: true }]);
+    Check("a house task made undated in Donetick keeps its reminder, without the date",
+      Plan([gutters with { Changed = nowUtc }], [Mirror(8, F("Clear the gutters", dueToday), later)], house: true)
+        is [WriteReminder { TaskId: 8, Fields.Due: null }]);
+
+    var backlogText = Vtodo.Render(8, gutters.Fields, "https://example.invalid/chores/8", startUtc, ToUtc, alert: false);
+    Check("an undated reminder has no due date", !backlogText.Contains("DUE") && backlogText.Contains("STATUS:NEEDS-ACTION\r\n"));
+    Check("an undated reminder reads back as written",
+      Vtodo.Parse(Vtodo.FileNameOf(8), "\"e\"", null, backlogText, eastern) is { EditedOnPhone: false } backlogBack && backlogBack.Fields == gutters.Fields);
+    var quietText = Vtodo.Render(12, timed, "https://example.invalid/chores/12", startUtc, ToUtc, alert: false);
+    Check("a timed reminder on the house list has its time and no alert",
+      quietText.Contains("DUE:20270104T200000Z\r\n") && !quietText.Contains("VALARM"));
+    Check("the alert is not part of what makes a reminder edited",
+      Vtodo.Parse(Vtodo.FileNameOf(12), "\"e\"", null, quietText, eastern) is { EditedOnPhone: false });
+
+    // A timed house task: the event alerts, because its reminder does not.
+    var nine = At(4, 21, 0);
+    Check("a timed house task's event alerts at its own time",
+      Rules.Place(At(4, 12, 0), nine, longAgo, true, alertAtOwnTime: true) == new Placement(nine, true));
+    Check("a timed task's event is silent at its own time otherwise",
+      Rules.Place(At(4, 12, 0), nine, longAgo, true) == new Placement(nine, false));
+    Check("a timed house task rolls like any other once its time has passed",
+      Rules.Place(At(4, 21, 40), nine, longAgo, true, alertAtOwnTime: true) == new Placement(At(4, 21, 30), false));
 
     return new Result(passed, failures);
   }
