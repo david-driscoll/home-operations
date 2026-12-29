@@ -63,7 +63,7 @@ spec:
           proxy:
             image:
               repository: ghcr.io/netbirdio/reverse-proxy
-              tag: 0.86.0@sha256:6c4e82e79883db66459c1c9885bf535536befc95d779d0ebbec1b4e05e45e410
+              tag: 0.86.1@sha256:210627f1a9e2d0cfc79e724a4f017de3f70d1244efd24fb3f0abae2d294e09f5
             env:
               NB_PROXY_MANAGEMENT_ADDRESS: https://netbird.${ROOT_DOMAIN}:443
               # The cluster address, `ek.<root domain>`
