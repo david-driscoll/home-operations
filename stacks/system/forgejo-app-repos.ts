@@ -22,7 +22,9 @@
  *
  * The first one is the region picker (docs/plans/wonderbolts-nuxt.md, phase 8).
  * `windows` is not an app but a Pulumi Stack, private because it says what runs
- * on the PCs; the same grant and webhook feed it.
+ * on the PCs; the same grant and webhook feed it. `coder-workspace` is only an
+ * image build (docs/adr/0009-coder-workspace-image.md): nothing in it is
+ * deployed by Flux, and Coder's templates pull the image it pushes.
  */
 
 import * as k8s from "@kubernetes/client-node";
@@ -81,6 +83,14 @@ const APP_REPOSITORIES: readonly AppRepository[] = [
     description: "The Windows PCs: their software lists, scripts, runbook and Pulumi Stack. Managed by stacks/system.",
     buildsImages: false,
     ownerOnlyMain: true,
+  },
+  {
+    name: "coder-workspace",
+    description: "The Coder workspace image: David's dotfiles tools and agent skills, rebuilt nightly when they change. Managed by stacks/system.",
+    buildsImages: true,
+    // Agents may merge here, by choice, although the image runs beside a
+    // workspace owner's OpenBao login (docs/adr/0009-coder-workspace-image.md).
+    ownerOnlyMain: false,
   },
 ];
 

@@ -263,3 +263,13 @@ _Avoid_: Slot (a half-hour position inside a window), focus time
 **Roll**:
 Moving a current task's task event forward while the task stays open: every half hour inside a window, across work hours to the evening, and at 10:00 PM to the next morning. The task's due date does not change.
 _Avoid_: Snooze, reschedule, postpone
+
+## Coder workspaces
+
+**Coder workspace image**:
+The container image a Coder workspace starts from, holding the tools and agent skills the dotfiles ask for. It is not the Pulumi workspace image, which Stacks run in.
+_Avoid_: Workspace image (unqualified), base image, dev container
+
+**Home volume**:
+The one part of a Coder workspace that survives a stop: its owner's home directory. Whatever the Coder workspace image keeps at that path is hidden by it.
+_Avoid_: Home PVC, workspace disk
