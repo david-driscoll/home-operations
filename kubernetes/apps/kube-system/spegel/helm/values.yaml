@@ -58,6 +58,16 @@ spegel:
     # with no copy start a workspace while the forge is down, as long as a peer
     # has the digest the workspaces pin.
     - https://git.${ROOT_DOMAIN}
+  # Spegel answers a tag from this node's or a peer's copy without asking the
+  # registry whether the tag has moved, so `imagePullPolicy: Always` keeps
+  # returning the old image while any node still has one. Seen on 2026-12-30: a
+  # pod got the first Coder workspace image a minute after `latest` had moved to
+  # the second. That image follows `latest` on purpose
+  # (docs/adr/0009-coder-workspace-image.md), so its tag goes to the forge. Its
+  # layers are asked for by digest, which this does not match, and still come
+  # from peers.
+  registryFilters:
+    - "/estate-images/coder-workspace:latest$"
   logLevel: "DEBUG"
   debugWebEnabled: true
   containerdSock: /run/containerd/containerd.sock
