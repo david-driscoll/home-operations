@@ -331,16 +331,18 @@ resource "kubernetes_deployment_v1" "main" {
             value = "1"
           }
 
-          # Memory request = limit. A workspace grows to whatever it was asked
-          # for (language servers, builds, IDE backends), so a small request
-          # just hides that from the scheduler. On 2026-12-29 one at 10.6 GiB
-          # against a 512Mi request let shining-armor's pods request 19 GiB
-          # but use 31 of its 37. Talos's OOM controller then killed Longhorn's
+          # Memory request = half the limit. A workspace grows toward whatever
+          # it was asked for (language servers, builds, IDE backends), so a
+          # token request hides that from the scheduler. Half keeps the
+          # scheduler honest without reserving the whole ceiling for a
+          # workspace that sits idle. On 2026-12-29 one at 10.6 GiB against a
+          # 512Mi request let shining-armor's pods request 19 GiB but use 31 of
+          # its 37. Talos's OOM controller then killed Longhorn's
           # instance-manager, and every volume on the node went with it.
           resources {
             requests = {
               "cpu"    = "250m"
-              "memory" = "${data.coder_parameter.memory.value}Gi"
+              "memory" = "${floor(tonumber(data.coder_parameter.memory.value) / 2)}Gi"
             }
             limits = {
               "cpu"    = data.coder_parameter.cpu.value
