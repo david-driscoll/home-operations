@@ -52,7 +52,8 @@ import type { GlobalResources } from "components/globals.ts";
  * `admin` policy path -- no root ceremony needed for this one, it's a
  * normal admin-group action, not break-glass) rather than the root
  * ceremony this file originally called for. Both named-path grants below
- * were added to `pulumi`'s live policy:
+ * are part of `pulumi`'s policy in bootstrap/openbao/equestria-init.sh
+ * (`mise run bao:policies` applies it):
  *
  *   path "sys/policies/acl/agent-openbao-mcp" {
  *     capabilities = ["create", "read", "update", "delete"]

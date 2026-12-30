@@ -270,6 +270,15 @@ path "sys/policies/acl/paseo-forgejo-bot-tokens" {
 path "auth/kubernetes/role/paseo-forgejo-bot-tokens" {
   capabilities = ["create", "read", "update", "delete"]
 }
+
+# The OpenBao MCP server's policy and role (stacks/system/openbao-mcp.ts). First
+# granted by hand and never written here, so a later policy write dropped it.
+path "sys/policies/acl/agent-openbao-mcp" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+path "auth/kubernetes/role/agent-openbao-mcp" {
+  capabilities = ["create", "read", "update", "delete"]
+}
 EOF
   ok "wrote policy pulumi"
 
