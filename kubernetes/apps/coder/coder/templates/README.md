@@ -50,6 +50,19 @@ the editors open. Everything it adds attaches to `module.workspace.agent_id`.
 | Dev containers | `coder/devcontainers-cli` | Needs the Docker option on. |
 | OpenBao | `coder/vault-cli` or `coder/vault-jwt` | See below. |
 
+### Images
+
+The **Image** parameter defaults to **Dotfiles**, the estate's own image: the base image plus the
+dotfiles' mise tools, agent skills and zsh. It is built nightly by the forge repository
+`home-operations/coder-workspace`, and
+[ADR 0009](../../../../../docs/adr/0009-coder-workspace-image.md) says why. **Node**, **Base** and
+**Universal** are Coder's public images.
+
+An existing workspace keeps the image it was created with until its owner changes the parameter.
+On the first start with **Dotfiles**, tools the home volume holds in the image's exact version are
+replaced with links to the image's copy, which frees that space. `coder-workspace-seed` does this
+before the agent starts and logs what it did to the pod's log.
+
 Only the home directory (`/home/coder`) persists. Everything else comes from the image on every
 start, and the Docker sidecar's images are lost when the workspace stops.
 

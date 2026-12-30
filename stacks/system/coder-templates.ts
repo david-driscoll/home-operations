@@ -228,6 +228,9 @@ export class CoderTemplatesComponent extends ComponentResource {
     // module for why a login that cannot succeed must not be attempted.
     const commonVariables: Record<string, TemplateVariable> = {
       namespace: "coder",
+      // Built by the forge repository home-operations/coder-workspace. A
+      // rolling tag on purpose: docs/adr/0009-coder-workspace-image.md.
+      workspace_image: `git.${rootDomain()}/estate-images/coder-workspace:latest`,
       vault_addr: VAULT_ADDR,
       vault_jwt_auth_path: VAULT_JWT_MOUNT,
       vault_jwt_role: vaultLogin ? VAULT_JWT_ROLE : "",
