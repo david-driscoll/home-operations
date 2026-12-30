@@ -27,6 +27,12 @@ variable "namespace" {
   type        = string
 }
 
+variable "workspace_image" {
+  description = "The estate's own workspace image, offered first and by default. Empty offers only the public ones."
+  type        = string
+  default     = ""
+}
+
 variable "vault_addr" {
   description = "Address of OpenBao as a workspace reaches it. Empty leaves the Vault CLI and login out."
   type        = string

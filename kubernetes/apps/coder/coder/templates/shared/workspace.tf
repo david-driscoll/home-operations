@@ -27,6 +27,7 @@ module "workspace" {
 
   folder                  = local.folder
   namespace               = var.namespace
+  workspace_image         = var.workspace_image
   vault_addr              = var.vault_addr
   vault_jwt_role          = var.vault_jwt_role
   vault_jwt_auth_path     = var.vault_jwt_auth_path

@@ -40,6 +40,14 @@ locals {
   EOT
 }
 
+locals {
+  # Also before the agent: the "Dotfiles" image carries a script that connects
+  # the home volume to the tools and skills it holds (its repository's README
+  # says how). The other images do not have it. Never fatal: a workspace that
+  # was not connected still starts, only slower.
+  seed_home = "if command -v coder-workspace-seed >/dev/null; then coder-workspace-seed || true; fi"
+}
+
 resource "coder_agent" "main" {
   os   = "linux"
   arch = "amd64"
@@ -182,6 +190,15 @@ resource "kubernetes_deployment_v1" "main" {
           fs_group_change_policy = "OnRootMismatch"
         }
 
+        # The forge's registry needs a login. ../../../externalsecret.yaml makes
+        # the Secret; the public images ignore it.
+        dynamic "image_pull_secrets" {
+          for_each = var.workspace_image != "" ? ["coder-workspace-image-pull"] : []
+          content {
+            name = image_pull_secrets.value
+          }
+        }
+
         # The Docker daemon, as a native sidecar (an init container with
         # `restartPolicy: Always`): the kubelet starts it and waits for its
         # startup probe BEFORE the workspace container, so the agent never
@@ -276,7 +293,7 @@ resource "kubernetes_deployment_v1" "main" {
           image = data.coder_parameter.image.value
           # The image tags are rolling, so a start is also an update.
           image_pull_policy = "Always"
-          command           = ["sh", "-c", "${local.seed_known_hosts}\n${coder_agent.main.init_script}"]
+          command           = ["sh", "-c", "${local.seed_known_hosts}\n${local.seed_home}\n${coder_agent.main.init_script}"]
 
           security_context {
             run_as_user     = 1000

@@ -10,15 +10,26 @@ data "coder_parameter" "image" {
   type         = "string"
   mutable      = true
   order        = 100
-  default      = "codercom/example-node:ubuntu"
+  default      = var.workspace_image != "" ? var.workspace_image : "codercom/example-node:ubuntu"
 
   # Rolling tags, pulled on every start (`image_pull_policy = "Always"`), so
-  # there is no version here for Renovate to move. All three are built on the
-  # same base and carry the Docker CLI, git, curl, jq and unzip, which the
+  # there is no version here for Renovate to move. All of them are built on
+  # the same base and carry the Docker CLI, git, curl, jq and unzip, which the
   # modules in this template need.
+  #
+  # The first is built from David's dotfiles by the forge repository
+  # home-operations/coder-workspace (docs/adr/0009-coder-workspace-image.md).
+  dynamic "option" {
+    for_each = var.workspace_image != "" ? [var.workspace_image] : []
+    content {
+      name        = "Dotfiles"
+      description = "The base image plus the dotfiles' tools, agent skills and zsh. The default: starts fastest and keeps the tools out of the home disk."
+      value       = option.value
+    }
+  }
   option {
     name        = "Node"
-    description = "The base image plus Node.js LTS. The default, because Mux and the dev container CLI are npm packages."
+    description = "The base image plus Node.js LTS. For a workspace without the dotfiles; Mux and the dev container CLI are npm packages."
     value       = "codercom/example-node:ubuntu"
   }
   option {
