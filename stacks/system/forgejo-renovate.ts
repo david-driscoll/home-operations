@@ -204,7 +204,7 @@ export interface ForgejoTargets {
  * mints is a Pulumi Output and does not exist yet at this point, so the call
  * authenticates with the admin's username and password out of OpenBao.
  */
-async function forgejoAdminClient(globals: GlobalResources) {
+export async function forgejoAdminClient(globals: GlobalResources) {
   const domain = await awaitOutput(globals.searchDomain);
   const credentials = await vault.kv.getSecretV2({ mount: "secrets", name: "clusters/equestria/apps/forgejo/credentials" }, { provider: globals.baoProvider });
 

@@ -92,6 +92,7 @@ import { CoderTemplatesComponent } from "./coder-templates.ts";
 import { configureFluxWebhooks } from "./flux-webhooks.ts";
 import { configureForgeDashboard } from "./forge-dashboard.ts";
 import { configureForgejoAppRepositories } from "./forgejo-app-repos.ts";
+import { configureForgejoBots } from "./forgejo-bots.ts";
 import { ForgejoGithubMirrorComponent } from "./forgejo-github-mirror.ts";
 import { discoverForgejoTargets, ForgejoConfigurationComponent } from "./forgejo-renovate.ts";
 import { configureForgejoSigning } from "./forgejo-signing.ts";
@@ -210,6 +211,11 @@ const forgejoGithubMirror = new ForgejoGithubMirrorComponent({ globals, forgejo:
 // a push webhook to equestria's forgejo-webhook Receiver, read through the
 // tailnet kubeproxy like flux-webhooks.ts below. See forgejo-app-repos.ts.
 await configureForgejoAppRepositories({ globals, forgejo: forgejoConfiguration, imagesPushToken: forgejoGithubMirror.imagesPushToken });
+
+// Forge accounts for the AI team members of any repository with a Squad in it
+// (this one first), read from that repository's cast on the forge, plus the
+// private repository their issues live in. See forgejo-bots.ts.
+await configureForgejoBots({ globals, forgejo: forgejoConfiguration });
 
 // The GitHub push webhooks that wake equestria's Flux. This was the whole of
 // `stacks/vault`, folded in with its state moved rather than recreated. It
