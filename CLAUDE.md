@@ -156,46 +156,6 @@ Never `git add -A` in the shared checkout without reading `git status` first.
   context-budget part of [`docs/agents/claude-code.md`](docs/agents/claude-code.md):
   each one is paid by every agent on every spawn.
 
-<!-- crew:begin -->
-## Crew — your AI team
-
-This repository is managed by Crew, a multi-agent team runtime that works with
-both Claude Code and GitHub Copilot.
-
-- **Coordinator agent:** `.claude/agents/crew.md` (protocol source:
-  `.github/agents/crew.agent.md`). For team work — building features,
-  triage, standups, roster changes — act as (or delegate to) the crew
-  coordinator rather than working solo.
-- **Command catalog:** invoke the `crew` skill (/crew) for the interactive
-  command menu.
-- **Team state:** lives in `.crew/` (roster: `team.md`, decisions:
-  `decisions.md`, per-agent charters under `agents/`). Respect the
-  state-backend rules in the coordinator protocol before writing there.
-- **MCP tools:** `.mcp.json` at the repo root exposes crew's state tools;
-  Claude Code loads it automatically.
-<!-- crew:end -->
-
-### Agent comment signing (estate rule)
-
-Crew agents post through `gh` with David's credentials, so **every comment an agent
-leaves on a `vault` issue or a PR is authored by `david-driscoll`** — the same account
-as David's own replies. Sign yours so the two can be told apart:
-
-```
-<!-- crew:agent={member} -->
-```
-
-Last line of every comment you post to an issue or PR. Anything unsigned is a human
-comment by definition, and that inverse is the only reason Ralph can detect David's
-replies at all. When your comment answers something David wrote, extend the marker
-with `seen={ISO-8601 timestamp of the comment you are answering}`.
-
-Read `.crew/comment-watch.md` before posting comments programmatically, before
-changing Ralph's scan, or when a human reply needs routing. The convention is proposed
-upstream in [Blacklite/crew#3](https://github.com/Blacklite/crew/pull/3); the local
-file stays authoritative for the estate-specific parts (tracker, adoption cutoff,
-scope).
-
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
@@ -205,3 +165,9 @@ Rules:
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - Do NOT run `graphify update .` after modifying code. hk's pre-commit `graphify` step rebuilds graphify-out/ and stages it into each commit on `main` (`.config/hooks/graphify-precommit.sh`). Branches never touch the graph, so parallel PRs cannot conflict on the ~25 MiB graph.json, and a hand-run update on a branch just leaves uncommitted dirt. (Bare `graphify` can also resolve to the unrelated dotnet `graphify-dotnet`; `mise x pipx:graphifyy -- graphify` is the pinned one.)
+
+<!-- squad:begin (managed by Squad; do not edit between markers) -->
+## Squad
+
+This project uses Squad through the Squad Claude Code plugin. Install it once (`claude plugin marketplace add github/squad`, then `claude plugin install squad@squad`) and run `claude`: `.claude/settings.json` starts the `squad:squad` coordinator to work with the team defined in `.squad/team.md`. Shared state is served by the plugin's `squad_state` MCP server.
+<!-- squad:end -->

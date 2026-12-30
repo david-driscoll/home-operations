@@ -23,7 +23,6 @@
   // separate Pkl project.
   "pkl.projects.excludedDirectories": [
     "**/.claude/**",
-    "**/.crew/**",
     "**/node_modules/**"
   ],
 
@@ -84,5 +83,6 @@
     "titleBar.border": "#357264"
   },
   "peacock.color": "#459583",
-  "focusbar.currentMode": "default"
+  "focusbar.currentMode": "default",
+  "chat.newSession.defaultMode": "Squad"
 }

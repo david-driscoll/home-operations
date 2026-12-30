@@ -458,6 +458,52 @@ checksum_source = "mise-versions"
 url = "https://github.com/eljulians/skillfile/releases/download/v1.10.0/skillfile-x86_64-windows.exe"
 url_api = "https://api.github.com/repos/eljulians/skillfile/releases/assets/799568715"
 
+[[tools."github:github/squad"]]
+version = "2.0.0"
+backend = "github:github/squad"
+specifiers = ["v2.0.0"]
+
+[tools."github:github/squad"."platforms.linux-arm64"]
+checksum = "sha256:b40d7a7b652c776755317698f9bd9a8bd595b6ddf4403a92c87cd3fd5521eaee"
+checksum_source = "mise-versions"
+url = "https://github.com/github/squad/releases/download/v2.0.0/squad-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/github/squad/releases/assets/767891231"
+
+[tools."github:github/squad"."platforms.linux-arm64-musl"]
+checksum = "sha256:b40d7a7b652c776755317698f9bd9a8bd595b6ddf4403a92c87cd3fd5521eaee"
+checksum_source = "mise-versions"
+url = "https://github.com/github/squad/releases/download/v2.0.0/squad-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/github/squad/releases/assets/767891231"
+
+[tools."github:github/squad"."platforms.linux-x64"]
+checksum = "sha256:fc17a80671653c74d2acfb49e1e5d4139ffee14d16fb3698f3c0a48913d4806f"
+url = "https://github.com/github/squad/releases/download/v2.0.0/squad-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/github/squad/releases/assets/767891233"
+
+[tools."github:github/squad"."platforms.linux-x64-musl"]
+checksum = "sha256:fc17a80671653c74d2acfb49e1e5d4139ffee14d16fb3698f3c0a48913d4806f"
+checksum_source = "mise-versions"
+url = "https://github.com/github/squad/releases/download/v2.0.0/squad-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/github/squad/releases/assets/767891233"
+
+[tools."github:github/squad"."platforms.macos-arm64"]
+checksum = "sha256:e65988c60f27cb1d8ffe00a7aca1ac3749d62727ebd2441a47fef94449ea6663"
+checksum_source = "mise-versions"
+url = "https://github.com/github/squad/releases/download/v2.0.0/squad-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/github/squad/releases/assets/767891237"
+
+[tools."github:github/squad"."platforms.macos-x64"]
+checksum = "sha256:e52cc23e8da2379acf5879abdb7698510b9bff7a920f5cf8c598278d126613ce"
+checksum_source = "mise-versions"
+url = "https://github.com/github/squad/releases/download/v2.0.0/squad-darwin-x64.tar.gz"
+url_api = "https://api.github.com/repos/github/squad/releases/assets/767891242"
+
+[tools."github:github/squad"."platforms.windows-x64"]
+checksum = "sha256:6b4ef715c527b31891f6408886ab9b40b7a779af965faa379dfb0ae3a37eadf3"
+checksum_source = "mise-versions"
+url = "https://github.com/github/squad/releases/download/v2.0.0/squad-win32-x64.zip"
+url_api = "https://api.github.com/repos/github/squad/releases/assets/767891241"
+
 [[tools."github:home-operations/flate"]]
 version = "0.8.3"
 backend = "github:home-operations/flate"
@@ -790,7 +836,6 @@ url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip"
 
 [[tools."npm:typescript"]]
 version = "6.0.3"
-aube = { path = "mise/locks/npm-typescript/6.0.3", digest = "sha256:bfd4f60761264c1fe455bfca4cc3841cabe82be4d3aa7c85d578f29f6a674804" }
 backend = "npm:typescript"
 specifiers = ["6.0.3"]
 

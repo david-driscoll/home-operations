@@ -1,4 +1,4 @@
-# Access Server Tool Reference (34 tools)
+# Access Server Tool Reference (37 tools)
 
 Complete reference for `access_*` tools. All read tools are always available. All mutations are **disabled by default** — the user must explicitly enable them because Access controls physical door locks and building entry.
 
@@ -23,9 +23,9 @@ Always available, regardless of registration mode.
 | Tool | Purpose |
 |------|---------|
 | `access_tool_index` | Discover tools (names+descriptions by default; pass `include_schemas` for full schemas) |
-| `access_execute` | Execute any tool by name (essential in lazy mode) |
-| `access_batch` | Run multiple tools in parallel |
-| `access_batch_status` | Check status of an async batch job |
+| `access_read` | Look something up: one `tool`, or up to 25 together in `calls` |
+| `access_change` | Create or edit one thing |
+| `access_disrupt` | Delete something, interrupt service, or change who gets in or what is protected |
 
 ---
 
@@ -110,17 +110,19 @@ Always available, regardless of registration mode.
 
 | Tool | Type | Description |
 |------|------|-------------|
-| `access_get_visitor` | Read | Returns detailed information for a single visitor pass including name, access time range, assigned doors, and status. |
-| `access_list_visitors` | Read | Lists all visitor passes with their name, status, valid time range, and assigned doors. |
-| `access_create_visitor` | Mutate | Create a new visitor pass with a name and access time range. |
-| `access_delete_visitor` | Mutate | Delete a visitor pass. |
+| `access_get_visitor` | Read | Return one visitor pass from the UniFi Access Developer API. |
+| `access_list_visitors` | Read | List visitor passes from the UniFi Access Developer API. |
+| `access_create_visitor` | Mutate | Create a visitor pass in the UniFi Access Developer API. |
+| `access_delete_visitor` | Mutate | Delete a visitor pass through the UniFi Access Developer API, revoking its access; the controller retains a cancelled historical record. |
 <!-- /AUTO:tools:visitors -->
 
 **Tips:**
-- Visitor passes are time-bounded — they automatically expire at `access_end`
-- Times use ISO 8601 format: `2026-03-17T09:00:00Z`
-- Include contact info (email/phone) for notification support
-- Both create and delete require the proxy session auth path
+- Visitor passes are time-bounded — they automatically expire at `valid_until` (`access_end` remains a compatibility alias)
+- Times use ISO 8601 with a timezone: `2026-03-17T09:00:00Z`
+- Include contact/company metadata when useful
+- All four visitor tools require `UNIFI_ACCESS_API_KEY` on port 12445
+- Developer API DELETE revokes access but retains the pass as cancelled history
+- Visitor UUIDs are scoped to this Developer API family; do not pass them to Access user or credential tools
 
 **Permission env vars:**
 - `UNIFI_POLICY_ACCESS_VISITORS_CREATE=true`
@@ -154,13 +156,15 @@ Always available, regardless of registration mode.
 ## Devices
 
 <!-- AUTO:tools:devices -->
-3 tools.
+5 tools.
 
 | Tool | Type | Description |
 |------|------|-------------|
 | `access_get_device` | Read | Returns detailed information for a single Access device including name, type, connection state, firmware version, MAC, and IP address. |
+| `access_get_device_configs` | Read | Returns a device's settings (its configs[] array) — the per-device settings the Access web UI edits, such as the reader voice greeting. |
 | `access_list_devices` | Read | Lists all Access hardware devices (hubs, readers, relays, intercoms) with their name, type, connection state, and firmware version. |
 | `access_reboot_device` | Mutate | Reboot an Access hardware device (hub, reader, relay, intercom). |
+| `access_update_device_config` | Mutate | Update a device's settings (its configs[] entries), e.g. |
 <!-- /AUTO:tools:devices -->
 
 **Tips:**
@@ -230,7 +234,7 @@ If mutations fail with auth errors, the user likely needs to set `UNIFI_ACCESS_U
 3. `access_unlock_door(door_id="...", duration=5)` → preview, then confirm
 
 ### "Create a visitor pass for tomorrow"
-1. `access_create_visitor(name="Jane Smith", access_start="2026-03-18T09:00:00Z", access_end="2026-03-18T17:00:00Z", email="jane@example.com")` → preview
+1. `access_create_visitor(name="Jane Smith", valid_from="2026-03-18T09:00:00Z", valid_until="2026-03-18T17:00:00Z", email="jane@example.com")` → preview
 2. Confirm after review
 
 ### "Issue a new PIN credential"
@@ -240,27 +244,23 @@ If mutations fail with auth errors, the user likely needs to set `UNIFI_ACCESS_U
 
 ### "Security audit — who has access?"
 ```
-access_batch(tools=[
+access_read(calls=[
     {"tool": "access_list_users"},
     {"tool": "access_list_credentials"},
     {"tool": "access_list_policies"},
     {"tool": "access_list_doors"},
-    {"tool": "access_get_activity_summary", "args": {"days": 30}}
+    {"tool": "access_get_activity_summary", "arguments": {"days": 30}}
 ])
 ```
 
 ### "A door reader seems offline"
 1. `access_list_devices` → check device connection state
 2. `access_get_device(device_id="...")` → detailed status including IP/MAC
-3. Cross-reference with Network: `unifi_lookup_by_ip(ip="<reader IP>")` → check network connectivity
+3. Cross-reference with Network: `unifi_lookup_by_ip(ip_address="<reader IP>")` → check network connectivity
 4. If needed: `access_reboot_device(device_id="...", confirm=true)` → reboot (requires permission)
 
 ### "Lock everything down"
 1. `access_list_doors` → get all door IDs
-2. Lock each door via batch:
-```
-access_batch(tools=[
-    {"tool": "access_lock_door", "args": {"door_id": "door-1-uuid", "confirm": true}},
-    {"tool": "access_lock_door", "args": {"door_id": "door-2-uuid", "confirm": true}}
-])
-```
+2. For each door, `access_disrupt(tool="access_lock_door", arguments={"door_id": "...", "confirm": false})` → preview. Always send `"confirm": false` here: a server set to skip confirmation locks the door when it is left out
+3. Show the user every preview and wait for their yes
+4. For each door, `access_disrupt(tool="access_lock_door", arguments={"door_id": "...", "confirm": true})`, with the same `door_id` and `console`, plus the `preview_token` when its preview returned one

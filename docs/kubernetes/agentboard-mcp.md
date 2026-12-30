@@ -170,8 +170,7 @@ which ECM write tools currently fail with a 401 — see [iptv.md](iptv.md).
 Note the `infrastructure` profile's `kubernetes` server is the working
 Kubernetes path from this pod. The separate `kubernetes` entry in `.mcp.json` is
 an `npx kubernetes-mcp-server` stdio server and is **known to fail here** with
-`CONNECTION_CLOSED`; the `crew_state` entry likewise fails with `ENOENT` because
-`crew` is not installed in this image. Neither is a reason to distrust the doors.
+`CONNECTION_CLOSED`. That is not a reason to distrust the doors.
 
 ## Backend health
 

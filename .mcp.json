@@ -32,26 +32,6 @@
       "type": "http",
       "url": "${TOOLPORT_FINANCE_URL}"
     },
-    "mise": {
-      "args": ["mcp"],
-      "command": "mise",
-      "env": {
-        "MISE_EXPERIMENTAL": "1"
-      },
-      "type": "stdio"
-    },
-    "kubernetes": {
-      "type": "local",
-      "command": "npx",
-      "args": ["-y", "kubernetes-mcp-server"],
-      "tools": ["*"]
-    },
-    "pulumi": {
-      "type": "local",
-      "command": "npx",
-      "args": ["-y", "@pulumi/mcp-server", "stdio"],
-      "tools": ["*"]
-    },
     "unifi-access": {
       "type": "local",
       "command": "op",
@@ -91,6 +71,35 @@
         "UNIFI_PROTECT_USERNAME": "op://Eris/unifipoller/username",
         "UNIFI_PROTECT_PASSWORD": "op://Eris/unifipoller/password"
       }
+    },
+    "squad_state": {
+      "command": "squad",
+      "args": ["state-mcp"],
+      "env": {},
+      "tools": ["*"],
+      "x-squad": {
+        "managed": true,
+        "version": "2.0.0",
+        "machineSpecific": false,
+        "source": "path",
+        "fallback": {
+          "command": "npx",
+          "args": ["-y", "@bradygaster/squad-cli@2.0.0", "state-mcp"]
+        }
+      }
+    },
+    "kubernetes": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "kubernetes-mcp-server"]
+    },
+    "mise": {
+      "type": "stdio",
+      "command": "mise",
+      "env": {
+        "MISE_EXPERIMENTAL": "1"
+      },
+      "args": ["mcp"]
     }
   }
 }
