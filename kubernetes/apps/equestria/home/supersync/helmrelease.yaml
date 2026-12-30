@@ -83,7 +83,7 @@ spec:
               # `latest` lets Renovate propose digest bumps; each one runs this
               # initContainer's migrations before the server starts.
               repository: ghcr.io/super-productivity/supersync
-              tag: latest@sha256:648a1455cceed1188de0065868d1087d0cc1ece90e45ea6f823fa556d327bded
+              tag: latest@sha256:e4e25af276c12a98be859cafeb75245d8ddb28462505431071759a6185eacda6
               pullPolicy: IfNotPresent
             command: ["sh", "scripts/migrate-deploy.sh"]
             env:
