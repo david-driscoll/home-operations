@@ -126,6 +126,10 @@ graphify-out/.graphify_partition_cache.json
 # apm deploys the squad plugin here; its launcher lives in bin/, which the bare
 # `bin/` rule above would drop from every clone.
 !.agents/plugins/*/bin/
+# The kubernetes skill ships the source of its documentation website. The skill
+# never reads it, and its old package-lock.json fails the Security Scan.
+.agents/skills/kubernetes-skill/docs/
+.claude/skills/kubernetes-skill/docs/
 # Squad: ignore runtime state (logs, inbox, sessions)
 # Note: .squad/casting/* is identity and MUST be committed to main, not ignored
 .squad/orchestration-log/
