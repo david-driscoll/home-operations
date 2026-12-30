@@ -259,6 +259,17 @@ path "auth/coder/role/*" {
 path "sys/policies/acl/coder-workspace" {
   capabilities = ["create", "read", "update", "delete"]
 }
+
+# The paseo pod reading the Squad's forge tokens: one policy and one role on the
+# existing `kubernetes` mount, both managed by stacks/system/forgejo-bots.ts.
+# The role is named in full, never auth/kubernetes/role/*: that would let Pulumi
+# rewrite eso-equestria, which reads the whole estate.
+path "sys/policies/acl/paseo-forgejo-bot-tokens" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+path "auth/kubernetes/role/paseo-forgejo-bot-tokens" {
+  capabilities = ["create", "read", "update", "delete"]
+}
 EOF
   ok "wrote policy pulumi"
 

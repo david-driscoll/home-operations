@@ -9,8 +9,11 @@
  *   - its own personal access token, with the source's scopes;
  *   - a collaborator grant on each of the source's repositories, and since the
  *     account is `restricted`, sight of nothing else;
- *   - `username`, `token` and `password` in OpenBao at
- *     `clusters/equestria/apps/forgejo/bots/<login>`, for an ExternalSecret.
+ *   - `username` and `token` in OpenBao at
+ *     `clusters/equestria/apps/forgejo/bot-tokens/<login>`. The paseo pod may
+ *     log in to OpenBao and read exactly those ({@link PASEO_TOKEN_READER},
+ *     used by scripts/fj-as). The password is at `forgejo/bots/<login>`, a
+ *     path of its own because a policy cannot hide one field of a secret.
  *
  * To give another repository's Squad accounts, add it to {@link BOT_SOURCES}.
  *
@@ -93,6 +96,18 @@ const SQUAD_LABELS: readonly ForgejoLabel[] = [
   { name: "waiting", color: "d93f0b", description: "Waiting for an answer from David" },
 ];
 const MEMBER_LABEL_COLOR = "bfd4f2";
+
+/** OpenBao directory of the bots' tokens, one item per login, under the `secrets` mount. */
+const BOT_TOKENS_PATH = "clusters/equestria/apps/forgejo/bot-tokens";
+
+/**
+ * The OpenBao policy, and the `kubernetes` auth role granting it, that let the
+ * paseo pod's own ServiceAccount read the bots' tokens and nothing else.
+ *
+ * Creating them takes grants on the `pulumi` policy, by these names:
+ * bootstrap/openbao/equestria-init.sh, applied with `mise run bao:policies`.
+ */
+const PASEO_TOKEN_READER = "paseo-forgejo-bot-tokens";
 
 /** A source with everything that had to be read from the forge. */
 interface BotTeam {
@@ -239,16 +254,28 @@ export class ForgejoBotsComponent extends ComponentResource {
         }
 
         baoKvSecret(
+          `forgejo-bot-${member.login}-token-secret`,
+          {
+            mount: "secrets",
+            path: `${BOT_TOKENS_PATH}/${member.login}`,
+            data: { username: bot.user.login, token: bot.token.token },
+            concealedFields: ["token"],
+            customMetadata: baoProvenance({
+              source_title: `Forgejo bot ${member.displayName} (token)`,
+              source_tags: "forgejo,agents,squad",
+            }),
+          },
+          { provider: globals.baoProvider, parent: this },
+        );
+
+        // A person's way back in. Nothing reads it.
+        baoKvSecret(
           `forgejo-bot-${member.login}-credentials`,
           {
             mount: "secrets",
             path: `clusters/equestria/apps/forgejo/bots/${member.login}`,
-            data: {
-              username: bot.user.login,
-              token: bot.token.token,
-              password: bot.password.result,
-            },
-            concealedFields: ["token", "password"],
+            data: { username: bot.user.login, password: bot.password.result },
+            concealedFields: ["password"],
             customMetadata: baoProvenance({
               source_title: `Forgejo bot ${member.displayName}`,
               source_tags: "forgejo,agents,squad",
@@ -258,6 +285,33 @@ export class ForgejoBotsComponent extends ComponentResource {
         );
       }
     }
+
+    const tokenPolicy = new vault.Policy(
+      PASEO_TOKEN_READER,
+      {
+        name: PASEO_TOKEN_READER,
+        policy: `# The paseo pod reading the Squad's forge tokens. Managed by stacks/system/forgejo-bots.ts.
+path "secrets/data/${BOT_TOKENS_PATH}/*" {
+  capabilities = ["read"]
+}
+`,
+      },
+      { provider: globals.baoProvider, parent: this },
+    );
+    new vault.kubernetes.AuthBackendRole(
+      PASEO_TOKEN_READER,
+      {
+        backend: "kubernetes",
+        roleName: PASEO_TOKEN_READER,
+        boundServiceAccountNames: ["paseo"],
+        boundServiceAccountNamespaces: ["agents"],
+        tokenPolicies: [tokenPolicy.name],
+        // Long enough to log in and read one item.
+        tokenTtl: 60,
+        tokenMaxTtl: 60,
+      },
+      { provider: globals.baoProvider, parent: this },
+    );
 
     // One label per member that can be handed an issue. Ralph hands them out.
     const team = args.teams.find(({ source }) => source.grants.some(grant => fullName(grant) === fullName(SQUAD_REPOSITORY)));
