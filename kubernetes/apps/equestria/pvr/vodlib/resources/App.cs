@@ -29,6 +29,8 @@
 //   --JellyfinNotifier--> POST /Library/Media/Updated for the folders that changed
 //   --TunarrSync--> titles picked in vod_tunarr_pick, as Tunarr Remote Streams
 //
+// Also serves Tunarr's guide to Dispatcharr with the episode numbers in it (/tunarr/xmltv.xml).
+//
 // The parsing, classification, de-duplication, TMDb matching, series merging and the
 // vod_unmatched review queue used to live in xcproxy; they live here now, and xcproxy keeps
 // only the Xtream wire format over the catalog tables.
@@ -148,6 +150,22 @@ app.MapPost("/sync", (LibrarySync sync) =>
 // Send the titles picked in vod_tunarr_pick to Tunarr now, without a pass. The answer is the outcome.
 app.MapPost("/tunarr", async (TunarrSync tunarr, CancellationToken ct) =>
   await tunarr.RunAsync(ct) is { } report ? Results.Ok(report) : Results.NotFound(new { error = "TUNARR_URL is not set" }));
+
+// Tunarr's guide with S02E12 written into the episode title and the description, for Dispatcharr.
+app.MapGet("/tunarr/xmltv.xml", async (IHttpClientFactory http, VodLibConfiguration cfg, CancellationToken ct) =>
+{
+  if (cfg.TunarrUrl.Length == 0) return Results.NotFound(new { error = "TUNARR_URL is not set" });
+  try
+  {
+    await using var guide = await http.CreateClient(TunarrSync.Name).GetStreamAsync(cfg.TunarrUrl + "/api/xmltv.xml", ct);
+    return Results.Text(await TunarrGuide.WithEpisodeNumbersAsync(guide, ct), "application/xml", Encoding.UTF8);
+  }
+  // Fail the request rather than send a partial guide: Dispatcharr then keeps the one it has.
+  catch (Exception ex) when (ex is HttpRequestException or XmlException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+  {
+    return Results.Problem("Tunarr's guide could not be read: " + ex.Message, statusCode: StatusCodes.Status502BadGateway);
+  }
+});
 
 // How the last load classified things; the quickest way to see whether parsing is right.
 app.MapGet("/stats", async (VodLibrary library, TmdbMetadata metadata, CancellationToken ct) =>
@@ -3282,6 +3300,32 @@ public sealed record TunarrRemote(string Id, string Title, string? Description, 
 public sealed record TunarrPage(int Total, IReadOnlyList<TunarrRemote> Result);
 
 public sealed record TunarrReport(DateTimeOffset At, int Picks, int Wanted, int Created, int Updated, int Deleted, int Failed, string? Error);
+
+/// <summary>
+/// Tunarr sends the season and episode only as episode-num tags, which players such as UHF do not
+/// show, and has no setting for the text. This copies the number into the fields they do show. The
+/// title stays as it is: players and Jellyfin group a series by it.
+/// </summary>
+public static class TunarrGuide
+{
+  public static async Task<string> WithEpisodeNumbersAsync(Stream xmltv, CancellationToken ct)
+  {
+    var guide = await XDocument.LoadAsync(xmltv, LoadOptions.PreserveWhitespace, ct);
+    foreach (var programme in guide.Descendants("programme"))
+    {
+      var number = programme.Elements("episode-num").FirstOrDefault(e => (string?)e.Attribute("system") == "onscreen")?.Value.Trim();
+      if (string.IsNullOrEmpty(number)) continue; // a film
+
+      if (programme.Element("sub-title") is { } subtitle) Prefix(subtitle, number);
+      else programme.Element("title")?.AddAfterSelf(new XElement("sub-title", number)); // XMLTV wants it right after title
+      if (programme.Element("desc") is { } description) Prefix(description, number);
+    }
+    return guide.ToString(SaveOptions.DisableFormatting);
+  }
+
+  static void Prefix(XElement element, string number) =>
+    element.Value = element.Value.Length == 0 ? number : $"{number} · {element.Value}";
+}
 
 /// <summary>
 /// Sends the titles picked in vod_tunarr_pick to Tunarr as Remote Streams, to be scheduled on its

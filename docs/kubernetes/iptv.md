@@ -708,9 +708,14 @@ git; volsync backs up the volume.
   file from disk. Jellyfin collections arrive as tags (`tags:"Star Wars
   Collection"`).
 - **Players**: Dispatcharr reads
-  `http://tunarr.equestria.svc.cluster.local:8000/api/channels.m3u` and
-  `/api/xmltv.xml`. ⚠️ Give players the Dispatcharr lineup, never the public
+  `http://tunarr.equestria.svc.cluster.local:8000/api/channels.m3u`, and the
+  guide from vodlib (next point). ⚠️ Give players the Dispatcharr lineup, never the public
   hostname: that one is behind the authentik login, which a player cannot pass.
+- **Guide**: Tunarr sends season and episode only as `episode-num` tags, which
+  UHF does not show, and has no setting for it. vodlib's
+  `http://vodlib.equestria.svc.cluster.local:8080/tunarr/xmltv.xml` is the same
+  guide with `S02E12 · ` in front of the episode title and description. When
+  Tunarr is down it answers 502, and Dispatcharr keeps the guide it has.
 - **No `.strm`**: its scanner ignores them and Jellyfin has no VOD library, so
   `/media/vod` is not mounted. VOD titles come in one by one instead (below).
 - **Search**: it always runs its own bundled Meilisearch. It has no setting for
