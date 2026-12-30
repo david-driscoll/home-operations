@@ -3,5 +3,12 @@
   "claudePlugin": true,
   "clients": [
     "claude"
-  ]
+  ],
+  "defaultModel": "claude-sonnet-5-6",
+  "agentModelOverrides": {
+    "morpheus": "claude-opus-5-6",
+    "neo": "claude-opus-5-6",
+    "scribe": "claude-haiku-5-5",
+    "ralph": "claude-haiku-5-5"
+  }
 }

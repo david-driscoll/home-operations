@@ -6,23 +6,33 @@ How to decide who handles what.
 
 | Work Type | Route To | Examples |
 |-----------|----------|----------|
+| Architecture, research, planning, triage | Morpheus | A rough idea, a change that spans trees, an issue nobody has sorted |
+| Pulumi, Docker hosts, CI and tooling | Trinity | `stacks/`, `components/`, `sdks/`, `dynamic/`, `docker/`, `.github/`, `.config/`, Renovate, apm, `pulumi`, `github-actions` |
+| Flux, Talos and the cluster platform | Tank | `flux-system`, `talos/`, `clusters/`, `system-upgrade`, `kube-system` add-ons, `falco-system`, `trivy-system` |
+| Self-hosted apps and images | Seraph | `kubernetes/apps/equestria/`, `stargate-command`, `coder`, `agents`, `images/`, `dashboard/`, media and IPTV |
+| Storage, databases, backups, monitoring | Oracle | Longhorn, VolSync, CloudNativePG, Garage, `database`, `observability`, Gatus, alert triage, runbooks |
+| Networks, DNS, ingress, logins, secrets | Niobe | UniFi, NetBird, Tailscale, Cilium policy, CoreDNS, `network`, `cert-manager`, Cloudflare, Authentik, OpenBao, `external-secrets`, SOPS, `bootstrap/` |
+| Review and merge gate | Neo | Every Squad PR, risk classification, Pulumi previews, Flux renders, test evidence |
 
-Preset installation adds concrete routes for the configured team. Add or edit rows
-here only when their agent names also exist in the casting registry.
+When a change crosses areas, the member who owns the cause leads and the others review their part.
+Morpheus settles ties. An app's volume or database is Oracle's, its route or login is Niobe's, and
+the app itself is Seraph's.
 
 ## Issue Routing
 
-| Label | Action | Who |
-|-------|--------|-----|
-| `squad` | Triage: analyze issue, assign `squad:{member}` label | Lead |
-| `squad:{name}` | Pick up issue and complete the work | Named member |
+Issues live in a private repository on the estate's Forgejo, not on GitHub. That repository, its board
+and the Ralph dispatcher are not built yet; until they are, work comes only from David directly.
 
-### How Issue Assignment Works
+| Label | Meaning | Who |
+|-------|---------|-----|
+| `squad` | Needs triage: check it is clear, add acceptance criteria and a member label | Morpheus |
+| `squad:{name}` | Belongs to that member. Does not start work by itself | Named member |
+| `ready` | Released for building | Added by David only |
 
-1. When a GitHub issue gets the `squad` label, the **Lead** triages it — analyzing content, assigning the right `squad:{member}` label, and commenting with triage notes.
-2. When a `squad:{member}` label is applied, that member picks up the issue in their next session.
-3. Members can reassign by removing their label and adding another member's label.
-4. The `squad` label is the "inbox" — untriaged issues waiting for Lead review.
+1. Morpheus triages every issue labelled `squad`, and never adds `ready`.
+2. Work starts only when David's own account added `ready`. Any member may file follow-up issues; none may release them.
+3. At most two issues are built at once, each in its own git worktree and branch.
+4. A member who needs David's yes writes the question on the issue, assigns him, moves it to Waiting and stops.
 
 ## Rules
 
@@ -31,5 +41,17 @@ here only when their agent names also exist in the casting registry.
 3. **Quick facts → coordinator answers directly.** Don't spawn an agent for "what port does the server run on?"
 4. **When two agents could handle it**, pick the one whose domain is the primary concern.
 5. **"Team, ..." → fan-out.** Spawn all relevant agents in parallel as `mode: "background"`.
-6. **Anticipate downstream work.** If a feature is being built, spawn the tester to write test cases from requirements simultaneously.
-7. **Issue-labeled work** — when a `squad:{member}` label is applied to an issue, route to that member. The Lead handles all `squad` (base label) triage.
+6. **Anticipate downstream work.** While a change is being built, Neo can already list what must be true before it merges.
+7. **Issue-labeled work** — when a `squad:{member}` label is applied to an issue, route to that member. Morpheus handles all `squad` (base label) triage.
+
+## Work Type → Agent
+
+| Work Type | Primary | Secondary |
+|-----------|---------|----------|
+| Lead / Architect | Morpheus | — |
+| Pulumi & Docker Hosts Engineer | Trinity | — |
+| Kubernetes Platform & Flux Engineer | Tank | — |
+| Self-Hosted Apps Engineer | Seraph | — |
+| Storage & Observability Engineer | Oracle | — |
+| Network & Identity Engineer | Niobe | — |
+| Code Reviewer | Neo | — |
