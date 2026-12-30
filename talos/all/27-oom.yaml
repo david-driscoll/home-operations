@@ -1,0 +1,28 @@
+# Which pod Talos's userspace OOM controller kills when a node runs short of
+# memory.
+#
+# Talos's default ranking scores every cgroup that has a memory limit as 0, so
+# it never picks one. Only pods WITHOUT a limit are candidates -- and here
+# those are mostly the infra daemons: Longhorn's instance-manager,
+# longhorn-manager, cilium. Every app pod on a node is Burstable, so QoS
+# ordering does not separate them either.
+#
+# On 2026-12-29 (19:04 ET) shining-armor ran out of memory with a Coder
+# workspace using 10.6 GiB (limit 12Gi, request 512Mi). The default ranking
+# skipped it and killed the instance-manager (3.6 GiB, no limit) instead. That
+# took down every Longhorn engine and replica on the node, and with them about
+# 35 apps. On 2026-12-24 milky-way lost cilium, longhorn-manager and an
+# instance-manager the same way.
+#
+# This ranking scores every cgroup by how much memory it uses, limit or not, and
+# discounts cgroups without a limit 4x. The pod that is actually eating the node
+# goes first; a daemon without a limit only goes if it is by far the largest.
+# The cgroup path carries no namespace, so longhorn-system cannot be matched by
+# name. The QoS weights, `strictCgroupClassOrdering` (on by default: Besteffort
+# before Burstable) and the trigger are Talos's defaults, unchanged.
+apiVersion: v1alpha1
+kind: OOMConfig
+cgroupRankingExpression: >-
+  {Besteffort: 1.0, Burstable: 0.5, Guaranteed: 0.0, Podruntime: 0.0, System: 0.0}[class]
+  * double(memory_current.orValue(0u))
+  * (memory_max.hasValue() ? 1.0 : 0.25)
