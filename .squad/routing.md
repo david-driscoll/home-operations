@@ -20,19 +20,22 @@ the app itself is Seraph's.
 
 ## Issue Routing
 
-Issues live in a private repository on the estate's Forgejo, not on GitHub. That repository, its board
-and the Ralph dispatcher are not built yet; until they are, work comes only from David directly.
+Issues live in `home-operations/squad`, a private repository on the estate's Forgejo, not on GitHub.
+`stacks/system/forgejo-bots.ts` manages it, its labels and an account per member. The Ralph dispatcher is
+not built yet; until it is, work comes only from David directly.
 
 | Label | Meaning | Who |
 |-------|---------|-----|
 | `squad` | Needs triage: check it is clear, add acceptance criteria and a member label | Morpheus |
 | `squad:{name}` | Belongs to that member. Does not start work by itself | Named member |
 | `ready` | Released for building | Added by David only |
+| `in-progress` | Being worked on | The member working on it |
+| `waiting` | Needs an answer from David | The member asking |
 
 1. Morpheus triages every issue labelled `squad`, and never adds `ready`.
 2. Work starts only when David's own account added `ready`. Any member may file follow-up issues; none may release them.
 3. At most two issues are built at once, each in its own git worktree and branch.
-4. A member who needs David's yes writes the question on the issue, assigns him, moves it to Waiting and stops.
+4. A member who needs David's yes writes the question on the issue, assigns David, labels it `waiting` and stops.
 
 ## Rules
 

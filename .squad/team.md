@@ -37,5 +37,5 @@
 - **Description:** Pulumi manages the Docker hosts and outside services, Flux deploys the Kubernetes cluster, and both run many self-hosted apps.
 - **Stack:** Pulumi TypeScript (run by Node, no build step), Flux CD on Talos, Docker Compose under Dockge, mise, hk
 - **Clusters:** Equestria (Kubernetes); Celestia, Luna, Skystar and Alpha Site (Docker)
-- **Issues:** a private repository on the estate's Forgejo, not yet created. Until it exists, take work only from David directly.
+- **Issues:** `home-operations/squad`, private, on the estate's Forgejo. Until the Ralph dispatcher exists, take work only from David directly.
 - **Pull requests:** GitHub, `david-driscoll/home-operations`. A merge deploys.
