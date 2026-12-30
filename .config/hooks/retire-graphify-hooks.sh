@@ -9,7 +9,7 @@
 #   post-commit    # graphify-hook-start ... end            (`graphify hook install`)
 #   post-checkout  # graphify-checkout-hook-start ... end   (`graphify hook install`)
 #   post-commit    # graphify-sweep-hook-start ... end      (this script, formerly)
-# crew's sections in the same files are left untouched.
+# Anything else in the same files is left untouched.
 #
 # NOT `graphify hook uninstall`: that also unregisters the merge driver, and
 # the driver is still wanted -- a `pull --rebase` of a local main commit over

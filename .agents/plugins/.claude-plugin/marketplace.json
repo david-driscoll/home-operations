@@ -1,0 +1,12 @@
+{
+  "name": "apm-p-61bb9072",
+  "owner": {
+    "name": "APM"
+  },
+  "plugins": [
+    {
+      "name": "squad",
+      "source": "./squad"
+    }
+  ]
+}

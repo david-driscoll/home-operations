@@ -28,20 +28,6 @@ stacks/unifi-network/tailscale-acl.json
 # tmdb_cache.db into its resources/ dir, which has been committed by accident
 # before. Bare pattern, so it matches at any depth.
 *.db*
-# Crew: ignore runtime state (logs, inbox, sessions)
-# Note: .crew/casting/* is identity and MUST be committed to main, not ignored
-.crew/orchestration-log/
-.crew/log/
-.crew/decisions/inbox/
-.crew/sessions/
-.crew/.scratch/
-.crew/.cache/
-# Crew: state owned by crew-state branch (two-layer/orphan backend)
-.crew/decisions.md
-.crew/agents/*/history.md
-# /Crew: state owned by crew-state branch
-# Crew: SubCrew activation file (local to this machine)
-.crew-workstream
 
 # Pkl VS Code extension VSIX cache (installed via the mise `pkl-vscode` task)
 .pkl-vscode/
@@ -137,3 +123,20 @@ graphify-out/.graphify_partition_cache.json
 # The Windows PCs' Stack is private: home-operations/windows on the forge. Its
 # README has you copy it here to preview it.
 /stacks/windows/
+# apm deploys the squad plugin here; its launcher lives in bin/, which the bare
+# `bin/` rule above would drop from every clone.
+!.agents/plugins/*/bin/
+# The kubernetes skill ships the source of its documentation website. The skill
+# never reads it, and its old package-lock.json fails the Security Scan.
+.agents/skills/kubernetes-skill/docs/
+.claude/skills/kubernetes-skill/docs/
+# Squad: ignore runtime state (logs, inbox, sessions)
+# Note: .squad/casting/* is identity and MUST be committed to main, not ignored
+.squad/orchestration-log/
+.squad/log/
+.squad/decisions/inbox/
+.squad/sessions/
+.squad/.scratch/
+.squad/.cache/
+# Squad: SubSquad activation file (local to this machine)
+.squad-workstream

@@ -39,10 +39,8 @@ import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtin
 //   * pre-push stays `fix = false`: a fix there would land after the commits
 //     being pushed, as dirt.
 //
-// Crew's own hooks are NOT re-expressed here. hk registers via git config
-// (`hook.hk-pre-commit.*`) and git 2.55 runs that channel *alongside*
-// `.git/hooks/*`, so crew's state-sync hooks keep working untouched.
-// See the PR body for why the crew state guard deliberately stays with crew.
+// hk registers via git config (`hook.hk-pre-commit.*`) and git 2.55 runs that
+// channel *alongside* `.git/hooks/*`, so hooks already there keep working.
 
 // NB: this is `List(...)`, not `new Listing {...}`. hk's `exclude` is typed
 // `String | List<String> | Regex`; a `Listing` is tolerated by hk's own loader
@@ -76,15 +74,6 @@ local excludes =
     ".apm/**/*",
     ".copilot/**/*",
     ".squad/**/*",
-    // crew owns and rewrites everything under .crew/ — keep hk out of it,
-    // otherwise the two tools fight over .crew/casting/*.json and .crew/templates/*.
-    ".crew/**/*",
-    // Documents secret *detection patterns*. Its reference table quotes the
-    // PEM private-key banner verbatim as an example (no key body), which trips
-    // the detect-private-key step and would fail every commit touching it.
-    // Verified: this is the ONLY PEM banner in the repo outside the vendored
-    // agent trees already excluded above.
-    ".github/skills/secret-handling/SKILL.md",
     "**/*.verified.*",
     "**/*.received.*",
   )
@@ -253,7 +242,7 @@ local linters = new Mapping<String, Step> {
   // waiting on a later phase are listed in .config/private-domain-baseline.
   //
   // Whole-repo, like `flate`: no `{{files}}`, and it scans every tracked file
-  // itself -- INCLUDING the .claude/, .apm/, .crew/ and .vscode/ trees the
+  // itself -- INCLUDING the .claude/, .apm/, .squad/ and .vscode/ trees the
   // top-level `exclude` hides from every other step, because agent skills and
   // memory-adjacent docs are exactly where the names get re-added. The flip
   // side of that exclude: a commit touching ONLY those trees does not trigger

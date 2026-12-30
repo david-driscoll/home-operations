@@ -95,6 +95,7 @@ fnox = "v1.57.0"
 # is what ../kubernetes/apps/agents/agentboard/resources/entrypoint.sh now fixes.
 pipx = "1.22.0"
 "pipx:graphifyy" = "0.9.137"
+"github:github/squad" = "v2.0.0"
 
 [tasks.codegen]
 description = 'Regenerate types/application-definition.d.ts from schemas/'
@@ -391,7 +392,7 @@ postinstall = [
   # files. hk's pre-commit `graphify` step now rebuilds synchronously on main
   # and stages the result into the commit itself (.config/hk.pkl,
   # .config/hooks/graphify-precommit.sh). This strips the old detached
-  # blocks from .git/hooks -- crew's sections stay -- and keeps graph.json's
+  # blocks from .git/hooks and keeps graph.json's
   # union merge driver registered. Idempotent.
   { run = ".config/hooks/retire-graphify-hooks.sh" }
 ]

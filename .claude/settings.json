@@ -2,7 +2,20 @@
   "permissions": {
     "allow": [
       "mcp__toolport-infrastructure__toolport_call_tool",
-      "mcp__toolport-infrastructure__toolport_run_script"
+      "mcp__toolport-infrastructure__toolport_run_script",
+      "mcp__plugin_squad_squad_state__squad_decide",
+      "mcp__plugin_squad_squad_state__squad_state_read",
+      "mcp__plugin_squad_squad_state__squad_state_write",
+      "mcp__plugin_squad_squad_state__squad_state_append",
+      "mcp__plugin_squad_squad_state__squad_state_delete",
+      "mcp__plugin_squad_squad_state__squad_state_list",
+      "mcp__plugin_squad_squad_state__squad_state_create_if_absent",
+      "mcp__plugin_squad_squad_state__squad_state_health",
+      "mcp__plugin_squad_squad_state__squad_state_upstreams",
+      "Bash(squad cast:*)",
+      "Bash(squad client sync:*)",
+      "Bash(squad lockout reject:*)",
+      "Bash(squad lockout status:*)"
     ]
   },
   "hooks": {
@@ -47,7 +60,8 @@
     "operations@synced": false,
     "product-management@synced": false,
     "productivity@synced": false,
-    "sales@synced": false
+    "sales@synced": false,
+    "squad@apm-p-61bb9072": true
   },
   "disableClaudeAiConnectors": true,
   "skillListingMaxDescChars": 300,
@@ -67,14 +81,6 @@
     "anthropic-skills:xlsx": "user-invocable-only",
     "cloudflare-email-service": "user-invocable-only",
     "durable-objects": "user-invocable-only",
-    "instruction-eval": "user-invocable-only",
-    "opentofu-modules": "user-invocable-only",
-    "promotion-pipeline": "user-invocable-only",
-    "sandbox-sdk": "user-invocable-only",
-    "security-testing": "user-invocable-only",
-    "sync-claude": "user-invocable-only",
-    "taskfiles": "user-invocable-only",
-    "terragrunt": "user-invocable-only",
     "unifi-access-setup": "user-invocable-only",
     "unifi-network-setup": "user-invocable-only",
     "unifi-protect-setup": "user-invocable-only",
@@ -88,5 +94,17 @@
     ],
     "baseRef": "fresh",
     "bgIsolation": "worktree"
+  },
+  "agent": "squad:squad",
+  "disabledMcpjsonServers": [
+    "squad_state"
+  ],
+  "extraKnownMarketplaces": {
+    "apm-p-61bb9072": {
+      "source": {
+        "source": "directory",
+        "path": "./.agents/plugins"
+      }
+    }
   }
 }
