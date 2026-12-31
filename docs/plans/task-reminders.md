@@ -1,9 +1,9 @@
 # Task reminders: Siri, Donetick and the calendar as one system
 
 **Status:** design agreed 2026-12-27 ([ADR 0008](../adr/0008-tasks-in-donetick-phone-via-nextcloud-list.md)).
-Build steps 2 to 4 (§6) are deployed: every dated Donetick task has a task event, and the
-capture list and Donetick are kept in step both ways. Step 5, the same for the shared House
-Tasks list, is written and tested against local servers but not yet deployed. Of the phone checks in §5 only the first was run up front; David chose on 2026-12-27 to
+Build steps 2 to 5 (§6) are deployed: every dated Donetick task has a task event, and both
+Reminders lists (the owner's capture list and the shared House Tasks list) are kept in step with
+Donetick both ways. Steps 6 and 7 are not started. Of the phone checks in §5 only the first was run up front; David chose on 2026-12-27 to
 skip the rest, so build steps 3 and 4 each end by confirming the one they depend on. Check 3 is
 still open. Owner: David.
 
@@ -362,11 +362,9 @@ Each step is useful on its own and can ship as its own PR.
    | The phone shows the swap | Not seen yet. The phone had not fetched the list in the three minutes after the deploy |
    | Checks 2, 5 and 6 | Not run |
 
-   One thing was not as expected. Three chores ("Clean the bathroom", "Clean the toilet", "vacuum
-   the bedroom floor") were in the "Chores" project by then, not "House Tasks", although all
-   seven were in "House Tasks" at noon. They were edited one by one between 12:11 and 12:13 PM.
-   Being dated and not house tasks, they got reminders on David's own list. Moving them back
-   into "House Tasks" takes them off it on the next run.
+   Three chores ("Clean the bathroom", "Clean the toilet", "vacuum the bedroom floor") were in
+   the "Chores" project by then, not "House Tasks". David moved them on purpose: they are his
+   own. Being dated and not house tasks, they got reminders on his own list, as intended.
 5. Move the House Tasks items into Donetick, then start the House Tasks mirror. The Donetick side
    is the "House Tasks" project: every task in it, dated or not, belongs on the Nextcloud House
    Tasks list and nowhere else.
@@ -390,10 +388,12 @@ Each step is useful on its own and can ship as its own PR.
      | A reminder added with no date | Becomes the owner's task, due that day | Becomes a house task and stays undated |
      | Alerts | A timed task alerts at its time | Never |
 
-   - **No alerts on the shared list.** Other people's phones read it, and the decisions in §1
-     give the family nothing new. A timed house task therefore alerts from its task event, on
-     the owner's calendar, where every other timed task's event is silent. This was not asked
-     of David; it is one line to turn round.
+   - **Alerts on the shared list are a switch**, `HOUSE_LIST_ALERTS`. As first deployed the list
+     was silent, because other people's phones read it, and a timed house task alerted the owner
+     from its task event instead. Asked on 2026-12-28, David chose alerts on the list: a timed
+     house task now alerts from its reminder on every phone that has the list, and its event is
+     silent like every other timed task's. Flipping the switch rewrites the reminders already
+     there; either way a timed task alerts once.
    - **A ticked house task leaves the list** on the next run unless it repeats, in which case it
      comes back with its next date. The list does not build up a history of ticked items from
      here on; Donetick has the history.
@@ -423,9 +423,21 @@ Each step is useful on its own and can ship as its own PR.
    | The capture list alongside | Pass. Unchanged, and no task appears on both lists |
    | Runs with nothing to do | Pass. Nothing written |
 
-   To check after deploy, on top of step 4's list: that david's app password can write to the
-   shared list under that name (a wrong name fails every run with an error and changes
-   nothing), and what the family's phones show when a ticked item disappears.
+   Deployed 2026-12-28, 11:09 PM Eastern, with the list still silent:
+
+   | Check | Result |
+   | --- | --- |
+   | The service starts with both lists on | Pass. 129 checks passed at start |
+   | The shared list is readable under that name | Pass. 21 reminders read, with the server's change times |
+   | House tasks on the real list | Pass. The four tasks in the project ("Clean tami's car", "Clean the kitchen", "mop the kitchen", "vacuum the living room") each got a reminder with its due date and no alert |
+   | The 21 ticked items | Pass. Still there, untouched |
+   | The capture list alongside | Pass. Its seven reminders unchanged |
+   | Runs after the first | Pass. Nothing written |
+   | What the family's phones show | Not seen |
+
+   The alert switch came after that deploy: 134 built-in checks (5 new), and a local run with
+   the switch on and then off moved the one alert of a timed house task from its event to its
+   reminder and back.
 6. Remove the "DoneTick" subscription and the n8n workflow with its app password.
 7. A runbook in `docs/kubernetes/`, and a heartbeat for the service.
 

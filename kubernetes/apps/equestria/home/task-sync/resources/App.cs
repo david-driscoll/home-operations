@@ -17,9 +17,10 @@
 //   - THE HOUSE LIST, both ways (build step 5): the shared House Tasks list.
 //     Same rules, a different set of tasks: every task in the Donetick
 //     project named by HOUSE_PROJECT, dated or not. A reminder added there
-//     becomes a house task. Its reminders never alert, because other
-//     people's phones read that list; a timed house task alerts from its
-//     task event instead. Off unless HOUSE_LIST_URI is set.
+//     becomes a house task. Other people's phones read that list, so its
+//     reminders alert only if HOUSE_LIST_ALERTS is on; otherwise a timed
+//     house task alerts the owner from its task event instead. Off unless
+//     HOUSE_LIST_URI is set.
 //
 // Every tick (TICK_SECONDS, a minute by default):
 //
@@ -139,8 +140,8 @@ static class Rules
   /// joins it without an alert.
   /// </summary>
   /// <param name="alertAtOwnTime">
-  /// True for a timed task whose reminder carries no alert of its own (a
-  /// house task: the shared list must not buzz the family's phones).
+  /// True for a timed task whose reminder carries no alert of its own: a
+  /// house task while the shared list is kept silent.
   /// </param>
   public static Placement Place(DateTime now, DateTime due, DateTime changed, bool workday, bool alertAtOwnTime = false)
   {
@@ -347,7 +348,7 @@ record Fields(string Title, string Notes, Due? Due)
 /// <param name="Repeat">The repeat rule set on the phone, verbatim, or null.</param>
 record Reminder(
   string FileName, string ETag, DateTimeOffset Modified, string Uid,
-  Fields Fields, bool Completed, string? Repeat, string? WrittenHash)
+  Fields Fields, bool Completed, string? Repeat, string? WrittenHash, bool Alerts = false)
 {
   /// <summary>The Donetick task this reminder mirrors. A capture has none: the phone chose its file name.</summary>
   public int? TaskId => Vtodo.TaskIdOf(FileName);
@@ -415,6 +416,7 @@ static partial class Vtodo
     Due? due = null;
     DateTimeOffset? lastModified = null;
     var completed = false;
+    var alerts = false;
 
     foreach (var raw in unfolded.Split('\n'))
     {
@@ -422,7 +424,11 @@ static partial class Vtodo
       var line = Line.Parse(raw);
       if (line.Name == "BEGIN")
       {
-        if (depth > 0) depth++;
+        if (depth > 0)
+        {
+          depth++;
+          if (line.Value.Trim().Equals("VALARM", StringComparison.OrdinalIgnoreCase)) alerts = true;
+        }
         else if (!found && line.Value.Equals("VTODO", StringComparison.OrdinalIgnoreCase)) { depth = 1; found = true; }
         continue;
       }
@@ -450,7 +456,7 @@ static partial class Vtodo
 
     return new Reminder(
       fileName, etag, serverModified ?? lastModified ?? DateTimeOffset.MinValue, uid,
-      Fields.Of(title, notes, due), completed || status == "COMPLETED", repeat, hash);
+      Fields.Of(title, notes, due), completed || status == "COMPLETED", repeat, hash, alerts);
   }
 
   static Due? ParseDue(Line line, TimeZoneInfo zone)
@@ -502,7 +508,7 @@ static partial class Vtodo
   /// else the phone attached to it (extra alerts, a flag, a priority) is not
   /// carried over when Donetick's side changes. A backlog task (only the
   /// house list shows those) has no due date. <paramref name="alert"/> is
-  /// false on the house list, which other people's phones read too.
+  /// false on a list that is kept silent.
   /// </summary>
   public static string Render(int taskId, Fields fields, string url, DateTime stampUtc, Func<DateTime, DateTime> toUtc, bool alert = true)
   {
@@ -560,7 +566,8 @@ static partial class Vtodo
 //   shows             active tasks, house tasks not   every house task, backlog too
 //   a new reminder    becomes the owner's task,       becomes a house task and
 //   with no date      due the day it is picked up     stays undated (backlog)
-//   alerts            a timed task alerts             never (other people's phones)
+//   alerts            a timed task alerts             only if HOUSE_LIST_ALERTS is on:
+//                                                     other people's phones read it
 // ---------------------------------------------------------------------------
 
 /// <summary>One open Donetick task, as far as a Reminders list is concerned.</summary>
@@ -619,13 +626,14 @@ static class Sync
   /// the two sides differ the phone wins only if it changed the reminder and
   /// did so after Donetick last changed the task. A tie goes to Donetick.
   /// </summary>
+  /// <param name="alerts">Whether a timed task's reminder on this list carries an alert.</param>
   /// <param name="unfinishedCaptures">Reminder UID to the task already made for it, from runs of this process.</param>
   /// <param name="handledCompletions"><see cref="CompletionKey"/> of ticks already passed to Donetick by this process.</param>
   public static List<SyncAction> Plan(
     IReadOnlyCollection<SyncTask> tasks, IReadOnlyCollection<Reminder> reminders,
     DateTimeOffset now, DateOnly today,
     IReadOnlyDictionary<string, int> unfinishedCaptures, IReadOnlySet<string> handledCompletions,
-    bool houseList = false)
+    bool houseList = false, bool alerts = true)
   {
     var actions = new List<SyncAction>();
     var byId = tasks.ToDictionary(task => task.Id);
@@ -667,7 +675,15 @@ static class Sync
           continue;
         }
 
-        if (reminder.Fields == task.Fields) continue;
+        if (reminder.Fields == task.Fields)
+        {
+          // In step, but a timed reminder alerts when this list should not, or
+          // the other way round: the list's setting changed after it was
+          // written. One the phone has edited is left for the rules below.
+          if (!reminder.EditedOnPhone && task.Fields.Due is { Time: not null } && reminder.Alerts != alerts)
+            actions.Add(new WriteReminder(id, task.Fields, reminder.ETag, alerts ? "this list alerts now" : "this list does not alert"));
+          continue;
+        }
 
         var title = reminder.Fields.Title != task.Fields.Title && reminder.Fields.Title.Length > 0 ? reminder.Fields.Title : null;
         var notes = reminder.Fields.Notes != task.Fields.Notes ? reminder.Fields.Notes : null;
@@ -718,7 +734,7 @@ static class Sync
 record AppConfig(
   string DonetickUrl, string DonetickToken, string DonetickPublicUrl,
   string NextcloudUrl, string? NextcloudHost, string NextcloudUsername, string NextcloudPassword,
-  string CalDavHome, string CalendarUri, string CalendarName, string? CaptureListUri, string? HouseListUri, string HouseProject,
+  string CalDavHome, string CalendarUri, string CalendarName, string? CaptureListUri, string? HouseListUri, bool HouseListAlerts, string HouseProject,
   string HomeAssistantUrl, string HomeAssistantToken, string WorkdayEntity, string[] DayOffEntities,
   TimeZoneInfo TimeZone, TimeSpan Tick, bool DryRun)
 {
@@ -748,6 +764,8 @@ record AppConfig(
       CaptureListUri: Optional("CAPTURE_LIST_URI"),
       // The shared House Tasks list, as the owner's account sees it. Unset, house tasks are on no list.
       HouseListUri: Optional("HOUSE_LIST_URI"),
+      // Off, a timed house task alerts the owner from its task event instead of everyone from the list.
+      HouseListAlerts: string.Equals(Optional("HOUSE_LIST_ALERTS"), "true", StringComparison.OrdinalIgnoreCase),
       HouseProject: Optional("HOUSE_PROJECT") ?? "House Tasks",
       HomeAssistantUrl: Required("HOMEASSISTANT_URL").TrimEnd('/'),
       HomeAssistantToken: Required("HOMEASSISTANT_TOKEN"),
@@ -1204,8 +1222,11 @@ sealed class ReminderList(AppConfig config, CalDav dav, string uri, string name,
   /// <summary>"capture list" or "house list", for the log and /status.</summary>
   public string Name => name;
 
-  /// <summary>The shared list: shows house tasks, dated or not, and never alerts.</summary>
+  /// <summary>The shared list: shows house tasks, dated or not.</summary>
   public bool House => house;
+
+  /// <summary>Whether a timed task's reminder on this list carries an alert.</summary>
+  public bool Alerts => !house || config.HouseListAlerts;
 
   // Both are lost on a restart, and that is safe. They only shorten the odds
   // on a half-finished step: a capture whose task was made but whose original
@@ -1263,7 +1284,8 @@ sealed class Reconciler(
   protected override async Task ExecuteAsync(CancellationToken stoppingToken)
   {
     logger.LogInformation("task-sync started: tick {Tick}s, zone {Zone}, calendar {Calendar}, capture list {List}, house list {House}{DryRun}",
-      config.Tick.TotalSeconds, config.TimeZone.Id, config.CalendarUri, config.CaptureListUri ?? "off", config.HouseListUri ?? "off",
+      config.Tick.TotalSeconds, config.TimeZone.Id, config.CalendarUri, config.CaptureListUri ?? "off",
+      config.HouseListUri is { } houseList ? $"{houseList} ({(config.HouseListAlerts ? "alerts" : "silent")})" : "off",
       config.DryRun ? ", DRY RUN" : "");
 
     using var timer = new PeriodicTimer(config.Tick);
@@ -1346,8 +1368,11 @@ sealed class Reconciler(
       var changed = task.Changed == DateTimeOffset.MinValue
         ? DateTime.MinValue
         : TimeZoneInfo.ConvertTime(task.Changed, config.TimeZone).DateTime;
-      // A house task's reminder carries no alert, so its event does the alerting.
-      var placement = Rules.Place(now, due, changed, workday, alertAtOwnTime: house is { } project && task.ProjectId == project);
+      // A timed task alerts once, from its reminder. A house task whose
+      // reminder is silent (or missing: no house list) alerts from its event.
+      var silentReminder = house is { } project && task.ProjectId == project
+        && !(config.HouseListUri is not null && config.HouseListAlerts);
+      var placement = Rules.Place(now, due, changed, workday, alertAtOwnTime: silentReminder);
 
       var url = TaskUrl(task.Id);
       var notes = PlainText.Of(task.Description);
@@ -1419,7 +1444,7 @@ sealed class Reconciler(
     var byId = tasks.ToDictionary(task => task.Id);
     var plan = Sync.Plan(
       [.. tasks.Select(task => ToSyncTask(task, house))], reminders, nowUtc, DateOnly.FromDateTime(now),
-      list.UnfinishedCaptures, list.HandledCompletions, houseList: list.House);
+      list.UnfinishedCaptures, list.HandledCompletions, houseList: list.House, alerts: list.Alerts);
 
     int captured = 0, completed = 0, edited = 0, written = 0, removed = 0, left = 0, failed = 0;
     foreach (var action in plan)
@@ -1545,7 +1570,7 @@ sealed class Reconciler(
   string TaskUrl(int id) => $"{config.DonetickPublicUrl}/chores/{id}";
 
   string Render(ReminderList list, int id, Fields fields) =>
-    Vtodo.Render(id, fields, TaskUrl(id), DateTime.UtcNow, ToUtc, alert: !list.House);
+    Vtodo.Render(id, fields, TaskUrl(id), DateTime.UtcNow, ToUtc, alert: list.Alerts);
 
   DateTimeOffset ToInstant(Due due) => new(ToUtc(due.ToDonetick()), TimeSpan.Zero);
 
@@ -1751,8 +1776,8 @@ static class SelfTest
       new(Vtodo.FileNameOf(id), "\"m\"", modified, $"task-{id}@task-sync", fields, completed, null, stamped ? fields.Hash : null);
     static Reminder Phone(string uid, Fields fields, DateTimeOffset modified, bool completed = false, string? repeat = null) =>
       new($"{uid}.ics", "\"p\"", modified, uid, fields, completed, repeat, null);
-    List<SyncAction> Plan(SyncTask[] tasks, Reminder[] list, Dictionary<string, int>? unfinished = null, HashSet<string>? ticks = null, bool house = false) =>
-      Sync.Plan(tasks, list, nowUtc, monday, unfinished ?? noCaptures, ticks ?? noTicks, house);
+    List<SyncAction> Plan(SyncTask[] tasks, Reminder[] list, Dictionary<string, int>? unfinished = null, HashSet<string>? ticks = null, bool house = false, bool alerts = true) =>
+      Sync.Plan(tasks, list, nowUtc, monday, unfinished ?? noCaptures, ticks ?? noTicks, house, alerts);
 
     var captured = Plan([], [Phone("A", F("Buy milk", null), earlier)]);
     Check("a capture becomes a task", captured is [Capture]);
@@ -1845,7 +1870,23 @@ static class SelfTest
     Check("the alert is not part of what makes a reminder edited",
       Vtodo.Parse(Vtodo.FileNameOf(12), "\"e\"", null, quietText, eastern) is { EditedOnPhone: false });
 
-    // A timed house task: the event alerts, because its reminder does not.
+    // Turning a list's alerts on or off reaches the reminders already written.
+    var dishes = new SyncTask(9, F("Do the dishes", new Due(monday, new TimeOnly(21, 0))), earlier, true);
+    var quietReminder = Mirror(9, dishes.Fields, later);
+    var loudReminder = quietReminder with { Alerts = true };
+    Check("a timed reminder written silent is rewritten once the list alerts",
+      Plan([dishes], [quietReminder], house: true, alerts: true) is [WriteReminder { TaskId: 9, Replacing: "\"m\"" }]);
+    Check("a timed reminder written with an alert is rewritten once the list is silent",
+      Plan([dishes], [loudReminder], house: true, alerts: false) is [WriteReminder { TaskId: 9 }]);
+    Check("a timed reminder that already matches the list is left alone",
+      Plan([dishes], [loudReminder], house: true, alerts: true) is [] && Plan([dishes], [quietReminder], house: true, alerts: false) is []);
+    Check("an untimed reminder has no alert to correct",
+      Plan([mop], [Mirror(7, mop.Fields, later)], house: true, alerts: true) is []);
+    Check("a reminder's alert is read back",
+      Vtodo.Parse(Vtodo.FileNameOf(12), "\"e\"", null, timedText, eastern) is { Alerts: true }
+        && Vtodo.Parse(Vtodo.FileNameOf(12), "\"e\"", null, quietText, eastern) is { Alerts: false });
+
+    // A timed house task on a silent list: the event alerts, because its reminder does not.
     var nine = At(4, 21, 0);
     Check("a timed house task's event alerts at its own time",
       Rules.Place(At(4, 12, 0), nine, longAgo, true, alertAtOwnTime: true) == new Placement(nine, true));
