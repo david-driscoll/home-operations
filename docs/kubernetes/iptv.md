@@ -786,7 +786,8 @@ was excluded is removed. Playlists are updated in place, so schedules keep
 pointing at them, and are deleted only when empty. When only a title's stream id
 changes, the Remote Stream is updated and keeps its Tunarr id.
 
-**A renumbered or rematched title keeps its Tunarr id too.** When TMDb
+**A renumbered or rematched title keeps its Tunarr id too**, apart from the
+known limits below. When TMDb
 renumbers an episode, matches a show to another entry or gives a movie its id,
 the Remote Stream that plays that stream id moves to the new identity and is
 updated in place, and leaves and joins playlists accordingly (two episodes can
@@ -794,10 +795,11 @@ swap numbers). It is removed only if the new identity is local or excluded. If
 two Remote Streams end up as one title, or one title takes over the number of
 another whose stream has left, one of the two is deleted. When TMDb stops
 listing a dated episode and lists another file under its number, the first one
-goes back to being numbered by its date, and both keep their Tunarr ids.
+goes back to being numbered by its date, and both keep their Tunarr ids (but
+see the third known limit).
 
-**A failed TMDb lookup removes nothing**, apart from the second known limit
-below. The title is still in the catalog,
+**A failed TMDb lookup removes nothing**, apart from the second and third known
+limits below. The title is still in the catalog,
 only without its metadata, runtime or TMDb id. If it is already in Tunarr it
 keeps its Tunarr id, its place in the playlists and what was last sent, and only
 its address is updated. vodlib recognises it by its stream id, or by the TMDb id
@@ -814,15 +816,22 @@ moves from its date to TMDb's number.
 means TMDb is failing. A dated episode (a talk show) is also recognised by its
 show and air date, so it survives a new stream id even without its number.
 
-**Two known limits, accepted and not handled.** In both, the Remote Stream is
-deleted and a new one made with a new Tunarr id, so a channel that scheduled the
-title shows dead air in that slot until its schedule is rebuilt.
+**Three known limits, accepted and not handled.** In the first two, the Remote
+Stream is deleted and a new one made with a new Tunarr id, so a channel that
+scheduled the title shows dead air in that slot until its schedule is rebuilt.
 
 - A title's stream id and identity (its number, show match or TMDb id) change on
   the same pass. A dated episode whose number alone changes with it is not
   affected: its show and air date still find it.
 - A numbered file is replaced by a dated-only file while a TMDb lookup is
   failing.
+- vodlib has merged two provider listings into one show, one listing's TMDb
+  lookup fails, and on the same pass TMDb renumbers an episode of the other
+  listing onto a number a file of the first held. The other file takes over
+  that file's Remote Stream and Tunarr id, and its own Remote Stream is deleted.
+  The displaced file comes back with a new Tunarr id on the next good pass. A
+  channel that scheduled either can play the wrong episode or show dead air
+  until its schedule is rebuilt.
 
 **An interrupted run** can leave a Remote Stream that Tunarr stored but never
 confirmed. The next run looks for it by the address that was sent, even if its
