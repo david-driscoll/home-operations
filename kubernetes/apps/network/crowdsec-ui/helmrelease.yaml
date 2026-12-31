@@ -125,7 +125,7 @@ spec:
               # old, single-maintainer, and ships multiple releases per week;
               # a floating tag would mean unreviewed code in a console that can
               # issue and revoke bans. Renovate proposes bumps.
-              tag: 2026.12.16@sha256:6c73dd904caed12fa930e6beb06a04abf8d9b1811207a3c1477c5feeb99eabf9
+              tag: 2026.12.17@sha256:e9b14b374bff2ca652b4966660a0103932968abbada46fdc72eac3dd06819007
               pullPolicy: IfNotPresent
             envFrom:
               - secretRef:
