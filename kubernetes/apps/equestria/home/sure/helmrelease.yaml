@@ -165,6 +165,7 @@ spec:
         # 2026-10-18. Sidekiq's queues and the Rails cache both live here.
         # Setting the key in `extraEnv` is also what tells the chart not to
         # compute a REDIS_URL -- or demand a `redis-password` key -- of its own.
+        # Web sessions live here too (./resources/session_store.rb).
         REDIS_URL: "redis://valkey.database.svc.cluster.local:6379/13"
 
         # ---- Active Storage -> Garage -------------------------------------
@@ -269,6 +270,20 @@ spec:
       # Postgres password rotates, and when <app>-oidc first appears.
       podAnnotations:
         reloader.stakater.com/auto: "true"
+      # ./resources/session_store.rb: the Rails session lives in Valkey rather
+      # than the cookie, which Sure's OIDC ID token overflows (sign-in 500s).
+      # Web only: the worker and the migrate Job boot Rails but serve no
+      # sessions. subPath adds one file beside the image's own initializers;
+      # `zz_` makes it load after them.
+      extraVolumes:
+        - name: session-store
+          configMap:
+            name: sure-session-store
+      extraVolumeMounts:
+        - name: session-store
+          mountPath: /rails/config/initializers/zz_estate_session_store.rb
+          subPath: session_store.rb
+          readOnly: true
       resources:
         requests:
           cpu: 100m

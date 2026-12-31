@@ -25,7 +25,7 @@
 #   10  postiz
 #   11  tracearr
 #   12  outline
-#   13  sure         Sidekiq + Rails cache
+#   13  sure         Sidekiq + Rails cache + web sessions
 #   14  renovate     lookup cache      (coder/renovate/renovatejob.yaml)
 #   15  paperless    Celery broker
 #   16  readmeabook  Bull queues
