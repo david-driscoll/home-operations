@@ -11,21 +11,28 @@ engines:
     disabled: false
   - name: hackernews
     disabled: false
-  - name: reddit
-    disabled: false
   - name: crossref
     disabled: false
   - name: free software directory
     disabled: false
+
+general:
+  # Required by the wikipedia, wikidata and openstreetmap engines, which send it
+  # to those services. The public repo URL, so the instance stays private.
+  contact_url: https://github.com/david-driscoll/home-operations
 
 # Minimal SearXNG settings.yml
 # Replace or extend with a production-ready configuration from https://docs.searxng.org/
 server:
   bind_address: 0.0.0.0
   port: 8080
+  # Upstream defaults to GET, which puts queries in access logs.
+  method: POST
 
 # Example placeholders
 search:
+  # Upstream defaults to duckduckgo, which sends typed text off-site.
+  autocomplete: ""
   timeout: 10
   image_proxy: true
   base_url: https://searxng.${ROOT_DOMAIN}

@@ -204,6 +204,10 @@ spec:
       #   * slapdtest/certs -- python-ldap's test CA (mealie).
       #   * azure-storage-common Resources.php -- the Azure Storage emulator's
       #     published devstoreaccount1 key (nextcloud).
+      #   * /etc/ssl/nginx.key (read 2026-12-30) -- upstream's published TLS key,
+      #     baked into the openspeedtest/latest image (`COPY /files/nginx.key
+      #     /etc/ssl/` in its history). Only the image's 3001 TLS listener
+      #     uses it, and our Service does not expose that: we route 3000 only.
       # Skipping these files does not hide vulnerabilities: language packages
       # are detected from their metadata (dist-info, gemspecs, composer
       # lockfiles), not from these sources or fixtures. Globs are doublestar.
@@ -211,7 +215,7 @@ spec:
       # ONE comma-separated string with NO spaces: the operator hands it to
       # each scan job verbatim as TRIVY_SKIP_FILES / TRIVY_SKIP_DIRS, and a
       # space after a comma would become part of the next pattern.
-      skipFiles: "/etc/ssl/private/ssl-cert-snakeoil.key,**/site-packages/yt_dlp/extractor/shahid.py,**/site-packages/yt_dlp/extractor/__pycache__/shahid.*.pyc,**/site-packages/autobahn/wamp/cryptosign.py,**/site-packages/autobahn/wamp/__pycache__/cryptosign.*.pyc,**/azure-storage-common/src/Common/Internal/Resources.php"
+      skipFiles: "/etc/ssl/private/ssl-cert-snakeoil.key,**/site-packages/yt_dlp/extractor/shahid.py,**/site-packages/yt_dlp/extractor/__pycache__/shahid.*.pyc,**/site-packages/autobahn/wamp/cryptosign.py,**/site-packages/autobahn/wamp/__pycache__/cryptosign.*.pyc,**/azure-storage-common/src/Common/Internal/Resources.php,/etc/ssl/nginx.key"
       skipDirs: "**/gems/*/spec,**/site-packages/slapdtest/certs"
 
       # Telemetry OFF for every scan job: mounted into each job and passed

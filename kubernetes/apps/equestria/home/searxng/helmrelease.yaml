@@ -48,7 +48,7 @@ spec:
           *app :
             image:
               repository: searxng/searxng
-              tag: 2026.3.25-541c6c3cb@sha256:0ae88cc7056eddde1f02df272f39f6fb2884640ed7af428c5b0a6b9c3d5bb918
+              tag: 2026.12.29-66aa12c6f@sha256:98cd9865379b7e9140baffe5f2f6682a707ace5360c1f8dc4b47ae94f3790fa8
               pullPolicy: IfNotPresent
             envFrom:
               - secretRef:
