@@ -1,5 +1,6 @@
 // Tests of vodlib's pure planning: what Tunarr should hold, what to change there, and what an
-// exclusion does to the library. No network and no database. Run with ./run.sh.
+// exclusion does to the library; and the recovery of unconfirmed programs, against a fake Tunarr.
+// No network and no database. Run with ./run.sh.
 using Microsoft.Extensions.Logging.Abstractions;
 
 var failures = 0;
@@ -63,7 +64,7 @@ Check("franchise in release order", franchises.Single(l => l.Key == "collection:
 Check("franchise needs two to be made", franchises.Single(l => l.Key == "collection:6") is { MinToCreate: 2, Members.Count: 1 });
 
 // ---- changes ----
-var stored = content.Programs.Values.ToDictionary(p => p.Key, p => new StoredProgram("id-" + p.Key, p.Hash));
+var stored = content.Programs.Values.ToDictionary(p => p.Key, p => new StoredProgram("id-" + p.Key, p.Hash, p));
 var same = TunarrPlanner.DiffPrograms(content.Programs, stored);
 Check("nothing to do in a steady state", same.Create.Count + same.Update.Count + same.Delete.Count == 0);
 
@@ -87,6 +88,105 @@ Check("an emptied playlist is deleted", emptied.Delete.SequenceEqual(["season:10
 var oneLeft = TunarrPlanner.DiffLists([franchises.Single(l => l.Key == "collection:5") with { Members = ["movie:10"] }], content.Programs, stored,
   new Dictionary<string, StoredList> { ["collection:5"] = storedLists["collection:5"] });
 Check("a franchise down to one film is updated in place, not deleted", oneLeft.Delete.Count == 0 && oneLeft.Update.Single().ShowId == "show-collection:5");
+
+// ---- a failed TMDb lookup: the title is in the catalog without its metadata ----
+// What the catalog says of a movie, a show or an episode whose lookup failed: the provider's name, no runtime.
+TunarrFilm NoMeta(TunarrFilm f, int? providerId, int? last = null) =>
+  f with { TmdbId = providerId, Title = "provider name", ReleaseDate = null, Runtime = null, Known = false, LastTmdbId = last };
+TunarrEpisode NoSeason(TunarrEpisode e) => e with { Name = null, Runtime = null, Known = false };
+TunarrEpisode NoShow(TunarrEpisode e, int providerId, int? last = null) =>
+  NoSeason(e) with { TmdbId = providerId, Show = "provider name", Year = null, ShowKnown = false, LastTmdbId = last };
+
+// Runs a pass against what is stored: "" when Tunarr is left exactly as it is, else what would change.
+string Changes(IReadOnlyList<TunarrFilm> f, IReadOnlyList<TunarrEpisode> e, LocalTitles? l = null, Exclusions? x = null)
+{
+  var next = TunarrPlanner.Build(cfg, f, e, l ?? local, x ?? excluded, stored, storedLists);
+  var p = TunarrPlanner.DiffPrograms(next.Programs, stored);
+  var after = stored.Where(s => !p.Delete.Contains(s.Key)).ToDictionary();
+  var ls = TunarrPlanner.DiffLists(next.Lists.Concat(TunarrPlanner.Franchises(next.Films, collections)).ToList(), next.Programs, after, storedLists);
+  return string.Join(" ", p.Create.Select(i => "+" + i.Key).Concat(p.Update.Select(i => "~" + i.Key)).Concat(p.Delete.Select(k => "-" + k))
+    .Concat(ls.Create.Select(i => "+" + i.Key)).Concat(ls.Update.Select(i => "~" + i.Key)).Concat(ls.Delete.Select(k => "-" + k)));
+}
+Check("the comparison itself is quiet in a steady state", Changes(films, episodes) == "");
+Check("failed movie lookup, provider has the id: nothing changes", Changes(films.Select(f => NoMeta(f, f.TmdbId)).ToList(), episodes) == "");
+Check("failed movie lookup, no id: found by its stream", Changes(films.Select(f => NoMeta(f, null)).Where(f => f.StreamId != 3).ToList(), episodes) == "");
+Check("failed movie lookup, provider's id is another: found by its stream", Changes(films.Select(f => f.StreamId == 2 ? NoMeta(f, 999) : f).ToList(), episodes) == "");
+Check("failed movie lookup and a new stream id: found by its last TMDb id, address updated",
+  Changes(films.Select(f => f.StreamId == 2 ? NoMeta(f, null, last: 11) with { StreamId = 92 } : f).ToList(), episodes) == "~movie:11");
+Check("one of a movie's two listings failing changes nothing", Changes(films.Select(f => f.StreamId == 6 ? NoMeta(f, null) : f).ToList(), episodes) == "");
+Check("a movie TMDb now has no runtime for keeps its length", Changes(films.Select(f => f.StreamId == 2 ? f with { Runtime = null } : f).ToList(), episodes) == "");
+
+Check("failed show lookup, provider has the id: nothing changes", Changes(films, episodes.Select(e => NoShow(e, e.TmdbId)).ToList()) == "");
+Check("failed show lookup, no id: found by its streams", Changes(films, episodes.Where(e => e.TmdbId is not (102 or 103)).Select(e => NoShow(e, 0)).ToList()) == "");
+Check("failed show lookup and a new stream id: found by the show's last TMDb id",
+  Changes(films, episodes.Select(e => e.EpisodeId == 601 ? NoShow(e, 0, last: 104) with { EpisodeId = 991 } : e).ToList()) == "~series:104:1:1");
+Check("failed season lookup: nothing changes, estimates included",
+  Changes(films, episodes.Select(e => e is { TmdbId: 100, Season: 1 } ? NoSeason(e) : e).ToList()) == "");
+Check("everything failing at once: nothing changes",
+  Changes(films.Select(f => NoMeta(f, null, f.TmdbId)).ToList(), episodes.Select(e => NoShow(e, 0, e.TmdbId)).ToList()) == "");
+
+// A dated episode is numbered from its season's air dates, so without them its number changes too.
+Check("failed season lookup of a dated episode: found by its stream",
+  Changes(films, episodes.Select(e => e.EpisodeId == 202 ? NoSeason(e) with { Season = 2001, Episode = 105 } : e).ToList()) == "");
+Check("failed show lookup of a dated episode: found by its stream",
+  Changes(films, episodes.Select(e => e.TmdbId == 100 ? NoShow(e, 0) with { Season = 2001, Episode = e.EpisodeId } : e).ToList()) == "");
+
+Check("without metadata, what left is still deleted",
+  Changes(films.Where(f => f.StreamId != 2).Select(f => NoMeta(f, null)).ToList(), episodes.Where(e => e.TmdbId != 104).Select(e => NoShow(e, 0)).ToList())
+    is var left && left.Contains("-movie:11") && left.Contains("-series:104:1:1") && left.Contains("-season:104:1") && !left.Contains("-movie:10") && !left.Contains("-series:100"));
+var noMetaFilms = films.Select(f => NoMeta(f, null)).ToList();
+var noMetaEpisodes = episodes.Select(e => NoShow(e, 0)).ToList();
+Check("without metadata, what became local is still deleted",
+  Changes(noMetaFilms, noMetaEpisodes, l: new LocalTitles(new HashSet<int> { 11 }, new HashSet<int> { 105 }))
+    is var nowLocal && nowLocal.Contains("-movie:11") && nowLocal.Contains("-series:105:1:1") && nowLocal.Contains("-season:105:1") && !nowLocal.Contains("-movie:10"));
+Check("without metadata, what was excluded is still deleted",
+  Changes(noMetaFilms, noMetaEpisodes, x: new Exclusions(new HashSet<int> { 11 }, new HashSet<int> { 105 }))
+    is var nowExcluded && nowExcluded.Contains("-movie:11") && nowExcluded.Contains("-series:105:1:1") && !nowExcluded.Contains("-movie:10"));
+Check("a title that was never sent is not made from no metadata",
+  !Changes([.. films, NoMeta(Film(50, 50, "New", null), 50)], [.. episodes, NoShow(Ep(951, 150, 1, 1, 30), 150)]).Contains('+'));
+var twoPasses = TunarrPlanner.Build(cfg, noMetaFilms, noMetaEpisodes, local, excluded, stored, storedLists);
+Check("the kept titles are counted", twoPasses.Counts is { KeptWithoutMetadata: 10, LeftOutNoRuntime: > 0 } && twoPasses.Programs.Count == stored.Count);
+
+// ---- creations that were never confirmed, against a fake Tunarr ----
+// The rows as the database would hold them, and one run: recover, then compare, then write.
+async Task<(Dictionary<string, StoredProgram> Rows, FakeTunarr Tunarr)> Interrupted(
+  Dictionary<string, StoredProgram> rows, FakeTunarr tunarr, IReadOnlyList<TunarrFilm> f)
+{
+  var programs = rows.ToDictionary();
+  await TunarrRecovery.AdoptProgramsAsync(programs, tunarr.PageAsync, FakeTunarr.PageSize,
+    (key, program) => { rows[key] = program; return Task.CompletedTask; }, key => { rows.Remove(key); return Task.CompletedTask; });
+  Check("  the rows and the run agree after recovery", rows.Count == programs.Count && rows.All(r => programs[r.Key] == r.Value));
+  var next = TunarrPlanner.Build(cfg, f, [], nothingLocal, Exclusions.None, programs);
+  var changes = TunarrPlanner.DiffPrograms(next.Programs, programs);
+  foreach (var key in changes.Delete) { tunarr.Streams.Remove(programs[key].ProgramId); rows.Remove(key); }
+  foreach (var p in changes.Update) { tunarr.Streams[programs[p.Key].ProgramId] = p.StreamUrl; rows[p.Key] = new StoredProgram(programs[p.Key].ProgramId, p.Hash, p); }
+  foreach (var p in changes.Create) { var id = $"new-{p.Key}"; tunarr.Streams[id] = p.StreamUrl; rows[p.Key] = new StoredProgram(id, p.Hash, p); }
+  return (rows, tunarr);
+}
+var beta = content.Programs["movie:10"];
+var alpha = content.Programs["movie:11"];
+Dictionary<string, StoredProgram> Pending() => new() { ["movie:10"] = stored["movie:10"], ["movie:11"] = new StoredProgram("", null, alpha) };
+// More than a page of streams somebody else made, so the one looked for is not on the first.
+FakeTunarr Tunarr(bool madeAlpha)
+{
+  var t = new FakeTunarr();
+  for (var i = 0; i < 5; i++) t.Streams[$"theirs-{i}"] = $"http://elsewhere.test/{i}";
+  t.Streams["id-movie:10"] = beta.StreamUrl;
+  if (madeAlpha) t.Streams["made"] = alpha.StreamUrl;
+  return t;
+}
+
+var (rows1, tunarr1) = await Interrupted(Pending(), Tunarr(true), films.Where(f => f.StreamId is 1 or 2 or 6).ToList());
+Check("unconfirmed and still wanted: adopted, not made twice", rows1["movie:11"].ProgramId == "made" && tunarr1.Streams.Count == 7);
+var (rows2, tunarr2) = await Interrupted(Pending(), Tunarr(true), films.Where(f => f.StreamId is 1 or 6).ToList());
+Check("unconfirmed and no longer wanted: deleted in Tunarr, then forgotten", !rows2.ContainsKey("movie:11") && !tunarr2.Streams.ContainsKey("made") && tunarr2.Streams.Count == 6);
+var (rows3, tunarr3) = await Interrupted(Pending(), Tunarr(true), films.Where(f => f.StreamId is 1 or 2 or 6).Select(f => f.StreamId == 2 ? f with { StreamId = 92 } : f).ToList());
+Check("unconfirmed and its address changed: the same stream, updated, no duplicate",
+  rows3["movie:11"].ProgramId == "made" && tunarr3.Streams["made"].EndsWith("/92.mkv") && tunarr3.Streams.Count == 7);
+var (rows4, tunarr4) = await Interrupted(Pending(), Tunarr(false), films.Where(f => f.StreamId is 1 or 2 or 6).ToList());
+Check("never made: made now", rows4["movie:11"].ProgramId == "new-movie:11" && tunarr4.Streams.Count == 7);
+var (rows5, tunarr5) = await Interrupted(Pending(), Tunarr(false), films.Where(f => f.StreamId is 1 or 6).ToList());
+Check("never made and no longer wanted: only the row goes", !rows5.ContainsKey("movie:11") && tunarr5.Streams.Count == 6);
 
 // ---- exclusions and the hold-back guard ----
 string Strm(string folder, string name) => $"{folder}/{name} - 1080p.strm";
@@ -139,3 +239,12 @@ Check("and plans it again once the row is gone", LibraryPlanner.Plan(cfg, view, 
 Directory.Delete(work, true);
 Console.WriteLine(failures == 0 ? "all passed" : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;
+
+/// <summary>Tunarr's remote programs, as far as recovery reads them: id to address, listed in pages.</summary>
+sealed class FakeTunarr
+{
+  public const int PageSize = 3;
+  public Dictionary<string, string> Streams { get; } = [];
+  public Task<TunarrPage> PageAsync(int page) => Task.FromResult(new TunarrPage(Streams.Count,
+    Streams.Skip((page - 1) * PageSize).Take(PageSize).Select(s => new TunarrRemote(s.Key, s.Value)).ToList()));
+}

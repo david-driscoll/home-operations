@@ -533,7 +533,7 @@ too.
 | `tmdb_cache` | TMDb answer |
 | `vod_unmatched` | title left out, for review |
 | `vod_exclude` | movie or show you do not want from VOD (see *Excluding a title*) |
-| `vod_tunarr_program` | Remote Stream made in Tunarr: its id there and a hash of what was sent |
+| `vod_tunarr_program` | Remote Stream made in Tunarr: its id there, what was last sent (`sent`) and a hash of it. An empty id: sent, not confirmed |
 | `vod_tunarr_playlist` | Tunarr playlist (custom show): its id there, name and member hash |
 | `vod_tunarr_collection` | movie's TMDb collection, asked again after about 30 days |
 | `vod_tunarr_local` | movie or series: how many Jellyfin held at the last Tunarr sync |
@@ -767,7 +767,8 @@ not on disk. It sends the IPTV provider nothing.
 - **Excluded titles** (`vod_exclude`, see *Excluding a title*).
 - **No length**: Tunarr needs one up front. An episode without a TMDb runtime
   takes the longest one in its season, else in its show. A show with none at
-  all is left out, and so is a movie with none.
+  all is left out, and so is a movie with none. One already in Tunarr keeps the
+  length it had.
 
 **Playlists** (Tunarr's custom shows):
 
@@ -784,6 +785,20 @@ and sends only the differences. A title that left the catalog, became local or
 was excluded is removed. Playlists are updated in place, so schedules keep
 pointing at them, and are deleted only when empty. When a title's stream id
 changes, the Remote Stream is updated and keeps its Tunarr id.
+
+**A failed TMDb lookup removes nothing.** The title is still in the catalog,
+only without its metadata, runtime or TMDb id. If it is already in Tunarr it
+keeps its Tunarr id, its place in the playlists and what was last sent, and only
+its address is updated. vodlib recognises it by its stream id, or by the TMDb id
+`vod_item` has for it. It is still removed if it leaves the catalog, becomes
+local or is excluded. A title that is not in Tunarr yet waits for its metadata.
+`keptWithoutMetadata` in `GET /status` counts the kept titles; a high number
+means TMDb is failing. The one gap: a dated episode (a talk show) that gets a new
+stream id while its show's or season's lookup fails is taken for a new one.
+
+**An interrupted run** can leave a Remote Stream that Tunarr stored but never
+confirmed. The next run looks for it by the address that was sent, even if its
+title has since left or moved, and then updates or deletes it as usual.
 
 **Nothing is changed** when Jellyfin cannot be read, a library is missing or
 empty, a library holds vodlib's own files, or Jellyfin holds under half as many
