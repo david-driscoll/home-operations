@@ -783,7 +783,7 @@ Episodes are titled `Show S01E02 - Name`, because the guide shows only the title
 **Each run** compares the catalog with what vodlib recorded (`vod_tunarr_*`)
 and sends only the differences. A title that left the catalog, became local or
 was excluded is removed. Playlists are updated in place, so schedules keep
-pointing at them, and are deleted only when empty. When a title's stream id
+pointing at them, and are deleted only when empty. When only a title's stream id
 changes, the Remote Stream is updated and keeps its Tunarr id.
 
 **A renumbered or rematched title keeps its Tunarr id too.** When TMDb
@@ -796,7 +796,8 @@ another whose stream has left, one of the two is deleted. When TMDb stops
 listing a dated episode and lists another file under its number, the first one
 goes back to being numbered by its date, and both keep their Tunarr ids.
 
-**A failed TMDb lookup removes nothing.** The title is still in the catalog,
+**A failed TMDb lookup removes nothing**, apart from the second known limit
+below. The title is still in the catalog,
 only without its metadata, runtime or TMDb id. If it is already in Tunarr it
 keeps its Tunarr id, its place in the playlists and what was last sent, and only
 its address is updated. vodlib recognises it by its stream id, or by the TMDb id
@@ -805,8 +806,16 @@ local or is excluded. A title that is not in Tunarr yet waits for its metadata.
 `keptWithoutMetadata` in `GET /status` counts the kept titles; a high number
 means TMDb is failing. A dated episode (a talk show) is also recognised by its
 show and air date, so it survives a new stream id even without its number.
-A title whose stream id and identity (other than a dated episode's number)
-change in the same pass cannot be recognised and is replaced.
+
+**Two known limits, accepted and not handled.** In both, the Remote Stream is
+deleted and a new one made with a new Tunarr id, so a channel that scheduled the
+title shows dead air in that slot until its schedule is rebuilt.
+
+- A title's stream id and identity (its number, show match or TMDb id) change on
+  the same pass. A dated episode whose number alone changes with it is not
+  affected: its show and air date still find it.
+- A numbered file is replaced by a dated-only file while a TMDb lookup is
+  failing.
 
 **An interrupted run** can leave a Remote Stream that Tunarr stored but never
 confirmed. The next run looks for it by the address that was sent, even if its
