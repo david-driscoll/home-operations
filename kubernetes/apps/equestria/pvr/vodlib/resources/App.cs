@@ -3477,9 +3477,10 @@ public sealed record TunarrFilm(
 /// <param name="Known">False: no TMDb record of this episode; its season's lookup failed, or TMDb does not list it.</param>
 /// <param name="ShowKnown">False: no TMDb record of the show, so this pass's lookup failed.</param>
 /// <param name="LastTmdbId">The TMDb id an earlier pass matched the show to (vod_item); used while not ShowKnown.</param>
+/// <param name="AirDate">A dated episode's (yyyy-MM-dd), from the provider's listing: there with or without TMDb.</param>
 public sealed record TunarrEpisode(
   int EpisodeId, int TmdbId, string Show, int? Year, int Season, int Episode, string? Name, string? Overview,
-  string? ImagePath, int? Runtime, string Ext, bool Known = true, bool ShowKnown = true, int? LastTmdbId = null);
+  string? ImagePath, int? Runtime, string Ext, bool Known = true, bool ShowKnown = true, int? LastTmdbId = null, string? AirDate = null);
 
 /// <summary>TMDb's franchise of a movie.</summary>
 public sealed record FilmCollection(int Id, string Name);
@@ -3490,11 +3491,12 @@ public sealed record LocalTitles(IReadOnlySet<int> Movies, IReadOnlySet<int> Ser
 /// <summary>What Tunarr should hold for one movie or episode. StreamUrl is xcproxy's, which redirects to the provider.</summary>
 /// <param name="FilmTitle">A movie's title without the year, and with ReleaseDate its place in the movie playlists.</param>
 /// <param name="Known">It was made from TMDb's record of this very movie or episode.</param>
+/// <param name="AirDate">A dated episode's: finds it again when its stream id and its numbering have both changed.</param>
 public sealed record TunarrProgram(string Key, string Title, string? Description, string? ThumbnailUrl, string StreamUrl, long DurationMs,
-  string? FilmTitle = null, string? ReleaseDate = null, bool Known = true)
+  string? FilmTitle = null, string? ReleaseDate = null, bool Known = true, string? AirDate = null)
 {
   [JsonIgnore]
-  public string Hash => LibraryWriter.Sha256($"{Title}\n{Description}\n{ThumbnailUrl}\n{StreamUrl}\n{DurationMs}\n{FilmTitle}\n{ReleaseDate}\n{Known}");
+  public string Hash => LibraryWriter.Sha256($"{Title}\n{Description}\n{ThumbnailUrl}\n{StreamUrl}\n{DurationMs}\n{FilmTitle}\n{ReleaseDate}\n{Known}\n{AirDate}");
 }
 
 /// <summary>A Tunarr playlist (a "custom show" in its API).</summary>
@@ -3514,7 +3516,11 @@ public sealed record TunarrContent(
   IReadOnlyList<TunarrList> Lists,
   /// <summary>The movies that are sent and have a TMDb id, for the franchise playlists.</summary>
   IReadOnlyList<(string Key, int TmdbId, string Title, string? ReleaseDate)> Films,
-  TunarrContentCounts Counts);
+  TunarrContentCounts Counts,
+  /// <summary>The stored programs under the keys their titles have now: what Programs is compared with.</summary>
+  Dictionary<string, StoredProgram> Stored,
+  /// <summary>How the rows of vod_tunarr_program have to be renamed to match Stored.</summary>
+  IReadOnlyList<ProgramMove> Moves);
 
 /// <summary>A program vodlib made. ProgramId is empty while its POST has not been confirmed.</summary>
 /// <param name="Sent">What was last sent: its address finds an unconfirmed one again, and the rest stands in for metadata TMDb fails to give.</param>
@@ -3522,6 +3528,9 @@ public sealed record StoredProgram(string ProgramId, string? Hash, TunarrProgram
 
 /// <summary>A playlist vodlib made. ShowId is empty while its POST has not been confirmed.</summary>
 public sealed record StoredList(string ShowId, string Name, string? Hash, int Members);
+
+/// <summary>A stored program's row changing its key. It keeps its Tunarr id.</summary>
+public sealed record ProgramMove(string From, string To);
 
 public sealed record ProgramChanges(IReadOnlyList<TunarrProgram> Create, IReadOnlyList<TunarrProgram> Update, IReadOnlyList<string> Delete, int Unchanged);
 
@@ -3535,11 +3544,16 @@ public static class TunarrPlanner
   const string ImageBase = "https://image.tmdb.org/t/p/w500";
   /// <summary>Stands in for the Xtream login in the stream address; xcproxy ignores both.</summary>
   const string Login = "vodlib/vodlib";
+  /// <summary>Key prefix of a stored program whose key another one took over: nothing wants it, so it is deleted.</summary>
+  const string Gone = "gone:";
 
   /// <summary>
+  /// A stored program belongs to its stream: when TMDb renumbers or rematches a title, or gives a
+  /// movie its id, the program moves to the new key (see <see cref="Rekey"/>) and is updated there.
   /// A failed TMDb lookup leaves a title in the catalog without its metadata, and sometimes without
   /// its id or its final numbering. Such a title has not left: if it is in Tunarr already it keeps
-  /// its key and what was last sent (<paramref name="stored"/>), found by its stream or its last id.
+  /// its key and what was last sent (<paramref name="stored"/>), found by its stream, its last id,
+  /// or for a dated episode its show and air date.
   /// </summary>
   public static TunarrContent Build(VodLibConfiguration cfg, IReadOnlyList<TunarrFilm> films, IReadOnlyList<TunarrEpisode> episodes,
     LocalTitles local, Exclusions excluded, IReadOnlyDictionary<string, StoredProgram>? stored = null, IReadOnlyDictionary<string, StoredList>? storedLists = null)
@@ -3549,10 +3563,17 @@ public static class TunarrPlanner
     var sent = new List<(string Key, int? TmdbId, string Title, string? ReleaseDate)>();
     int estimated = 0, leftOut = 0, localMovies = 0, excludedMovies = 0, localShows = 0, excludedShows = 0, shows = 0, seasons = 0, episodeCount = 0, kept = 0;
 
-    TunarrProgram? Before(string key) => stored?.GetValueOrDefault(key)?.Sent;
+    stored ??= new Dictionary<string, StoredProgram>();
+    var catalog = films.Select(f => $"movie/{f.StreamId}").Concat(episodes.Select(e => $"series/{e.EpisodeId}")).ToHashSet(StringComparer.Ordinal);
     var byStream = new Dictionary<string, string>(StringComparer.Ordinal);
-    foreach (var (key, s) in (stored ?? new Dictionary<string, StoredProgram>()).OrderBy(s => s.Key, StringComparer.Ordinal))
-      if (s.Sent is { } p) byStream.TryAdd(StreamOf(p.StreamUrl), key);
+    // Dated episodes whose stream is gone: their replacement is recognised by show and air date.
+    var byAirDate = new Dictionary<(int Show, string AirDate), string>();
+    foreach (var (key, s) in stored.OrderBy(s => s.Key, StringComparer.Ordinal))
+    {
+      if (s.Sent is not { } p || key.StartsWith(Gone, StringComparison.Ordinal)) continue;
+      byStream.TryAdd(StreamOf(p.StreamUrl), key);
+      if (p.AirDate is { } aired && !catalog.Contains(StreamOf(p.StreamUrl)) && ShowOf(key) is { } show) byAirDate.TryAdd((show, aired), key);
+    }
 
     string FilmKey(TunarrFilm f)
     {
@@ -3562,7 +3583,23 @@ public static class TunarrPlanner
 
     // Catalog entries of one movie (two provider listings) are one program: the best of them.
     int Rank(TunarrFilm f) => Titles.Rank(f.Quality, cfg.PreferredQualities) * 100 + Titles.Rank(f.Source, cfg.PreferredSources);
-    foreach (var group in films.GroupBy(FilmKey).OrderBy(g => g.Key, StringComparer.Ordinal))
+    // Which key each catalog entry has now.
+    var movieGroups = films.GroupBy(FilmKey).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+    var placed = episodes.Select(Place).Where(e => e.TmdbId > 0).ToList();
+    var keyOfStream = new Dictionary<string, string>(StringComparer.Ordinal);
+    foreach (var group in movieGroups)
+      foreach (var f in group) keyOfStream[$"movie/{f.StreamId}"] = group.Key;
+    var keyOfAirDate = new Dictionary<(int Show, string AirDate), string>();
+    foreach (var e in placed.OrderBy(e => e.EpisodeId))
+    {
+      var key = $"series:{e.TmdbId}:{e.Season}:{e.Episode}";
+      keyOfStream[$"series/{e.EpisodeId}"] = key;
+      if (e.AirDate is { } aired) keyOfAirDate.TryAdd((e.TmdbId, aired), key);
+    }
+    var (rows, moves) = Rekey(stored, keyOfStream, keyOfAirDate);
+    TunarrProgram? Before(string key) => rows.GetValueOrDefault(key)?.Sent;
+
+    foreach (var group in movieGroups)
     {
       int? tmdb = int.TryParse(group.Key["movie:".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var t) ? t : null;
       if (excluded.Movie(tmdb)) { excludedMovies++; continue; }
@@ -3595,13 +3632,21 @@ public static class TunarrPlanner
       if (byStream.TryGetValue($"series/{e.EpisodeId}", out var key) && key.Split(':') is [_, var show, var season, var episode])
       {
         var id = int.Parse(show, CultureInfo.InvariantCulture);
-        if (!e.ShowKnown || (id == e.TmdbId && Before(key)!.Known))
-          return e with { TmdbId = id, Season = int.Parse(season, CultureInfo.InvariantCulture), Episode = int.Parse(episode, CultureInfo.InvariantCulture) };
+        if (!e.ShowKnown || (id == e.TmdbId && stored[key].Sent!.Known)) return At(key);
       }
-      return e.ShowKnown ? e : e with { TmdbId = e.LastTmdbId ?? e.TmdbId };
+      var own = e.ShowKnown ? e.TmdbId : e.LastTmdbId ?? e.TmdbId;
+      // A new stream id as well: the stored program of the same show and air date.
+      if (e.AirDate is { } aired && byAirDate.TryGetValue((own, aired), out var same)) return At(same);
+      return e with { TmdbId = own };
+
+      TunarrEpisode At(string at)
+      {
+        var part = at.Split(':').Skip(1).Select(x => int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+        return e with { TmdbId = part[0], Season = part[1], Episode = part[2] };
+      }
     }
 
-    foreach (var show in episodes.Select(Place).Where(e => e.TmdbId > 0).GroupBy(e => e.TmdbId).OrderBy(g => g.Key))
+    foreach (var show in placed.GroupBy(e => e.TmdbId).OrderBy(g => g.Key))
     {
       if (excluded.Show(show.Key)) { excludedShows++; continue; }
       if (local.Series.Contains(show.Key)) { localShows++; continue; }
@@ -3642,7 +3687,7 @@ public static class TunarrPlanner
           }
           // The guide shows only the title, so the show and the number are in it.
           var title = $"{name} S{e.Season:00}E{e.Episode:00}" + (string.IsNullOrWhiteSpace(e.Name) ? "" : " - " + Clean(e.Name));
-          programs[key] = new TunarrProgram(key, title, Text(e.Overview), Image(e.ImagePath), url, duration, Known: e.Known);
+          programs[key] = new TunarrProgram(key, title, Text(e.Overview), Image(e.ImagePath), url, duration, Known: e.Known, AirDate: e.AirDate);
           members.Add(key);
         }
         if (members.Count == 0) continue;
@@ -3672,7 +3717,42 @@ public static class TunarrPlanner
 
     return new TunarrContent(programs, lists,
       sent.Where(f => f.TmdbId is not null).Select(f => (f.Key, f.TmdbId!.Value, f.Title, f.ReleaseDate)).ToList(),
-      new TunarrContentCounts(shows, seasons, episodeCount, sent.Count, localShows, localMovies, excludedShows, excludedMovies, estimated, leftOut, kept));
+      new TunarrContentCounts(shows, seasons, episodeCount, sent.Count, localShows, localMovies, excludedShows, excludedMovies, estimated, leftOut, kept),
+      rows, moves);
+  }
+
+  /// <summary>
+  /// Moves each stored program to the key its stream has now; a dated episode whose stream is gone,
+  /// to the key its show and air date have now. A key holds one program: the one already there if it
+  /// is still that stream, else the one arriving. A program whose key was taken and that goes nowhere
+  /// is put aside as <c>gone:</c> and deleted. All moves are made at once, so two can swap keys.
+  /// </summary>
+  static (Dictionary<string, StoredProgram> Rows, IReadOnlyList<ProgramMove> Moves) Rekey(IReadOnlyDictionary<string, StoredProgram> stored,
+    IReadOnlyDictionary<string, string> keyOfStream, IReadOnlyDictionary<(int Show, string AirDate), string> keyOfAirDate)
+  {
+    var claims = new List<(string From, string To, int Rank)>();
+    foreach (var (key, s) in stored)
+    {
+      if (s.Sent is not { } p || key.StartsWith(Gone, StringComparison.Ordinal)) continue;
+      var byStream = keyOfStream.TryGetValue(StreamOf(p.StreamUrl), out var to);
+      if (!byStream && !(p.AirDate is { } aired && ShowOf(key) is { } show && keyOfAirDate.TryGetValue((show, aired), out to))) continue;
+      claims.Add((key, to!, (byStream ? 0 : 2) + (to == key ? 0 : 1)));
+    }
+    var winners = claims.GroupBy(c => c.To, StringComparer.Ordinal)
+      .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Rank).ThenBy(c => c.From, StringComparer.Ordinal).First().From, StringComparer.Ordinal);
+    var arriving = winners.Where(w => w.Key != w.Value).ToDictionary(w => w.Value, w => w.Key, StringComparer.Ordinal);
+
+    var rows = new Dictionary<string, StoredProgram>(StringComparer.Ordinal);
+    var moves = new List<ProgramMove>();
+    foreach (var (key, s) in stored.OrderBy(s => s.Key, StringComparer.Ordinal))
+    {
+      var to = arriving.GetValueOrDefault(key)
+        ?? (winners.TryGetValue(key, out var winner) && winner != key ? Gone + (s.ProgramId.Length > 0 ? s.ProgramId : key) : key);
+      if (to == key) { rows[key] = s; continue; }
+      rows[to] = s with { Sent = s.Sent is { } p ? p with { Key = to } : null };
+      moves.Add(new ProgramMove(key, to));
+    }
+    return (rows, moves);
   }
 
   /// <summary>One playlist per TMDb collection, in release order; undated films last.</summary>
@@ -3733,6 +3813,9 @@ public static class TunarrPlanner
 
   /// <summary>"movie/123" of an address <see cref="Url"/> made, whatever its host and extension.</summary>
   static string StreamOf(string url) => url.Split('/') is [.., var kind, _, _, var file] ? $"{kind}/{file.Split('.')[0]}" : url;
+
+  /// <summary>The show's TMDb id in a <c>series:show:season:episode</c> key.</summary>
+  static int? ShowOf(string key) => key.Split(':') is ["series", var show, _, _] ? int.Parse(show, CultureInfo.InvariantCulture) : null;
 
   static string? Text(string? s) => string.IsNullOrEmpty(s) ? null : s;
   static string? Image(string? path) => string.IsNullOrEmpty(path) ? null : ImageBase + path;
@@ -3990,6 +4073,9 @@ public sealed class TunarrSync(IHttpClientFactory http, VodLibConfiguration cfg,
       await RecoverAsync(programs, lists, shows);
 
       var content = TunarrPlanner.Build(cfg, films, episodes, local, excluded, programs, lists);
+      // Renamed rows first: a run that stops after this finds each program under its new key.
+      await MoveProgramsAsync(content.Moves, content.Stored);
+      programs = content.Stored;
       // Removals first, so a run that stops at the time limit has still taken out what left.
       var changes = TunarrPlanner.DiffPrograms(content.Programs, programs);
       await DeleteProgramsAsync(changes.Delete, programs);
@@ -4062,14 +4148,15 @@ public sealed class TunarrSync(IHttpClientFactory http, VodLibConfiguration cfg,
       await using (var cmd = Command("""
         select e.id, s.tmdb_id, coalesce(nullif(s.meta->>'name', ''), s.name), s.meta->>'firstAirDate', (s.item->>'year')::int,
                e.season, e.episode, e.meta->>'name', e.meta->>'overview', coalesce(e.meta->>'stillPath', s.meta->>'posterPath'),
-               (e.meta->>'runtime')::int, coalesce(e.item->>'ext', ''), e.meta is not null, s.meta is not null, v.tmdb_id
+               (e.meta->>'runtime')::int, coalesce(e.item->>'ext', ''), e.meta is not null, s.meta is not null, v.tmdb_id,
+               case when e.item->>'numbering' = 'Daily' then e.item->>'airDate' end
           from vod_catalog_episode e join vod_catalog_series s on s.series_id = e.series_id
           left join vod_item v on v.item_key = 'series:' || (s.item->>'key')
         """))
       await using (var r = await cmd.ExecuteReaderAsync(ct))
         while (await r.ReadAsync(ct))
           episodes.Add(new TunarrEpisode(r.GetInt32(0), Int(r, 1) ?? 0, r.GetString(2), LibraryPlanner.YearOf(Str(r, 3)) ?? Int(r, 4),
-            r.GetInt32(5), r.GetInt32(6), Str(r, 7), Str(r, 8), Str(r, 9), Int(r, 10), r.GetString(11), r.GetBoolean(12), r.GetBoolean(13), Int(r, 14)));
+            r.GetInt32(5), r.GetInt32(6), Str(r, 7), Str(r, 8), Str(r, 9), Int(r, 10), r.GetString(11), r.GetBoolean(12), r.GetBoolean(13), Int(r, 14), Str(r, 15)));
       return (films, episodes);
     }
 
@@ -4196,6 +4283,29 @@ public sealed class TunarrSync(IHttpClientFactory http, VodLibConfiguration cfg,
     }
 
     // ---- writing ----
+
+    /// <summary>In one transaction, through a passing name so that two rows can swap keys.</summary>
+    async Task MoveProgramsAsync(IReadOnlyList<ProgramMove> moves, IReadOnlyDictionary<string, StoredProgram> programs)
+    {
+      if (moves.Count == 0) return;
+      var from = moves.Select(m => m.From).ToArray();
+      await using var tx = await db.BeginTransactionAsync(ct);
+      await using (var cmd = Command("update vod_tunarr_program set item_key = 'moving:' || item_key where item_key = any(@from)"))
+      {
+        cmd.Parameters.AddWithValue("from", from);
+        await cmd.ExecuteNonQueryAsync(ct);
+      }
+      await using (var cmd = Command("update vod_tunarr_program p set item_key = t.new_key, sent = t.sent::jsonb " +
+        "from unnest(@from, @to, @sent) as t (old_key, new_key, sent) where p.item_key = 'moving:' || t.old_key"))
+      {
+        cmd.Parameters.AddWithValue("from", from);
+        cmd.Parameters.AddWithValue("to", moves.Select(m => m.To).ToArray());
+        cmd.Parameters.AddWithValue("sent", moves.Select(m => programs[m.To].Sent is { } p ? JsonSerializer.Serialize(p, Json) : null).ToArray());
+        await cmd.ExecuteNonQueryAsync(ct);
+      }
+      await tx.CommitAsync(ct);
+      sync.logger.LogInformation("Tunarr: {Count} program(s) changed key and keep their Tunarr id", moves.Count);
+    }
 
     async Task DeleteProgramsAsync(IReadOnlyList<string> keys, Dictionary<string, StoredProgram> programs)
     {

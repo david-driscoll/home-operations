@@ -101,8 +101,8 @@ TunarrEpisode NoShow(TunarrEpisode e, int providerId, int? last = null) =>
 string Changes(IReadOnlyList<TunarrFilm> f, IReadOnlyList<TunarrEpisode> e, LocalTitles? l = null, Exclusions? x = null)
 {
   var next = TunarrPlanner.Build(cfg, f, e, l ?? local, x ?? excluded, stored, storedLists);
-  var p = TunarrPlanner.DiffPrograms(next.Programs, stored);
-  var after = stored.Where(s => !p.Delete.Contains(s.Key)).ToDictionary();
+  var p = TunarrPlanner.DiffPrograms(next.Programs, next.Stored);
+  var after = next.Stored.Where(s => !p.Delete.Contains(s.Key)).ToDictionary();
   var ls = TunarrPlanner.DiffLists(next.Lists.Concat(TunarrPlanner.Franchises(next.Films, collections)).ToList(), next.Programs, after, storedLists);
   return string.Join(" ", p.Create.Select(i => "+" + i.Key).Concat(p.Update.Select(i => "~" + i.Key)).Concat(p.Delete.Select(k => "-" + k))
     .Concat(ls.Create.Select(i => "+" + i.Key)).Concat(ls.Update.Select(i => "~" + i.Key)).Concat(ls.Delete.Select(k => "-" + k)));
@@ -157,7 +157,10 @@ async Task<(Dictionary<string, StoredProgram> Rows, FakeTunarr Tunarr)> Interrup
     (key, program) => { rows[key] = program; return Task.CompletedTask; }, key => { rows.Remove(key); return Task.CompletedTask; });
   Check("  the rows and the run agree after recovery", rows.Count == programs.Count && rows.All(r => programs[r.Key] == r.Value));
   var next = TunarrPlanner.Build(cfg, f, [], nothingLocal, Exclusions.None, programs);
-  var changes = TunarrPlanner.DiffPrograms(next.Programs, programs);
+  var changes = TunarrPlanner.DiffPrograms(next.Programs, next.Stored);
+  foreach (var m in next.Moves) rows.Remove(m.From);
+  foreach (var m in next.Moves) rows[m.To] = next.Stored[m.To];
+  programs = next.Stored;
   foreach (var key in changes.Delete) { tunarr.Streams.Remove(programs[key].ProgramId); rows.Remove(key); }
   foreach (var p in changes.Update) { tunarr.Streams[programs[p.Key].ProgramId] = p.StreamUrl; rows[p.Key] = new StoredProgram(programs[p.Key].ProgramId, p.Hash, p); }
   foreach (var p in changes.Create) { var id = $"new-{p.Key}"; tunarr.Streams[id] = p.StreamUrl; rows[p.Key] = new StoredProgram(id, p.Hash, p); }
@@ -187,6 +190,154 @@ var (rows4, tunarr4) = await Interrupted(Pending(), Tunarr(false), films.Where(f
 Check("never made: made now", rows4["movie:11"].ProgramId == "new-movie:11" && tunarr4.Streams.Count == 7);
 var (rows5, tunarr5) = await Interrupted(Pending(), Tunarr(false), films.Where(f => f.StreamId is 1 or 6).ToList());
 Check("never made and no longer wanted: only the row goes", !rows5.ContainsKey("movie:11") && tunarr5.Streams.Count == 6);
+
+// ---- a title whose identity changes keeps the Tunarr id of its stream ----
+// The rows as the database holds them after a first run: each program's Tunarr id is "id-<first key>".
+Dictionary<string, StoredProgram> Sent(IReadOnlyList<TunarrFilm> f, IReadOnlyList<TunarrEpisode> e) =>
+  TunarrPlanner.Build(cfg, f, e, nothingLocal, Exclusions.None).Programs.Values.ToDictionary(p => p.Key, p => new StoredProgram("id-" + p.Key, p.Hash, p));
+// One run on those rows: the renames are committed first, then up to <writes> requests reach Tunarr.
+(string Programs, string Lists) Pass(Dictionary<string, StoredProgram> rows, IReadOnlyList<TunarrFilm> f, IReadOnlyList<TunarrEpisode> e,
+  Dictionary<string, StoredList>? had = null, LocalTitles? l = null, Exclusions? x = null, int writes = int.MaxValue)
+{
+  var next = TunarrPlanner.Build(cfg, f, e, l ?? nothingLocal, x ?? Exclusions.None, rows, had);
+  rows.Clear();
+  foreach (var (key, row) in next.Stored) rows.Add(key, row);
+  var p = TunarrPlanner.DiffPrograms(next.Programs, rows);
+  foreach (var key in p.Delete.TakeWhile(_ => writes > 0)) { rows.Remove(key); writes--; }
+  foreach (var i in p.Create.TakeWhile(_ => writes > 0)) { rows[i.Key] = new StoredProgram("new-" + i.Key, i.Hash, i); writes--; }
+  foreach (var i in p.Update.TakeWhile(_ => writes > 0)) { rows[i.Key] = new StoredProgram(rows[i.Key].ProgramId, i.Hash, i); writes--; }
+  var ls = TunarrPlanner.DiffLists(next.Lists, next.Programs, rows, had ?? []);
+  return (string.Join(" ", p.Create.Select(i => "+" + i.Key).Concat(p.Update.Select(i => "~" + i.Key)).Concat(p.Delete.Select(k => "-" + k))),
+    string.Join(" ", ls.Create.Select(i => "+" + i.Key).Concat(ls.Update.Select(i => "~" + i.Key)).Concat(ls.Delete.Select(k => "-" + k))));
+}
+Dictionary<string, StoredList> ListsOf(Dictionary<string, StoredProgram> rows, IReadOnlyList<TunarrFilm> f, IReadOnlyList<TunarrEpisode> e)
+{
+  var made = TunarrPlanner.Build(cfg, f, e, nothingLocal, Exclusions.None);
+  return TunarrPlanner.DiffLists(made.Lists, made.Programs, rows, new Dictionary<string, StoredList>()).Create
+    .ToDictionary(l => l.Key, l => new StoredList("show-" + l.Key, l.Name, l.Hash, l.Members.Count));
+}
+string Ids(Dictionary<string, StoredProgram> rows) => string.Join(" ", rows.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}={r.Value.ProgramId}"));
+
+TunarrEpisode E(int id, int show, int season, int episode, string? aired = null, bool known = true) =>
+  new(id, show, "Show " + show, 2001, season, episode, $"Name {id}", null, null, known ? 30 : null, "mkv", known, AirDate: aired);
+List<TunarrFilm> noFilms = [];
+
+List<TunarrEpisode> two = [E(1, 5, 1, 1), E(2, 5, 1, 2), E(3, 5, 2, 1)];
+var rows = Sent(noFilms, two);
+var had = ListsOf(rows, noFilms, two);
+var (did, lists) = Pass(rows, noFilms, [E(1, 5, 1, 1), E(2, 5, 1, 7), E(3, 5, 2, 1)], had);
+Check("a renumbered episode is updated in place", did == "~series:5:1:7" && rows["series:5:1:7"].ProgramId == "id-series:5:1:2" && rows.Count == 3);
+rows = Sent(noFilms, two);
+(did, lists) = Pass(rows, noFilms, [E(1, 5, 1, 1), E(2, 5, 2, 2), E(3, 5, 2, 1)], had);
+Check("an episode moving season leaves one playlist and joins the other", did == "~series:5:2:2" && lists == "~season:5:1 ~season:5:2");
+
+// TMDb starts listing a dated episode: its numbering goes from the date to TMDb's.
+List<TunarrEpisode> unlisted = [E(1, 5, 2026, 1228, "2026-12-28", known: false) with { Runtime = 30 }];
+rows = Sent(noFilms, unlisted);
+(did, _) = Pass(rows, noFilms, [E(1, 5, 51, 60, "2026-12-28")]);
+Check("a dated episode TMDb now lists keeps its Tunarr id", did == "~series:5:51:60" && rows["series:5:51:60"].ProgramId == "id-series:5:2026:1228");
+
+rows = Sent(noFilms, two);
+had = ListsOf(rows, noFilms, two);
+var rematched = two.Select(e => e with { TmdbId = 6, Show = "Show 6" }).ToList();
+(did, lists) = Pass(rows, noFilms, rematched, had);
+Check("a rematched show keeps its Tunarr ids", did == "~series:6:1:1 ~series:6:1:2 ~series:6:2:1"
+  && Ids(rows) == "series:6:1:1=id-series:5:1:1 series:6:1:2=id-series:5:1:2 series:6:2:1=id-series:5:2:1");
+Check("and its episodes move to the new show's playlists", lists == "+season:6:1 +season:6:2 -season:5:1 -season:5:2");
+rows = Sent(noFilms, two);
+(did, _) = Pass(rows, noFilms, rematched.Select(e => e with { Known = false, Runtime = null }).ToList());
+Check("a rematched show whose season lookup fails keeps them too, and what was sent", did == ""
+  && rows["series:6:1:2"] is { ProgramId: "id-series:5:1:2", Sent: { Title: "Show 5 S01E02 - Name 2", DurationMs: 30 * 60_000, Key: "series:6:1:2" } });
+
+List<TunarrFilm> noId = [Film(1, null, "New", "1999-01-01") with { MatchKey = "tt9" }, Film(2, 20, "Other", "1999-01-01")];
+List<TunarrFilm> gained = [noId[0] with { TmdbId = 77 }, noId[1]];
+rows = Sent(noId, []);
+had = ListsOf(rows, noId, []);
+(did, lists) = Pass(rows, gained, [], had);
+Check("a movie gaining an id keeps its Tunarr id and its playlist", did == "" && lists == "" && Ids(rows) == "movie:20=id-movie:20 movie:77=id-movie:tt9");
+foreach (var (what, rule) in new[] { ("excluded", (L: nothingLocal, X: new Exclusions(new HashSet<int> { 77 }, new HashSet<int>()))),
+  ("local", (L: new LocalTitles(new HashSet<int> { 77 }, new HashSet<int>()), X: Exclusions.None)) })
+{
+  rows = Sent(noId, []);
+  (did, _) = Pass(rows, gained, [], l: rule.L, x: rule.X);
+  Check($"a movie whose new id is {what} is removed", did == "-movie:77" && Ids(rows) == "movie:20=id-movie:20");
+}
+rows = Sent(noFilms, two);
+(did, _) = Pass(rows, noFilms, rematched, x: new Exclusions(new HashSet<int>(), new HashSet<int> { 6 }));
+Check("a show rematched to an excluded one is removed", rows.Count == 0 && !did.Contains('+') && !did.Contains('~'));
+
+List<TunarrEpisode> swapped = [E(1, 5, 1, 2), E(2, 5, 1, 1), E(3, 5, 2, 1)];
+rows = Sent(noFilms, two);
+had = ListsOf(rows, noFilms, two);
+(did, lists) = Pass(rows, noFilms, swapped, had);
+Check("two episodes swapping numbers swap ids, with no delete", did == "~series:5:1:1 ~series:5:1:2" && lists == "~season:5:1"
+  && Ids(rows) == "series:5:1:1=id-series:5:1:2 series:5:1:2=id-series:5:1:1 series:5:2:1=id-series:5:2:1");
+
+rows = Sent(noFilms, two);
+(did, _) = Pass(rows, noFilms, [E(1, 5, 1, 7), E(91, 5, 1, 1), E(2, 5, 1, 2), E(3, 5, 2, 1)]);
+Check("renumbered while a new stream takes the old number: the id follows the stream", did == "+series:5:1:1 ~series:5:1:7"
+  && rows["series:5:1:7"].ProgramId == "id-series:5:1:1");
+rows = Sent(noFilms, two);
+(did, _) = Pass(rows, noFilms, [E(1, 5, 1, 2), E(92, 5, 1, 1), E(3, 5, 2, 1)]);
+Check("a swap with one side re-uploaded: the stream that stayed keeps its id", did.StartsWith("+series:5:1:1 ~series:5:1:2 -gone:id-series:5:1:2")
+  && Ids(rows) == "series:5:1:1=new-series:5:1:1 series:5:1:2=id-series:5:1:1 series:5:2:1=id-series:5:2:1");
+rows = Sent(noFilms, two);
+(did, _) = Pass(rows, noFilms, [E(2, 5, 1, 1), E(3, 5, 2, 1)]);
+Check("renumbered onto a title that left: one delete, and it is the one that left", did == "~series:5:1:1 -gone:id-series:5:1:1"
+  && Ids(rows) == "series:5:1:1=id-series:5:1:2 series:5:2:1=id-series:5:2:1");
+
+List<TunarrFilm> listings = [Film(1, null, "New", "1999-01-01") with { MatchKey = "tt9" }, Film(2, 77, "New", "1999-01-01")];
+rows = Sent(listings, []);
+(did, _) = Pass(rows, [listings[0] with { TmdbId = 77 }, listings[1]], []);
+Check("two listings becoming one movie: the program already under it stays", Ids(rows) == "movie:77=id-movie:77" && did.EndsWith("-movie:tt9"));
+
+// Interrupted: the renames are in, Tunarr has had only part of the updates.
+rows = Sent(noFilms, two);
+had = ListsOf(rows, noFilms, two);
+Pass(rows, noFilms, swapped, had, writes: 1);
+(did, lists) = Pass(rows, noFilms, swapped, had);
+Check("a swap interrupted halfway: only the other update is left", did == "~series:5:1:2" && lists == "~season:5:1"
+  && Ids(rows) == "series:5:1:1=id-series:5:1:2 series:5:1:2=id-series:5:1:1 series:5:2:1=id-series:5:2:1");
+Check("and the run after that changes no program", Pass(rows, noFilms, swapped).Programs == "");
+rows = Sent(noFilms, two);
+Pass(rows, noFilms, rematched, writes: 0);
+(did, _) = Pass(rows, noFilms, rematched.Select(e => e with { Known = false, ShowKnown = false, Runtime = null, TmdbId = 0 }).ToList());
+Check("interrupted before any update, then TMDb down: nothing is deleted or made", did == ""
+  && Ids(rows) == "series:6:1:1=id-series:5:1:1 series:6:1:2=id-series:5:1:2 series:6:2:1=id-series:5:2:1");
+(did, _) = Pass(rows, noFilms, rematched);
+Check("and the updates follow once it is back", did == "~series:6:1:1 ~series:6:1:2 ~series:6:2:1");
+rows = Sent(noFilms, two);
+Pass(rows, noFilms, [E(2, 5, 1, 1), E(3, 5, 2, 1)], writes: 0);
+(did, _) = Pass(rows, noFilms, [E(2, 5, 1, 1), E(3, 5, 2, 1)]);
+Check("interrupted before a set-aside program was deleted: it still is", did == "~series:5:1:1 -gone:id-series:5:1:1" && rows.Count == 2);
+
+// A POST that was never confirmed, then the movie gains its id: found by its address, then moved.
+var unconfirmed = Sent(noId, []);
+var tunarr6 = new FakeTunarr();
+tunarr6.Streams["made"] = unconfirmed["movie:tt9"].Sent!.StreamUrl;
+tunarr6.Streams["id-movie:20"] = unconfirmed["movie:20"].Sent!.StreamUrl;
+unconfirmed["movie:tt9"] = unconfirmed["movie:tt9"] with { ProgramId = "", Hash = null };
+var (rows6, _) = await Interrupted(unconfirmed, tunarr6, gained);
+Check("unconfirmed and then given an id: adopted and moved, not made twice", Ids(rows6) == "movie:20=id-movie:20 movie:77=made" && tunarr6.Streams.Count == 2);
+
+// ---- a dated episode with a new stream id while TMDb fails ----
+List<TunarrEpisode> daily = [E(1, 5, 51, 60, "2026-12-28"), E(2, 5, 51, 61, "2026-12-29")];
+// As the catalog has it then: numbered by its date, no runtime.
+TunarrEpisode Undated(int id, string aired) => E(id, 5, 2026, int.Parse(aired[5..].Replace("-", "")), aired, known: false);
+rows = Sent(noFilms, daily);
+(did, _) = Pass(rows, noFilms, [Undated(91, "2026-12-28"), daily[1]]);
+Check("dated, new stream, season lookup failing: updated in place", did == "~series:5:51:60"
+  && rows["series:5:51:60"] is { ProgramId: "id-series:5:51:60", Sent.Title: "Show 5 S51E60 - Name 1" } && rows["series:5:51:60"].Sent!.StreamUrl.EndsWith("/91.mkv"));
+rows = Sent(noFilms, daily);
+(did, _) = Pass(rows, noFilms, [NoShow(Undated(91, "2026-12-28"), 0, last: 5), NoShow(Undated(92, "2026-12-29"), 0, last: 5)]);
+Check("dated, new streams, show lookup failing: updated in place", did == "~series:5:51:60 ~series:5:51:61"
+  && Ids(rows) == "series:5:51:60=id-series:5:51:60 series:5:51:61=id-series:5:51:61");
+rows = Sent(noFilms, daily);
+(did, _) = Pass(rows, noFilms, [E(91, 5, 51, 62, "2026-12-28"), daily[1]]);
+Check("dated, new stream and new number in one pass: found by its air date", did == "~series:5:51:62" && rows["series:5:51:62"].ProgramId == "id-series:5:51:60");
+rows = Sent(noFilms, daily);
+(did, _) = Pass(rows, noFilms, [Undated(91, "2026-12-30"), daily[1]]);
+Check("another air date is another episode", did.Contains("-series:5:51:60") && !did.Contains("~series:5:51:60"));
 
 // ---- exclusions and the hold-back guard ----
 string Strm(string folder, string name) => $"{folder}/{name} - 1080p.strm";

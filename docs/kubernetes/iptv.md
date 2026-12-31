@@ -786,6 +786,14 @@ was excluded is removed. Playlists are updated in place, so schedules keep
 pointing at them, and are deleted only when empty. When a title's stream id
 changes, the Remote Stream is updated and keeps its Tunarr id.
 
+**A renumbered or rematched title keeps its Tunarr id too.** When TMDb
+renumbers an episode, matches a show to another entry or gives a movie its id,
+the Remote Stream that plays that stream id moves to the new identity and is
+updated in place, and leaves and joins playlists accordingly (two episodes can
+swap numbers). It is removed only if the new identity is local or excluded. If
+two Remote Streams end up as one title, or one title takes over the number of
+another whose stream has left, one of the two is deleted.
+
 **A failed TMDb lookup removes nothing.** The title is still in the catalog,
 only without its metadata, runtime or TMDb id. If it is already in Tunarr it
 keeps its Tunarr id, its place in the playlists and what was last sent, and only
@@ -793,8 +801,10 @@ its address is updated. vodlib recognises it by its stream id, or by the TMDb id
 `vod_item` has for it. It is still removed if it leaves the catalog, becomes
 local or is excluded. A title that is not in Tunarr yet waits for its metadata.
 `keptWithoutMetadata` in `GET /status` counts the kept titles; a high number
-means TMDb is failing. The one gap: a dated episode (a talk show) that gets a new
-stream id while its show's or season's lookup fails is taken for a new one.
+means TMDb is failing. A dated episode (a talk show) is also recognised by its
+show and air date, so it survives a new stream id even without its number.
+A title whose stream id and identity (other than a dated episode's number)
+change in the same pass cannot be recognised and is replaced.
 
 **An interrupted run** can leave a Remote Stream that Tunarr stored but never
 confirmed. The next run looks for it by the address that was sent, even if its
