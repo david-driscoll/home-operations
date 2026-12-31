@@ -4,32 +4,15 @@
 # place fails rendering with "kube-apiserver config is already set in v1alpha1
 # config (.cluster.apiServer)".
 #
-# `.cluster.etcd` is NOT part of that move -- it is not deprecated on 1.14 and
-# is kept below. `.cluster.allowSchedulingOnControlPlanes: false` used to sit
-# beside it; under TOPF the control-plane `NoSchedule` taint is a
+# `.cluster.etcd` was NOT part of that move: 1.14 still takes it, and 1.15
+# replaces it with a document of its own, so the etcd settings live in
+# ./14-etcd.yaml.tpl, which picks the form by the node's Talos version.
+# `.cluster.allowSchedulingOnControlPlanes: false` used to sit
+# here; under TOPF the control-plane `NoSchedule` taint is a
 # KubeNodeConfig taint (./12-node-role.yaml), and setting the v1alpha1 field
 # as well fails validation (".cluster.allowSchedulingOnControlPlanes is already
 # set in v1alpha1 config"). Same effect, no line here.
-cluster:
-  etcd:
-    extraArgs:
-      # Keeps etcd metrics on 2381. Talos 1.14 split etcd's HTTP endpoints onto
-      # a new port 2383 (they used to share the 2379 client port), but an
-      # explicit listen-metrics-urls overrides that default -- verified on all
-      # three control planes after the 1.14.1 rollout: 2381 serves /metrics and
-      # 2383 is closed. Nothing in the Prometheus scrape config had to change.
-      listen-metrics-urls: http://0.0.0.0:2381
-      quota-backend-bytes: 4294967296
-      election-timeout: 5000
-    # The exclusion is the Authentik VIP, which keepalived
-    # (kubernetes/apps/network/authentik-vip) puts on one control plane's NIC.
-    # Talos leaves out only its own VIP, so without this the node holding it
-    # advertises it as an etcd peer URL, and when the VIP moves the new holder
-    # fails MemberUpdate every minute (2026-11-23).
-    advertisedSubnets:
-      - 10.10.0.0/16
-      - "!10.10.255.10/32"
----
+#
 # Was `.cluster.coreDNS.disabled: true`. The cluster runs its own CoreDNS, so
 # Talos must not deploy one. LOAD-BEARING under TOPF: a generated 1.14 config
 # carries `KubeCoreDNSConfig {enabled: true}`, and that document wins over any
