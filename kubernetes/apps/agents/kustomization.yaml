@@ -62,4 +62,6 @@ resources:
   # Paseo: a daemon + web UI for running coding agents in parallel, reached
   # directly by its desktop/mobile/CLI clients.
   - ./paseo/ks.yaml
+  # Ralph, the Squad's dispatcher: issues on the forge into agent tabs in Paseo.
+  - ./squad-ralph/ks.yaml
   - ./agent-browser/ks.yaml
