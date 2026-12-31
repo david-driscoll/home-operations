@@ -23,7 +23,7 @@ it off GitHub.
 | Automerges | Never automerges |
 | --- | --- |
 | `docker`/`helm` patch, digest and minor bumps under `kubernetes/apps/{equestria,stargate-command,agents}/**` and `docker/**` | majors; minors of `0.x`; Home Assistant minors (the monthly release) |
-| named dependencies, minor/patch/digest, under "Automerge named dependencies": external-dns (chart + mirror), yq, pulumi, gh, hk, the UniFi network/protect/access MCP images, pulumi-nodejs, renovate-operator, renovate, unpoller, claude-code, biome, the mise image, 1password-cli, Dumpify, kube-prometheus-stack, immich server + machine-learning (its database stays manual), the Forgejo Helm chart (not the server image), dynacat, blackbox-exporter (the docker image and the Helm chart), k8s-sidecar, the openebs chart, dispatcharr, the alloy chart mirror, the coder chart, typos, graphify, the npm Pulumi providers `@axnic/pulumi-garage` and `@pulumi/cloudflare`, thanos, fnox, uv, the meilisearch and reflector charts, golink, the unifi provider pin in `Pulumi.yaml` (merges once `pulumi-sdk-regen` has regenerated the SDK onto the branch), skillfile, apm (`github:` and `pipx:`), pkl, the npm Pulumi providers proxmoxve, azure-native and oci, FusionCache, the ToolHive group, aurral, the restic group, forge-dashboard, `bitnami/kubectl` (digest), `vscode-ws-jsonrpc`, paseo, crowdsec-web-ui, the freshrss-extensions tag, `@pulumi/kubernetes`, `@openai/codex` and powershell-core (`PowerShell/PowerShell`) | the other `Pulumi.yaml` provider pins, which stay manual |
+| named dependencies, minor/patch/digest, under "Automerge named dependencies": external-dns (chart + mirror), yq, pulumi, gh, hk, the UniFi network/protect/access MCP images, pulumi-nodejs, renovate-operator, renovate, unpoller, claude-code, biome, the mise image, 1password-cli, Dumpify, kube-prometheus-stack, immich server + machine-learning (its database stays manual), the Forgejo Helm chart (not the server image), dynacat, blackbox-exporter (the docker image and the Helm chart), k8s-sidecar, the openebs chart, dispatcharr, the alloy chart mirror, the coder chart, typos, graphify, the npm Pulumi providers `@axnic/pulumi-garage` and `@pulumi/cloudflare`, thanos, fnox, uv, the meilisearch and reflector charts, golink, the unifi provider pin in `Pulumi.yaml` (merges once `pulumi-sdk-regen` has regenerated the SDK onto the branch), skillfile, apm (`github:` and `pipx:`), pkl, the npm Pulumi providers proxmoxve, azure-native and oci, FusionCache, the ToolHive group, aurral, the restic group, forge-dashboard, `bitnami/kubectl` (digest), `vscode-ws-jsonrpc`, paseo (with Ralph's client, [below](#paseo-and-ralphs-client)), crowdsec-web-ui, the freshrss-extensions tag, `@pulumi/kubernetes`, `@openai/codex` and powershell-core (`PowerShell/PowerShell`) | the other `Pulumi.yaml` provider pins, which stay manual |
 | named dependencies, **patch/digest only**, under "Automerge named dependencies (patch/digest only)": the n8n sandbox chart, the Flux Operator group and the Flux distribution pin, flux2, flate, the toolport group, the authentik group (not its chart or provider), OpenBao (chart, images, CLI), the loki chart, the cnpg kubectl plugin, bun, `@llamaduck/forgejo-ts` and tsidp (only when it is alone in the Tailscale group PR) | their minors |
 | named dependencies, **major too**, under "Automerge named dependencies (major too)": kube-prometheus-stack and forge-dashboard | |
 | GitHub Actions minor/patch/digest (a pull request, like the rest; never `actions/checkout` while the scan workflow uses it) | databases and anything that migrates on start (postgres, timescale, CNPG, mongo, couchdb, valkey/redis, mariadb/mysql, neo4j, meilisearch (its chart is opted in), immich's database, nextcloud, opencloud) |
@@ -48,6 +48,29 @@ npm and NuGet use `timestamp-required`: both registries date every release, so
 an undated one is held. Images keep `timestamp-optional`, for the ghcr reason
 above. Vulnerability fixes skip the wait. With `osvVulnerabilityAlerts: true`,
 Renovate raises them from the OSV database on the forge too.
+
+## Paseo and Ralph's client
+
+Ralph (`kubernetes/apps/agents/squad-ralph`) talks to the Paseo daemon through
+`@getpaseo/client`, which has to be on the daemon's version. The "Paseo" group
+raises `ghcr.io/getpaseo/paseo`, the client's `package.json` and its lockfile in
+one pull request. Both wait one day, merge their own minor and patch updates,
+and leave majors to a person.
+
+A group alone would not keep them together. npm gets a release some minutes
+before the image is pushed, so a run in between would raise the client by
+itself, or next to an older image. The rule "@getpaseo/client follows the Paseo
+image" therefore looks the client up as the image (as `kubectl` follows the
+kubelet image):
+
+- A version reaches npm first: neither moves until the image exists and is a day
+  old.
+- A version has an image but no client on npm: the lockfile cannot be updated,
+  so the pull request carries an artifact error and does not merge.
+- The image is rebuilt under the same tag: the digest updates on its own.
+
+The price is that Renovate no longer treats the client as an npm package: an OSV
+vulnerability fix for it is not raised, and the npm soak does not apply to it.
 
 ## Layer 1: before merge
 
