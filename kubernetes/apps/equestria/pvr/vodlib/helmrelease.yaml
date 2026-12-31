@@ -82,9 +82,16 @@ spec:
               LOKI_SELECTOR: '{namespace="equestria", app="jellyfin"}'
               DRY_RUN: "false" # true: plan and log changes to vod_change, touch nothing
               JELLYFIN_URL: http://jellyfin.equestria.svc.cluster.local:8096
-              # Titles picked in vod_tunarr_pick go here as Remote Streams, after each
-              # pass or on POST /tunarr. Sends the provider nothing.
+              # Every VOD movie and episode not already in Jellyfin goes here as a Remote
+              # Stream, with playlists, after each pass or on POST /tunarr. Sends the
+              # provider nothing. TUNARR_SYNC "false" turns that off (the guide stays).
               TUNARR_URL: http://tunarr.equestria.svc.cluster.local:8000
+              TUNARR_SYNC: "true"
+              # The addresses Tunarr stores: xcproxy redirects them to the provider.
+              XCPROXY_URL: http://xcproxy.equestria.svc.cluster.local:8080
+              # Titles in these Jellyfin libraries are local and are not sent.
+              TUNARR_LOCAL_LIBRARIES: Movies,TV Shows
+              TUNARR_REQUESTS_PER_SECOND: "200"
               # Seconds before the first pass. The cutover leans on it: xcproxy
               # copies its old SQLite TMDb cache into tmdb_cache when it starts
               # (TmdbCacheSeeder), and that should land before this pass looks
