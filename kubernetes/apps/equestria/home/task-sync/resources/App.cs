@@ -57,6 +57,12 @@
 //     repeat schedule.
 //   Every other calendar and list is left alone.
 //
+// THE TASK LINK. With TASK_LINK_URL set, every link to a task points at this
+// service's own GET /open/{id} instead of Donetick's web page. An iPhone gets
+// a small page that opens the Donetick app; every other device is redirected
+// to the web page. It returns no task data. Only /open/ is routed from
+// outside the pod's namespace; /status and /healthz are not.
+//
 // IF A READ FAILS the tick stops before anything is written. An outage must
 // never look like "no tasks" and wipe the calendar or a list. A failure in
 // step 3 is logged; the other list and the task events still go out. If Home Assistant cannot
@@ -104,12 +110,114 @@ var app = builder.Build();
 // Liveness only: a failing backend is not fixed by restarting this pod.
 app.MapGet("/healthz", () => Results.Text("ok"));
 
-// What the last tick did. Task names appear here, which is why
-// ../ciliumnetworkpolicy.yaml admits nothing but the kubelet.
+// What the last tick did. Task names appear here: the route in
+// ../helmrelease.yaml matches /open/ only, so the gateway does not serve this.
 app.MapGet("/status", (Status status) => Results.Json(status.Snapshot()));
+
+// Where a task link lands (see THE TASK LINK above). No login: the answer
+// holds nothing but the id that was asked for.
+app.MapMethods($"{TaskLinks.OpenPath}{{id}}", [HttpMethods.Get, HttpMethods.Head], (string id, HttpContext http, AppConfig settings) =>
+{
+  if (!TaskLinks.TryParseId(id, out var taskId)) return Results.NotFound();
+
+  var headers = http.Response.Headers;
+  headers.CacheControl = "no-store";
+  headers.Vary = "User-Agent";
+  headers["Referrer-Policy"] = "no-referrer";
+  headers.XContentTypeOptions = "nosniff";
+
+  var web = TaskLinks.Web(settings.DonetickPublicUrl, taskId);
+  if (!TaskLinks.GetsAppPage(http.Request.Headers.UserAgent.ToString())) return Results.Redirect(web);
+
+  headers.ContentSecurityPolicy = OpenPage.ContentSecurityPolicy;
+  return Results.Content(OpenPage.Render(taskId, web), "text/html; charset=utf-8");
+});
 
 app.Run();
 return 0;
+
+// ---------------------------------------------------------------------------
+// The task link. Pure: which address a task's link holds, and what each device
+// gets when it follows one.
+// ---------------------------------------------------------------------------
+
+static class TaskLinks
+{
+  public const string OpenPath = "/open/";
+
+  /// <summary>Nine digits always fit an int.</summary>
+  public const int MaxIdDigits = 9;
+
+  public static bool TryParseId(string text, out int id)
+  {
+    id = 0;
+    return text.Length is > 0 and <= MaxIdDigits && text.All(char.IsAsciiDigit)
+      && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out id);
+  }
+
+  /// <summary>The task's page in Donetick's web app.</summary>
+  public static string Web(string donetickPublicUrl, int id) => $"{donetickPublicUrl}/chores/{id}";
+
+  /// <summary>
+  /// The task in the Donetick iPhone app. Nothing may be added to it:
+  /// `?auto_complete=true` completes the task.
+  /// </summary>
+  public static string App(int id) => $"donetick://chores/{id}";
+
+  /// <summary>What goes into a task event or a reminder. Without a task link address, the web page itself.</summary>
+  public static string For(string? taskLinkUrl, string donetickPublicUrl, int id) =>
+    taskLinkUrl is null ? Web(donetickPublicUrl, id) : $"{taskLinkUrl}{OpenPath}{id}";
+
+  /// <summary>iPads report themselves as Macs, and get the web page like any other device.</summary>
+  public static bool GetsAppPage(string? userAgent) => userAgent is not null
+    && (userAgent.Contains("iPhone", StringComparison.Ordinal) || userAgent.Contains("iPod", StringComparison.Ordinal));
+
+  /// <summary>
+  /// True when a reminder holds a link to this task that is not the one it
+  /// should hold now. A reminder with no link, or with some other address, is
+  /// left alone: a server or phone that drops the property must not cause a
+  /// rewrite every minute.
+  /// </summary>
+  public static bool IsStale(string? written, int id, string wanted) => written is not null && written != wanted
+    && (written.EndsWith($"/chores/{id}", StringComparison.Ordinal) || written.EndsWith($"{OpenPath}{id}", StringComparison.Ordinal));
+}
+
+/// <summary>
+/// The page an iPhone gets: it asks for the Donetick app at once and offers two
+/// buttons. It never goes to the web page by itself, which would fight iOS's
+/// "Open in Donetick?" prompt.
+/// </summary>
+static class OpenPage
+{
+  const string Script = "location.href = document.getElementById('app').href;";
+
+  const string Style = "body{font-family:-apple-system,sans-serif;margin:0;padding:3rem 1.5rem;text-align:center}"
+    + "a{display:block;max-width:20rem;margin:1rem auto;padding:1rem;border:1px solid #0a66c2;border-radius:.75rem;text-decoration:none;color:#0a66c2}"
+    + "#app{background:#0a66c2;color:#fff}";
+
+  /// <summary>Nothing may load, and only the script and style above may run.</summary>
+  public static readonly string ContentSecurityPolicy =
+    $"default-src 'none'; script-src {Source(Script)}; style-src {Source(Style)}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+  static string Source(string inline) => $"'sha256-{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(inline)))}'";
+
+  public static string Render(int id, string webUrl) => $"""
+    <!doctype html>
+    <html lang="en">
+    <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Task {id}</title>
+    <style>{Style}</style>
+    </head>
+    <body>
+    <a id="app" href="{TaskLinks.App(id)}">Open in the Donetick app</a>
+    <a href="{WebUtility.HtmlEncode(webUrl)}">Open on the web</a>
+    <script>{Script}</script>
+    </body>
+    </html>
+    """;
+}
 
 // ---------------------------------------------------------------------------
 // The rules. Pure functions of wall-clock time, so they can be tested without
@@ -348,7 +456,7 @@ record Fields(string Title, string Notes, Due? Due)
 /// <param name="Repeat">The repeat rule set on the phone, verbatim, or null.</param>
 record Reminder(
   string FileName, string ETag, DateTimeOffset Modified, string Uid,
-  Fields Fields, bool Completed, string? Repeat, string? WrittenHash, bool Alerts = false)
+  Fields Fields, bool Completed, string? Repeat, string? WrittenHash, bool Alerts = false, string? Url = null)
 {
   /// <summary>The Donetick task this reminder mirrors. A capture has none: the phone chose its file name.</summary>
   public int? TaskId => Vtodo.TaskIdOf(FileName);
@@ -412,7 +520,7 @@ static partial class Vtodo
     var depth = 0; // 1 inside the VTODO itself, deeper inside its alarms
     var found = false;
     string uid = "", title = "", notes = "", status = "";
-    string? repeat = null, hash = null;
+    string? repeat = null, hash = null, url = null;
     Due? due = null;
     DateTimeOffset? lastModified = null;
     var completed = false;
@@ -448,6 +556,7 @@ static partial class Vtodo
         case "COMPLETED": completed = true; break;
         case "RRULE": repeat = line.Value.Trim(); break;
         case "DUE": due = ParseDue(line, zone); break;
+        case "URL": url = line.Value.Trim(); break;
         case "LAST-MODIFIED": lastModified = ParseInstant(line.Value); break;
         case Ics.HashProperty: hash = line.Value.Trim(); break;
       }
@@ -456,7 +565,7 @@ static partial class Vtodo
 
     return new Reminder(
       fileName, etag, serverModified ?? lastModified ?? DateTimeOffset.MinValue, uid,
-      Fields.Of(title, notes, due), completed || status == "COMPLETED", repeat, hash, alerts);
+      Fields.Of(title, notes, due), completed || status == "COMPLETED", repeat, hash, alerts, url);
   }
 
   static Due? ParseDue(Line line, TimeZoneInfo zone)
@@ -629,11 +738,12 @@ static class Sync
   /// <param name="alerts">Whether a timed task's reminder on this list carries an alert.</param>
   /// <param name="unfinishedCaptures">Reminder UID to the task already made for it, from runs of this process.</param>
   /// <param name="handledCompletions"><see cref="CompletionKey"/> of ticks already passed to Donetick by this process.</param>
+  /// <param name="link">The link a task's reminder should hold now; null leaves written links as they are.</param>
   public static List<SyncAction> Plan(
     IReadOnlyCollection<SyncTask> tasks, IReadOnlyCollection<Reminder> reminders,
     DateTimeOffset now, DateOnly today,
     IReadOnlyDictionary<string, int> unfinishedCaptures, IReadOnlySet<string> handledCompletions,
-    bool houseList = false, bool alerts = true)
+    bool houseList = false, bool alerts = true, Func<int, string>? link = null)
   {
     var actions = new List<SyncAction>();
     var byId = tasks.ToDictionary(task => task.Id);
@@ -677,11 +787,17 @@ static class Sync
 
         if (reminder.Fields == task.Fields)
         {
-          // In step, but a timed reminder alerts when this list should not, or
-          // the other way round: the list's setting changed after it was
-          // written. One the phone has edited is left for the rules below.
+          // In step, but a timed reminder alerts when this list should not (or
+          // the other way round), or it holds an old link: a setting changed
+          // after it was written. The fields' hash covers neither. The alert
+          // alone is no reason to rewrite one the phone has edited. An old link
+          // is, edited or not: a phone edit that won leaves the old hash behind,
+          // so the link would stay old, and with every field equal there is no
+          // edit left to lose.
           if (!reminder.EditedOnPhone && task.Fields.Due is { Time: not null } && reminder.Alerts != alerts)
             actions.Add(new WriteReminder(id, task.Fields, reminder.ETag, alerts ? "this list alerts now" : "this list does not alert"));
+          else if (link is not null && TaskLinks.IsStale(reminder.Url, id, link(id)))
+            actions.Add(new WriteReminder(id, task.Fields, reminder.ETag, "its link changed"));
           continue;
         }
 
@@ -732,7 +848,7 @@ static class Sync
 // ---------------------------------------------------------------------------
 
 record AppConfig(
-  string DonetickUrl, string DonetickToken, string DonetickPublicUrl,
+  string DonetickUrl, string DonetickToken, string DonetickPublicUrl, string? TaskLinkUrl,
   string NextcloudUrl, string? NextcloudHost, string NextcloudUsername, string NextcloudPassword,
   string CalDavHome, string CalendarUri, string CalendarName, string? CaptureListUri, string? HouseListUri, bool HouseListAlerts, string HouseProject,
   string HomeAssistantUrl, string HomeAssistantToken, string WorkdayEntity, string[] DayOffEntities,
@@ -752,6 +868,8 @@ record AppConfig(
       DonetickUrl: Required("DONETICK_URL").TrimEnd('/'),
       DonetickToken: Required("DONETICK_TOKEN"),
       DonetickPublicUrl: Required("DONETICK_PUBLIC_URL").TrimEnd('/'),
+      // The address this service answers /open/ on, from outside. Unset, task links are Donetick's web page.
+      TaskLinkUrl: Optional("TASK_LINK_URL")?.TrimEnd('/'),
       NextcloudUrl: Required("NEXTCLOUD_URL").TrimEnd('/'),
       NextcloudHost: Optional("NEXTCLOUD_HOST"),
       NextcloudUsername: Required("NEXTCLOUD_USERNAME"),
@@ -1444,7 +1562,7 @@ sealed class Reconciler(
     var byId = tasks.ToDictionary(task => task.Id);
     var plan = Sync.Plan(
       [.. tasks.Select(task => ToSyncTask(task, house))], reminders, nowUtc, DateOnly.FromDateTime(now),
-      list.UnfinishedCaptures, list.HandledCompletions, houseList: list.House, alerts: list.Alerts);
+      list.UnfinishedCaptures, list.HandledCompletions, houseList: list.House, alerts: list.Alerts, link: TaskUrl);
 
     int captured = 0, completed = 0, edited = 0, written = 0, removed = 0, left = 0, failed = 0;
     foreach (var action in plan)
@@ -1567,7 +1685,7 @@ sealed class Reconciler(
     _ => action.ToString(),
   };
 
-  string TaskUrl(int id) => $"{config.DonetickPublicUrl}/chores/{id}";
+  string TaskUrl(int id) => TaskLinks.For(config.TaskLinkUrl, config.DonetickPublicUrl, id);
 
   string Render(ReminderList list, int id, Fields fields) =>
     Vtodo.Render(id, fields, TaskUrl(id), DateTime.UtcNow, ToUtc, alert: list.Alerts);
@@ -1894,6 +2012,56 @@ static class SelfTest
       Rules.Place(At(4, 12, 0), nine, longAgo, true) == new Placement(nine, false));
     Check("a timed house task rolls like any other once its time has passed",
       Rules.Place(At(4, 21, 40), nine, longAgo, true, alertAtOwnTime: true) == new Placement(At(4, 21, 30), false));
+
+    // --- The task link ------------------------------------------------------
+    const string iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1";
+    const string iPod = "Mozilla/5.0 (iPod touch; CPU iPhone OS 15_8 like Mac OS X) AppleWebKit/605.1.15";
+    const string mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15";
+    const string iPad = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1";
+    const string android = "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36";
+    Check("an iPhone gets the app page", TaskLinks.GetsAppPage(iPhone));
+    Check("an iPod gets the app page", TaskLinks.GetsAppPage(iPod));
+    Check("a Mac is sent to the web", !TaskLinks.GetsAppPage(mac));
+    Check("an iPad, which says it is a Mac, is sent to the web", !TaskLinks.GetsAppPage(iPad));
+    Check("an Android phone is sent to the web", !TaskLinks.GetsAppPage(android));
+    Check("no user agent is sent to the web", !TaskLinks.GetsAppPage("") && !TaskLinks.GetsAppPage(null));
+
+    Check("a task id is read", TaskLinks.TryParseId("12", out var parsed) && parsed == 12);
+    string[] notIds = ["", "abc", "12a", "-1", "+1", " 1", "1 ", "1.0", "\u0661\u0662"];
+    Check("a non-numeric id is refused", notIds.All(bad => !TaskLinks.TryParseId(bad, out _)));
+    Check("an over-long id is refused",
+      TaskLinks.TryParseId(new string('9', TaskLinks.MaxIdDigits), out _) && !TaskLinks.TryParseId(new string('1', TaskLinks.MaxIdDigits + 1), out _));
+
+    const string donetickWeb = "https://donetick.example.invalid";
+    const string linkBase = "https://link.example.invalid";
+    var oldLink = TaskLinks.For(null, donetickWeb, 12);
+    var newLink = TaskLinks.For(linkBase, donetickWeb, 12);
+    Check("without a task link address a link is the web page", oldLink == $"{donetickWeb}/chores/12");
+    Check("with one, a link is its /open/ page", newLink == $"{linkBase}/open/12");
+
+    var page = OpenPage.Render(12, oldLink);
+    Check("the page offers the app and the web page",
+      page.Contains("href=\"donetick://chores/12\"") && page.Contains($"href=\"{oldLink}\""));
+    Check("the app link never completes a task", !page.Contains("auto_complete"));
+
+    var payRent = new SyncTask(12, F("Pay rent", dueToday), earlier, false);
+    var linked = Mirror(12, payRent.Fields, later) with { Url = oldLink };
+    List<SyncAction> Relink(Reminder reminder, string wanted) =>
+      Sync.Plan([payRent], [reminder], nowUtc, monday, noCaptures, noTicks, link: _ => wanted);
+    Check("a reminder with the old link is rewritten", Relink(linked, newLink) is [WriteReminder { TaskId: 12, Replacing: "\"m\"" }]);
+    Check("a reminder with the redirect link goes back when the setting is removed",
+      Relink(linked with { Url = newLink }, oldLink) is [WriteReminder { TaskId: 12 }]);
+    var editedLinked = linked with { WrittenHash = F("Pay the rent", dueToday).Hash };
+    var unstampedLinked = linked with { WrittenHash = null };
+    Check("a reminder with the old link is rewritten after a phone edit too",
+      editedLinked.EditedOnPhone && Relink(editedLinked, newLink) is [WriteReminder { TaskId: 12, Replacing: "\"m\"" }]);
+    Check("a reminder with the old link and no hash is rewritten",
+      unstampedLinked.EditedOnPhone && Relink(unstampedLinked, newLink) is [WriteReminder { TaskId: 12, Replacing: "\"m\"" }]);
+    Check("a reminder with the right link is left alone", Relink(linked with { Url = newLink }, newLink) is []);
+    Check("a reminder with no link, or another one, is left alone",
+      Relink(linked with { Url = null }, newLink) is [] && Relink(linked with { Url = "https://example.invalid/notes" }, newLink) is []);
+    Check("a reminder's link is read back",
+      Vtodo.Parse(Vtodo.FileNameOf(12), "\"e\"", null, Vtodo.Render(12, timed, newLink, startUtc, ToUtc), eastern)?.Url == newLink);
 
     return new Result(passed, failures);
   }
