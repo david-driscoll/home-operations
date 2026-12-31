@@ -87,7 +87,7 @@ spec:
       # THIS LINE IS WHAT DECIDES WHICH SURE RUNS. Leave it out and the chart
       # falls back to its `appVersion`, which for a chart "updated" from a
       # hotfix to its base is the older build.
-      tag: stable@sha256:e0b7770bfcbeb6ea02a9508bd53b12ee20822c1c43111c7e73a204210ab99d67
+      tag: stable@sha256:484791fa7d923979eeb058e67ff00a8b5a294f8b543ff12f7570b358dd700fe5
       pullPolicy: IfNotPresent
 
     # ---- Bundled dependencies: all off ------------------------------------
