@@ -291,6 +291,18 @@ spec:
       replicas: 1
       podAnnotations:
         reloader.stakater.com/auto: "true"
+      # ./resources/simplefin_redirects.rb: follow the SimpleFIN Bridge's
+      # "not ready yet" 307s, which otherwise fail every slow sync. Worker only:
+      # syncs are Sidekiq jobs, and the web pod never fetches accounts.
+      extraVolumes:
+        - name: simplefin-redirects
+          configMap:
+            name: sure-simplefin-redirects
+      extraVolumeMounts:
+        - name: simplefin-redirects
+          mountPath: /rails/config/initializers/zz_estate_simplefin_redirects.rb
+          subPath: simplefin_redirects.rb
+          readOnly: true
       resources:
         requests:
           cpu: 100m

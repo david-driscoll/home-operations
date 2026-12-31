@@ -14,6 +14,10 @@ resources:
   - ./simplefin-health.yaml
   - ./loki-rules.yaml
 configMapGenerator:
+  # Mounted into sure-worker by ./helmrelease.yaml.
+  - name: sure-simplefin-redirects
+    files:
+      - simplefin_redirects.rb=./resources/simplefin_redirects.rb
   # Mounted by ./simplefin-health.yaml. No hash suffix so the HelmRelease can
   # name it; the CronJob reads it fresh on every run anyway.
   - name: sure-simplefin-health-script
