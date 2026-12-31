@@ -321,10 +321,11 @@ talosctl -n <ip> get machineconfig v1alpha1 -o yaml | yq '.spec' \
 ```
 
 If the first node fails, or either check is wrong, stop tuppr before it moves on. Suspending the
-Flux Kustomization would not do it; tuppr has its own annotation:
+Flux Kustomization would not do it; tuppr has its own annotation. Set it with Flux's field manager,
+or Flux removes it at its next reconcile and tuppr resumes by itself:
 
 ```sh
-kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend=topf-canary
+kubectl annotate --field-manager=flux-client-side-apply talosupgrade talos tuppr.home-operations.com/suspend=topf-canary
 # … investigate; remove it to resume:
 kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend-
 ```
