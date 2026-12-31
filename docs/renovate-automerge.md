@@ -57,16 +57,19 @@ raises `ghcr.io/getpaseo/paseo`, the client's `package.json` and its lockfile in
 one pull request. Both wait one day, merge their own minor and patch updates,
 and leave majors to a person.
 
-A group alone would not keep them together. npm gets a release some minutes
-before the image is pushed, so a run in between would raise the client by
-itself, or next to an older image. The rule "@getpaseo/client follows the Paseo
-image" therefore looks the client up as the image (as `kubectl` follows the
-kubelet image):
+A group alone would not keep them together. npm usually gets a release some
+minutes before the image is pushed, so a run in between would raise the client
+by itself, or next to an older image. The rule "@getpaseo/client follows the
+Paseo image" therefore looks the client up as the image (as `kubectl` follows
+the kubelet image):
 
-- A version reaches npm first: neither moves until the image exists and is a day
-  old.
-- A version has an image but no client on npm: the lockfile cannot be updated,
-  so the pull request carries an artifact error and does not merge.
+- A version reaches npm first, the usual order: neither moves until the image
+  exists and is a day old.
+- A version has an image but no client on npm once the day is up: neither moves.
+  npm cannot find the client, so Renovate drops the whole update before it
+  commits anything. No pull request is opened for it, and one already open for an
+  older version is left as it was. Later runs try again. The only sign outside
+  the log is the update listed under "Errored" on the Dependency Dashboard.
 - The image is rebuilt under the same tag: the digest updates on its own.
 
 The price is that Renovate no longer treats the client as an npm package: an OSV
