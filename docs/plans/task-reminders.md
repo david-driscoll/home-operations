@@ -3,9 +3,9 @@
 **Status:** design agreed 2026-12-27 ([ADR 0008](../adr/0008-tasks-in-donetick-phone-via-nextcloud-list.md)).
 Build steps 2 to 5 (§6) are deployed: every dated Donetick task has a task event, and both
 Reminders lists (the owner's capture list and the shared House Tasks list) are kept in step with
-Donetick both ways. Steps 6 and 7 are not started. Of the phone checks in §5 only the first was run up front; David chose on 2026-12-27 to
-skip the rest, so build steps 3 and 4 each end by confirming the one they depend on. Check 3 is
-still open. Owner: David.
+Donetick both ways. Step 6 is partly done and step 7 is not started. Of the phone checks in §5
+only the first was run up front; David chose on 2026-12-27 to skip the rest, so build steps 3 and 4
+each end by confirming the one they depend on. Check 3 is still open. Owner: David.
 
 **Goal:** a reminder spoken to Siri lands beside the tasks in Donetick, can be completed from
 either place, and is put in front of the owner on the calendar outside work hours until it is done.
@@ -37,7 +37,7 @@ Every row was answered by David on 2026-12-27.
 | Alerts | One per task per **window**, at the window's start. The half-hour moves are silent. A timed task's own alert comes from Reminders; its event is silent at that moment. |
 | Completed tasks | The task event is removed. |
 | Tapping a task event | A link opens the task in Donetick. |
-| Old pieces | The "DoneTick" calendar subscription and the dormant n8n workflow "Donetick to Nextcloud Tasks Sync" (with its Nextcloud app password) are removed once this works. |
+| Old pieces | The "DoneTick" calendar subscription and the n8n workflow "Donetick to Nextcloud Tasks Sync" (with its Nextcloud app password) are removed once this works. The workflow was thought to be dormant; step 6 found it active. |
 | Engine | A single-file .NET service in the cluster, in the shape of `kubernetes/apps/equestria/media/leaving-soon/`. |
 
 Scope is the owner plus the house tasks. Other family members get nothing new beyond the House
@@ -437,8 +437,66 @@ Each step is useful on its own and can ship as its own PR.
 
    The alert switch came after that deploy: 134 built-in checks (5 new), and a local run with
    the switch on and then off moved the one alert of a timed house task from its event to its
-   reminder and back.
+   reminder and back. It was deployed 2026-12-30 at 9:33 PM Eastern. On its first run the service
+   rewrote the two timed house reminders ("Clean the kitchen" and "Write floaters on the symptoms
+   list") with an alert at their own time and took the alert off the second one's event; the
+   untimed ones were left alone. "Clean the kitchen" was two days overdue at that moment, so its
+   alert is in the past; whether a phone shows a past alert when it fetches one is not known.
+
+   Seen in use between the two deploys, from Nextcloud's log and the two databases:
+
+   | What happened | Result |
+   | --- | --- |
+   | David ticked a reminder on his Mac (2026-12-29, 7:31 PM) | Complete in Donetick 20 seconds later; reminder and event removed on the next run |
+   | A family phone (iOS 26.6.1) added a timed reminder to House Tasks (2026-12-30, 6:04 PM) | A task in the "House Tasks" project two and a half minutes later, with its time kept; the phone's entry swapped for the task's |
+   | The same phone re-saved three reminders the service had written | It kept the fingerprint, and added a start date equal to the due date and a sort order. The service saw no edit and wrote nothing. This settles step 4's question about the fingerprint |
+   | Phones fetching | David's devices read the task events 41 times in 30 hours, "My Tasks" 5 times and House Tasks 9 times |
+   | Donetick answered one 401 while it could not reach its database, then Nextcloud timed out while it restarted (2026-12-29, 7:06 to 7:08 PM) | The affected syncs were skipped; nothing was written or removed |
+   | Home Assistant unreachable for six minutes (2026-12-30, 12:14 AM) | Fell back to Monday to Friday, as designed |
+   | First run after the 7:00 AM wake | Timed out on 2026-12-28, 29 and 30; the next run worked each time |
+
+   Still open: check 3 (did the phone buzz at 7:00 AM and stay silent at 7:30 and 8:00), check 2
+   with the phone locked, and what a repeating capture looks like (check 5).
 6. Remove the "DoneTick" subscription and the n8n workflow with its app password.
+
+   **Not complete.** Two of the five objects were removed on 2026-12-31. The other three are still
+   there, and the workflow among them is still active.
+
+   The inventory, taken on 2026-12-30, found five:
+
+   | Object | What was found |
+   | --- | --- |
+   | The "DoneTick" subscription in Nextcloud | David's only, with 11 cached events. His iPhone and Mac were also fetching the feed straight from Donetick. Whether that is how they follow the Nextcloud subscription or a subscription of their own is not known |
+   | The Nextcloud app password "n8n" | Last used 2026-11-16, seconds before the n8n credential was made |
+   | The n8n workflow "Donetick to Nextcloud Tasks Sync" | **Active, not dormant**, with a webhook that needs no login. It had never run in production: two manual runs on 2026-11-16, and Donetick has no webhook set to call it |
+   | Its basic-auth credential in n8n | Used by this workflow only |
+   | The Donetick calendar feed link | The one that fed the subscription. Nothing in `task-sync` uses it |
+
+   Done 2026-12-31 at 3:44 PM Eastern, with David's sign-off under the team's "Live systems"
+   decision, both in the Nextcloud pod's `cron` container:
+
+   ```bash
+   php /var/www/html/occ user:auth-tokens:delete david 236                  # the app password "n8n"
+   php /var/www/html/occ dav:delete-subscription david <subscription uri>   # the "DoneTick" subscription
+   ```
+
+   | Check | Result |
+   | --- | --- |
+   | Both are gone | Pass. Neither the app password (row 236) nor the subscription (row 40) is left |
+   | Nothing left behind by the subscription | Pass. No cached events, and its refresh job is gone |
+   | `task-sync`'s own app password | Pass. Untouched |
+   | `task-sync` keeps syncing | Pass. No 401 in Nextcloud's log, its reads were answered 207, and by 5:35 PM it had completed two ticked reminders and updated the capture list, the house list and the task events |
+
+   Still David's to remove, and not done as of this writing:
+
+   - The Donetick calendar feed link: Settings → Integrations → Calendar → Revoke.
+   - The n8n workflow: Archive, then Delete. Until then it is still active and its webhook still
+     open, though the Nextcloud password made for it no longer works.
+   - The workflow's n8n credential: Delete, after the workflow.
+
+   A day after the feed link is revoked, look in Traefik's log for 403s on the feed path
+   (`chores/calendar`). One would mean a phone or Mac still has its own direct subscription,
+   to be deleted on that device.
 7. A runbook in `docs/kubernetes/`, and a heartbeat for the service.
 
 ## 7. What the research found
