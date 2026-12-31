@@ -338,7 +338,16 @@ Suspend the plan (same annotation) and investigate if any of these happens:
 4. `talosctl rollback -n <node>` boots the previous install. If the node does not answer, pick
    the previous boot entry on its console.
 5. Uncordon it once it is Ready. To keep it there while the plan resumes, annotate the Node
-   `tuppr.home-operations.com/version=v1.14.8`, and remove that once fixed.
+   `tuppr.home-operations.com/version=v1.14.8`. Once fixed, **removing that annotation alone does
+   not bring the node back to 1.15**: tuppr 0.5.18 has it in `status.completedNodes`, skips it, and
+   ignores Node updates. Remove it, then reset the unsuspended plan (a new version in the
+   `TalosUpgrade` spec also resets it), and confirm with `talosctl version -n <node>`:
+
+   ```sh
+   kubectl annotate node <node> tuppr.home-operations.com/version-
+   kubectl annotate --field-manager=flux-client-side-apply talosupgrade talos \
+     tuppr.home-operations.com/reset=unpin
+   ```
 
 This works only while the node's machine config is still the 1.14 one. After the first 1.15 apply,
 put the 1.14 config back first ([below](#rollback-after-the-first-115-config-apply)).
@@ -819,6 +828,13 @@ Runbook:
 - Replace "copy the key from the output" with the `sops set --value-stdin` step and its checks.
 - Its `grep acceptedCAs` check covers one node. Check all seven.
 - Add the [halfway recovery](#if-the-rotation-stops-halfway), with the only patch that clears `acceptedCAs`.
+
+Outside rotation, Flux reverts the tuppr suspend in two more places. Fix both:
+
+- `docs/runbooks/talos-topf-cutover.md` suspends with a plain `kubectl annotate`; add
+  `--field-manager=flux-client-side-apply`.
+- `.config/mise/tasks/talos/upgrade-node` asks to suspend the `TalosUpgrade` first but gives no
+  command; give that form.
 
 ## Not verified
 
