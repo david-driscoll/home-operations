@@ -851,6 +851,34 @@
       pinDigests: false,
     },
     {
+      // Ralph talks to the Paseo daemon through this client, so the two have
+      // to be on one version (kubernetes/apps/agents/squad-ralph). A shared
+      // group is not enough: npm has a release minutes before the image is
+      // pushed, so a run in between would raise the client on its own, or
+      // pair it with an older image. Looked up as the image, as with kubectl
+      // above, the client is offered a version only once that image exists,
+      // with the same release date. What merges itself and how long it waits
+      // then follow the image too. The "Paseo" group is further down.
+      //
+      // Above the automerge and ghcr-release-date rules on purpose: they
+      // match on what this one sets.
+      description: "@getpaseo/client follows the Paseo image",
+      matchRepositories: [
+        "david-driscoll/home-operations",
+        "github-mirror/home-operations"
+      ],
+      matchManagers: [
+        "npm"
+      ],
+      matchDepNames: [
+        "@getpaseo/client"
+      ],
+      overrideDatasource: "docker",
+      overridePackageName: "ghcr.io/getpaseo/paseo",
+      versioning: "semver",
+      pinDigests: false,
+    },
+    {
       description: "Tailscale",
       groupName: "Tailscale",
       matchPackageNames: [
@@ -1912,7 +1940,8 @@
         // components/package.json
         "vscode-ws-jsonrpc",
         // kubernetes/apps/agents/paseo (a 0.x image, so the app rule's minor
-        // half refuses it)
+        // half refuses it). Also covers Ralph's @getpaseo/client, which is
+        // looked up as this image.
         "ghcr.io/getpaseo/paseo",
         // kubernetes/apps/network/crowdsec-ui: outside the app rules' paths
         "ghcr.io/theduffman85/crowdsec-web-ui",
@@ -2110,6 +2139,26 @@
       ],
       minimumReleaseAge: "1 days",
       minimumReleaseAgeBehaviour: "timestamp-optional",
+    },
+    {
+      // The Paseo image and Ralph's client, in one pull request: see
+      // "@getpaseo/client follows the Paseo image" above. After the soak
+      // rules so that its one day wins for both.
+      description: "Paseo Group",
+      groupName: "Paseo",
+      matchRepositories: [
+        "david-driscoll/home-operations",
+        "github-mirror/home-operations"
+      ],
+      matchDepNames: [
+        "ghcr.io/getpaseo/paseo",
+        "@getpaseo/client"
+      ],
+      minimumReleaseAge: "1 days",
+      group: {
+        commitMessageTopic: "{{{groupName}}} group {{#if isDigest}}( {{{currentDigestShort}}} → {{{newDigestShort}}} ){{else}}( {{{currentVersion}}} → {{{newVersion}}} ){{/if}}",
+        commitMessageExtra: "",
+      },
     },
     {
       // THE SCANNERS NEVER MERGE THEMSELVES. An update to the thing that
