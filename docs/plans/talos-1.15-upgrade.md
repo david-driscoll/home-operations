@@ -95,7 +95,8 @@ Tested with the template in place:
 - `topf apply --dry-run` against all seven running nodes: `no changes to apply`.
 - 1.15.0 render: all seven valid.
 
-Remove the 1.14 branch once all nodes are on 1.15 and rollback is no longer wanted.
+Keep the 1.14 branch until rollback is no longer wanted: the
+[config rollback](#rollback-after-the-first-115-config-apply) renders from it.
 
 ## What 1.15 changes for us
 
@@ -123,8 +124,13 @@ the first node.
 
 ### Fallback: turn the layer sync off
 
-Only if etcd fsync latency or image pulls get clearly worse. It goes in `talos/all/` or
-`talos/control-plane/`, and needs a config apply:
+Only if etcd fsync latency or image pulls get clearly worse. During the soak, patch only this
+document onto the affected node. Do not use `talos:apply*` for it: TOPF renders for the running
+version, so it would apply the whole 1.15 config with it.
+
+```sh
+talosctl -n <node> patch mc --mode no-reboot --patch @disable-sync-fs.yaml
+```
 
 ```yaml
 apiVersion: v1alpha1
@@ -135,7 +141,12 @@ content: |
     sync_fs = false
 ```
 
-A 1.14 node has no such setting, so do not apply it before the upgrade.
+Tested offline: the patch adds the document, changes nothing else, and the result validates on
+1.15.0. Talos restarts the CRI on that node when it takes effect, so do one control plane at a time.
+It is a live change and needs David's yes.
+
+A 1.14 node has no such setting, so do not apply it before the upgrade, and remove it before a
+downgrade. If it is to stay, add it to `talos/` before the first 1.15 apply, or that apply removes it.
 
 ## PR 3667
 
@@ -163,7 +174,20 @@ the Talos upgrade, soak and first config apply are done. Do not run `talos:upgra
 - `TalosUpgrade/talos` and `KubernetesUpgrade/kubernetes` are `Completed`.
 - `talosctl -n <three control planes> etcd status` shows three members, one leader, no errors;
   `etcd alarm list` is empty. On 2026-12-31: healthy, 3.7.4, database about 330 MB of 4 GiB.
-- No degraded Longhorn volume, no VolSync sync running.
+- No VolSync sync running, and no degraded **or faulted** Longhorn volume. tuppr's own check is
+  `robustness != "degraded"`, which a faulted volume passes. This must print nothing:
+
+  ```sh
+  kubectl -n longhorn-system get volumes.longhorn.io -o json |
+    jq -r '.items[] | select(.status.robustness | IN("degraded", "faulted")) | [.metadata.name, .status.robustness] | @tsv'
+  ```
+
+  On 2026-12-31: 121 healthy, 219 `unknown` (detached), none degraded or faulted. Tightening the
+  tuppr check to refuse `faulted` as well is a follow-up, best merged before the upgrade.
+- Every CNPG cluster is healthy with all instances ready
+  (`kubectl get clusters.postgresql.cnpg.io -A`).
+- Record the etcd WAL fsync p99 per control plane. On 2026-12-31, over one hour: milky-way 4 ms,
+  othalla 29 ms, pegasus 28 ms. The worst 5-minute p99 in 20 hours: 7, 104 and 110 ms.
 - Installer images exist. On 2026-12-31 `factory.talos.dev` served the v1.15.0 manifest for every
   node's schematic.
 - Check <https://github.com/siderolabs/talos/releases> for a 1.15.x and read open 1.15 bugs.
@@ -174,14 +198,39 @@ the Talos upgrade, soak and first config apply are done. Do not run `talos:upgra
 
 Take both, right before the merge. These are live actions and need David's yes.
 
+First suspend tuppr (`kubectl annotate talosupgrade talos
+tuppr.home-operations.com/suspend=snapshot`), and remove the annotation once both are taken. A
+restore then comes back with tuppr suspended, instead of tuppr acting on half-upgraded nodes.
+
 1. `talosctl -n <control plane> etcd snapshot <path>`, to a private directory outside the repo
    on durable storage, mode 0600. It holds every Secret, encrypted with the secretbox key.
 2. Run the backup job once
    (`kubectl -n kube-system create job --from=cronjob/etcd-tasks-backup etcd-pre-1-15`) and
    confirm the restic snapshot is listed. The last nightly run succeeded on 2026-12-31.
 
+Keep the local snapshot until the soak ends. It is the one to restore from: it needs no credential from
+the cluster.
+
 Keep `talos/talsecret.sops.yaml` and the age key reachable without the cluster: a restore needs
 them.
+
+**The restic copy cannot be read with the cluster down unless its credentials are saved first.**
+They come from OpenBao, which runs in this cluster. Before the merge, save the five values of the
+`kube-system/talos-etcd-restic-keys` Secret in the private directory, mode 0600, and delete them
+after the soak. Without them, bring up the standby OpenBao with
+[Scenario B](../../bootstrap/RUNBOOK.md#scenario-b--break-glass-the-equestria-cluster-is-gone) and
+read `apps/volsync/password` and `clusters/equestria/apps/volsync/garage` there. The repository is
+the `etcd` prefix of the `volsync-equestria` bucket on the Dockge Garage cluster, which is outside
+Kubernetes. If the saved endpoint does not resolve from where you are, use
+`http://dockge-luna.<tailnet>:3900` from a tailnet machine. Then:
+
+```sh
+restic snapshots                                   # RESTIC_* and AWS_* from the saved values
+restic restore <snapshot id> --target <private dir>   # the file is etcd.snapshot
+```
+
+Run `restic snapshots` once from outside the cluster before the merge, to prove the saved values
+work. The restore itself was not tested.
 
 ### Node order
 
@@ -196,22 +245,34 @@ restart does not guarantee it moves.
 ### Canary and checks between nodes
 
 Before every node tuppr itself requires: all selected and control-plane nodes Ready, etcd
-healthy, and our three health checks (VolSync idle, nodes Ready, no degraded Longhorn volume).
+healthy, and our three health checks (VolSync idle, nodes Ready, no degraded Longhorn volume). It
+does not look at faulted volumes or at CNPG.
 
 For the first node, add a pause:
 
 1. While it is upgrading, annotate the plan:
    `kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend=canary`.
    The running upgrade job finishes. tuppr then does nothing more, so the node stays cordoned.
+
+   Keep this pause under 15 minutes from the reboot. Longhorn's
+   `disable-scheduling-on-cordoned-node` is `true`, so while the node is cordoned its failed
+   replicas are not reused: **degraded volumes are expected** and do not recover until the uncordon.
+   Pods bound to the node (strict-local CNPG and Garage) stay Pending. After 20 minutes
+   (`replica-replenishment-wait-interval`) Longhorn starts full rebuilds on other nodes. A faulted
+   volume is never expected.
 2. Check it:
    - `talosctl version`: v1.15.0; `talosctl get extensions`: same list as before.
    - `talosctl read /etc/cri/conf.d/cri.toml`: `version = 4`, `discard_unpacked_layers = false`.
    - `talosctl logs cri` has no `Ignoring unknown key`; `talosctl dmesg` has no i915, iSCSI or
      driver errors.
    - The spegel and Cilium pods on the node are healthy.
-3. Remove the annotation. tuppr records the node, uncordons it and continues.
+3. Remove the annotation. tuppr records the node, uncordons it and continues once the degraded
+   volumes are rebuilt.
 
-After each later control plane, also check `etcd status` on all three and the
+After every node, rerun the Longhorn and CNPG pre-checks: nothing faulted, nothing degraded once
+the rebuilds end, every CNPG instance back. tuppr does not wait for you, so for a real gate
+annotate the plan again while each node upgrades, with the same time limit. Do that at least for
+the control planes, and also check `etcd status` on all three and the
 `etcd_disk_wal_fsync_duration_seconds` p99. After the first GPU node, play one transcode.
 
 ### Stop conditions
@@ -220,48 +281,130 @@ Suspend the plan (same annotation) and investigate if any of these happens:
 
 - A node is not Ready 15 minutes after its reboot, or its extensions or disks are missing.
 - etcd loses a member, has no stable leader, or raises an alarm.
-- Longhorn volumes stay degraded or go faulted.
+- Any Longhorn volume is faulted, or one is still degraded an hour after its node was uncordoned.
+- A CNPG cluster is not healthy again 15 minutes after the uncordon.
+- The etcd WAL fsync 5-minute p99 stays above 200 ms for 15 minutes on any control plane (about
+  twice the worst baseline value; a judgement, not an upstream limit).
 - `TalosUpgradeStuck` or `TalosUpgradeFailed` fires.
 - Errors from the new kernel or containerd on any upgraded node.
 
 ### Rollback: one node
 
 1. Suspend the plan first, or tuppr upgrades the node again.
-2. `talosctl rollback -n <node>` boots the previous install. If the node does not answer, pick
+2. `kubectl drain <node> --ignore-daemonsets --delete-emptydir-data`. In the canary pause it is
+   already drained.
+3. Check that no volume has its only healthy replica on that node:
+
+   ```sh
+   kubectl -n longhorn-system get replicas.longhorn.io -o json | jq -r --arg n <node> '
+     [.items[] | select(.spec.healthyAt != "" and .spec.failedAt == "")] | group_by(.spec.volumeName)[]
+     | select(all(.[]; .spec.nodeID == $n)) | .[0].spec.volumeName'
+   ```
+
+   Single-replica (strict-local) volumes are always listed: their data stays on the disk, but they
+   are down until the node returns. For any other volume, wait for its rebuild, or uncordon the
+   node so it can.
+4. `talosctl rollback -n <node>` boots the previous install. If the node does not answer, pick
    the previous boot entry on its console.
-3. To keep it there while the plan resumes, annotate the Node
+5. Uncordon it once it is Ready. To keep it there while the plan resumes, annotate the Node
    `tuppr.home-operations.com/version=v1.14.8`, and remove that once fixed.
 
-This works only while the node's machine config is still the 1.14 one. After the first apply,
-restore the 1.14 config (the 1.14 render) before rolling back.
+This works only while the node's machine config is still the 1.14 one. After the first 1.15 apply,
+put the 1.14 config back first ([below](#rollback-after-the-first-115-config-apply)).
 
 A control plane that cannot be recovered is removed and rejoined: `talosctl etcd remove-member`,
 then `reset` and `talos:add-node`. Never do that while another control plane is unhealthy.
 
 ### Rollback: the cluster
 
-With etcd healthy, revert PR 3667 in git. tuppr then moves the nodes back to 1.14.8. Roll back
-any 1.15 machine config first, workers before control planes (`trustdCheckExtKeyUsage`). This
-downgrade path was not tested.
+With etcd healthy and no 1.15 machine config applied yet, revert PR 3667 in git. tuppr then moves
+the nodes back to 1.14.8, one at a time. This downgrade was not tested.
 
-With etcd lost, follow
-[Talos disaster recovery](https://docs.siderolabs.com/talos/v1.15/build-and-extend-talos/cluster-operations-and-maintenance/disaster-recovery):
+#### Rollback after the first 1.15 config apply
 
-1. Suspend both upgrade plans if the API is up.
-2. Wipe `EPHEMERAL` on each broken control plane
-   (`talosctl reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL`). This removes
-   everything under `/var` on that node.
-3. When all three show `joining` (`talosctl get etcdmembershipstatus`), run
-   `talosctl -n <one> bootstrap --recover-from=<snapshot>`.
-4. The restore does not raise the etcd revision, so running clients can silently miss changes
+**Not tested on a 1.15 node.** The repo tasks cannot do this: TOPF renders for the version the node
+runs, so `talos:apply*` always sends a 1.15 config to a 1.15 node. And the order matters:
+merging the revert with tuppr active starts downgrading nodes that still have a config 1.14
+cannot read.
+
+If the Talos CA was already rotated to ML-DSA, rotate it back with `--with-pqc=false` first.
+
+1. Suspend tuppr with the annotation. It ignores the merge in step 4 until step 5.
+2. Render the 1.14 config offline. Use a worktree at the commit just before the PR 3667 merge: it
+   has `talosVersion: v1.14.8`, the 1.14 branch of the etcd template and the 1.14.8 `talosctl`.
+
+   ```sh
+   git worktree add --detach <private dir>/talos-1.14 <PR 3667 merge>^
+   cd <private dir>/talos-1.14 && mise trust && mise run talos:validate-config
+   ```
+
+   The seven configs are in its `talos/clusterconfig/`, and they hold every cluster secret. If
+   anything else under `talos/` changed since, including `talsecret.sops.yaml`, copy that in first.
+3. Apply them with `talosctl`, one node at a time, **workers before control planes** (a worker with
+   `trustdCheckExtKeyUsage` cannot renew its certificate from a 1.14 trustd). Read the dry run
+   before each:
+
+   ```sh
+   talosctl -n <ip> -e <ip> apply-config -f talos/clusterconfig/<host>.yaml --mode no-reboot --dry-run
+   talosctl -n <ip> -e <ip> apply-config -f talos/clusterconfig/<host>.yaml --mode no-reboot
+   ```
+
+   The dry run should show only the [1.15 documents](#the-first-apply-after-the-upgrade) going
+   away. Check etcd after each control plane; it restarts.
+4. When all seven are done, merge the revert of PR 3667.
+5. Remove the annotation. tuppr downgrades the nodes. For a single node, use the one-node rollback
+   instead of steps 4 and 5, and keep tuppr suspended until it is resolved.
+6. Delete the worktree.
+
+What was tested, on 2026-12-31: the offline 1.14.8 render of all seven nodes validates with the
+1.15.0 `talosctl`, and `apply-config --dry-run` of it reports no changes on today's 1.14.8 nodes.
+
+#### With etcd lost
+
+Only when quorum cannot be regained. Not tested here. It follows
+[Talos disaster recovery](https://docs.siderolabs.com/talos/v1.15/build-and-extend-talos/cluster-operations-and-maintenance/disaster-recovery).
+
+1. **Revert PR 3667 in git first.** After the restore, Flux applies whatever `main` says, and with
+   1.15.0 there tuppr starts the rollout again. If a 1.15 config was applied, keep tuppr suspended
+   after the restore until steps 2 and 3 of the config rollback are done.
+2. Copy the database off **every** control plane before wiping anything. It may be newer than the
+   snapshot, and the wipe destroys it:
+
+   ```sh
+   talosctl -n <cp> cp /var/lib/etcd/member/snap/db <private dir>/<cp>/
+   ```
+
+3. Wipe `EPHEMERAL` on **all three** control planes, not only the broken ones: a member left with
+   its old data does not join the recovered cluster.
+   (`talosctl -n <cp> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL`.) This
+   removes `/var`, but not the Longhorn data: `/var/mnt/longhorn` is its own volume (`u-longhorn`).
+4. When all three show `joining` (`talosctl get etcdmembershipstatus`), run
+   `talosctl -n <one> bootstrap --recover-from=<snapshot>`. For a `db` file copied in step 2, add
+   `--recover-skip-hash-check`; such a copy may be inconsistent, so prefer the snapshot.
+5. As soon as the API answers, check that the `TalosUpgrade` is suspended, and suspend it if not.
+   Suspend `KubernetesUpgrade/kubernetes` too.
+6. The restore does not raise the etcd revision, so running clients can silently miss changes
    ([talos 15440](https://github.com/siderolabs/talos/issues/15440)). Restart kubelets, Cilium
    and controllers afterwards, or prepare the snapshot with `etcdutl snapshot restore
    --bump-revision --mark-compacted` as that issue describes (not tested here).
+7. **Check storage before trusting any app.** The Longhorn volume, replica and engine objects go
+   back to the snapshot too, while the data on disk did not. Replicas created since are orphaned
+   on disk, and deleted ones are listed again. Scale down whatever uses a volume that is not
+   healthy, and before scaling back up check:
+   - no faulted volume, and no degraded one. Where replicas changed after the snapshot, the
+     restored objects cannot say which copy is newest: check the app's data, or restore it from
+     its own backup;
+   - `kubectl -n longhorn-system get orphans.longhorn.io`: delete none until every app is checked;
+   - each CNPG cluster is healthy, its primary is the instance with the highest timeline on disk
+     (the restored object may name an older primary), and the replicas stream from it.
+8. Unsuspend tuppr last. It then moves any node still on 1.15 back to 1.14.8.
 
 ### What cannot be rolled back
 
 - Writes made after the snapshot, if etcd is restored from it.
-- Volume data written while the cluster was in a bad state; an etcd snapshot holds none of it.
+- Volume data. An etcd snapshot holds none of it, and a restore puts the Longhorn and CNPG objects
+  back to the snapshot while the data on disk stays as it is. The two can disagree
+  ([check them](#with-etcd-lost)).
 - A 1.15 machine config read by a 1.14 node. It has to be replaced before the downgrade.
 - Later, an ML-DSA Talos CA: no node can go below 1.15 until it is rotated back with
   `--with-pqc=false`.
@@ -296,7 +439,7 @@ forge but cannot attack retroactively.
 
 ### The leaked `talosconfig` of 2026-08-17
 
-**The cluster does not accept it.** Only the CA certificate was extracted from the blob in git
+**None of the seven equestria nodes accepts it.** Only the CA certificate was extracted from the blob in git
 history; the credential was not used.
 
 | | SHA-256 fingerprint starts |
@@ -305,9 +448,11 @@ history; the credential was not used.
 | Issuing Talos CA on all seven nodes | `33:85:01:D8` |
 
 No node has any `acceptedCAs` entry, so the leaked client certificate chains to nothing they
-trust. The current CA dates from April 2025, before the leak. The runbook's statement that the
-certificate grants full control is wrong and should be corrected. Rotating the Talos CA is
-therefore routine hygiene, not incident response.
+trust. The leaked CA was created on 2026-03-09 and equestria's on 2025-04-10: the file belongs to a
+different secrets bundle, not to an earlier CA of this cluster. The runbook's statement that the
+certificate grants full control does not hold for equestria and should be corrected. This says
+nothing about machines outside these seven. For equestria, rotating the Talos CA is routine
+hygiene, not incident response.
 
 ## Rotate or leave
 
@@ -349,45 +494,100 @@ is a question for David before the rotation.
 
 ## Talos API CA rotation
 
-Prerequisites: all nodes on 1.15.0; first apply done and `talos:diff` clean; tuppr idle and
-suspended; all nodes Ready; rotation task and runbook fixed; console access; fresh etcd
+Prerequisites: all nodes on 1.15.0; first apply done and `talos:diff` clean; tuppr idle;
+all nodes Ready; rotation task and runbook fixed; console access; fresh etcd
 snapshot; a copy of `talsecret.sops.yaml` and of the current `talosconfig` in a private
 directory outside the repo. One rotation at a time, and nothing else changing.
 
-**`rotate-ca` prints private keys**, in the dry run too (there a throwaway CA). Run it on a
-person's terminal, never in an agent session or a logged pipeline. Every step below is a live
-action needing David's yes.
+"tuppr idle" means both plans are `Completed`, which is what `topf_tuppr_idle` checks. Do **not**
+suspend them: a suspended plan is `Pending`, and the check refuses it. A completed plan does nothing
+until its version changes or a node is on another version, so merge no Talos or Kubernetes version
+PR until the rotation is finished.
 
+**Every `rotate-ca` run prints the cluster's current, live CA private key**, and the new one. This
+includes the dry run, and all three PKIs (Talos, Kubernetes, etcd); the Talos one also prints a new
+admin `talosconfig`. In a dry run only the *new* CA is a throwaway. Whoever has the output owns the
+cluster. Run it on a person's terminal, never in an agent session, CI or a logged pipeline, and
+never paste or attach any of it. Every step below is a live action needing David's yes.
+
+0. **Record the CA of each node.** Use this throughout. It prints fingerprints only:
+
+   ```sh
+   ca_state() {  # ca_state <talosconfig> <ip>...
+     local tc="$1" n role crt; shift
+     for n in "$@"; do
+       echo "== $n"
+       talosctl --talosconfig "$tc" -n "$n" -e "$n" get machineconfig v1alpha1 -o jsonpath='{.spec}' |
+         yq 'select(.kind == null) | .machine |
+           (.ca.crt | "issuing " + .), (.acceptedCAs // [] | .[].crt | "accepted " + .)' |
+         while read -r role crt; do
+           echo "$role $(base64 -d <<<"$crt" | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)"
+         done
+     done
+   }
+   ```
+
+   Run on 2026-12-31 it gave the same issuing CA, and nothing accepted, on all seven nodes.
+   No output for a node means it was not read, not that it is clean.
 1. **Dry run** (`--dry-run` defaults to true, `--kubernetes` also defaults to true, so name it):
 
    ```sh
    talosctl -n <control plane> rotate-ca --talos=true --kubernetes=false --with-pqc
    ```
 
-2. **Execute**, writing the new `talosconfig` to the private directory:
+   Its topology must list **3 control planes and 4 workers**. A node that is missing keeps the old
+   CA and is cut off, so stop if the count is wrong. That list is all the dry run proves: it prints
+   `OK (dry-run)` for each node without contacting it, and checks neither connectivity nor
+   versions. Check those yourself: `talosctl version` against all seven says v1.15.0.
+
+2. **Execute**, keeping the output. `--output` is written only after the whole rotation succeeds, so
+   if it stops, the printed text is the only copy of the new `talosconfig`:
 
    ```sh
+   set -o pipefail; umask 077
    talosctl -n <control plane> rotate-ca --dry-run=false --talos=true --kubernetes=false \
-     --with-pqc --output <private dir>/talosconfig
+     --with-pqc --output <private dir>/talosconfig 2>&1 | tee <private dir>/rotate.log
    ```
+
+   `rotate.log` holds both CA private keys. Keep it mode 0600 and delete it in step 6. Then run
+   `ca_state` with the new file: all seven nodes issue the new CA, and **no node lists an accepted
+   CA**.
 
 3. **Update `talsecret.sops.yaml`** from a control plane, without copying from the terminal.
-   `.machine.ca.crt` and `.key` have the same encoding as `certs.os.crt` and `.key`:
+   `.machine.ca.crt` and `.key` have the same encoding as `certs.os.crt` and `.key`. Only control
+   planes have the key; a worker's is empty. This stops on an empty value or a failed read, and
+   compares what was written with the node:
 
    ```sh
-   for f in crt key; do
-     talosctl --talosconfig <private dir>/talosconfig -n <cp> -e <cp> \
-       get machineconfig v1alpha1 -o jsonpath='{.spec}' |
-       F="$f" yq -o=json 'select(.kind == null) | .machine.ca[strenv(F)]' |
-       sops set --value-stdin talos/talsecret.sops.yaml "[\"certs\"][\"os\"][\"$f\"]"
-   done
+   ( set -euo pipefail
+     file=talos/talsecret.sops.yaml
+     for f in crt key; do
+       v="$(talosctl --talosconfig <private dir>/talosconfig -n <cp> -e <cp> \
+             get machineconfig v1alpha1 -o jsonpath='{.spec}' |
+             F="$f" yq -r 'select(.kind == null) | .machine.ca[strenv(F)] // ""')"
+       [ -n "$v" ] || { echo "no $f on the node, stop" >&2; exit 1; }
+       path="[\"certs\"][\"os\"][\"$f\"]"
+       printf '%s' "$v" | jq -Rs . | sops set --value-stdin "$file" "$path"
+       [ "$(sops -d --extract "$path" "$file")" = "$v" ] || { echo "$f does not match, stop" >&2; exit 1; }
+     done
+     echo "crt and key match the node" )
    ```
+
+   Before committing, compare the fingerprint in the file with the issuing CA `ca_state` shows:
+
+   ```sh
+   sops -d --extract '["certs"]["os"]["crt"]' talos/talsecret.sops.yaml |
+     base64 -d | openssl x509 -noout -fingerprint -sha256
+   ```
+
+   The loop was tested on a throwaway file, including the empty and failed cases. If it stops
+   midway, restore the file with `git checkout` and start this step again.
 
    Commit it through a PR. Until it is on the checkout you apply from, run no `talos:apply*`.
 4. **Check the render:** `mise run talos:diff` shows no change on any node.
 5. **Redistribute:** `mise run talos:genconfig` mints a new `talosconfig`; hand it to each
    holder. Confirm `tuppr-talosconfig` and `etcd-talos` were re-minted, then run the etcd backup
-   job once. Unsuspend tuppr.
+   job once.
 6. **Prove the old CA is rejected.** The old `talosconfig` unchanged proves nothing: it fails
    because it no longer trusts the server. Build a test file with the **new** `ca` and the
    **old** `crt` and `key`, in the private directory:
@@ -396,22 +596,112 @@ action needing David's yes.
    talosctl --talosconfig <private dir>/old-client-new-ca -n <cp> -e <cp> version   # must fail: bad or unknown certificate
    ```
 
-   Run it against a control plane and a worker. Then delete the old files. Do not run this
-   with the leaked file.
-7. **If it stops halfway.** Do not rerun blindly: a new run generates a third CA. Find the state
-   of each node (issuing CA and `acceptedCAs` fingerprints, never the key). The phases are: new
-   CA added as accepted, new CA made issuer with the old one accepted, old CA removed.
-   - The old client certificate is trusted until the last phase. A node already issuing the new
-     CA needs the new CA in the `talosconfig`'s `ca`.
-   - Stopped in the first phase: remove the new entry from `acceptedCAs` with
-     `talosctl patch mc`, and start over.
-   - Stopped later: finish by hand, node by node, with `talosctl patch mc` on `.machine.ca` and
-     `.machine.acceptedCAs`. The new key is in the machine config of any swapped node.
-   - `talsecret.sops.yaml` must match whatever the nodes end on before any apply.
+   Run it against a control plane and a worker. The gate is both this **and** `ca_state` showing no
+   accepted CA on **all seven** nodes. Then delete the old files, `rotate.log` and the saved
+   `talosconfig`s. Do not run this with the leaked file.
+7. **If it stops halfway**, follow [the next section](#if-the-rotation-stops-halfway).
+
+### If the rotation stops halfway
+
+Do not rerun it blindly: a new run generates a third CA. Suspend tuppr now, because this can take a
+while, and unsuspend it at the end. Do not run `talos:apply*`.
+
+**A client that works.** Take the new `talosconfig` from `rotate.log` (printed under
+`Generating new talosconfig`). Nodes that were already swapped present a certificate from the new
+CA, and the others one from the old, so make a file that trusts both:
+
+```sh
+umask 077; cp <private dir>/new-talosconfig <private dir>/both
+CA="$( { yq '.contexts[].ca' <private dir>/old-talosconfig | base64 -d; echo
+         yq '.contexts[].ca' <private dir>/new-talosconfig | base64 -d; } | base64 -w0)" \
+  yq -i '.contexts[].ca = strenv(CA)' <private dir>/both
+```
+
+A two-CA file was tested against a live node. Always pass `-n <ip> -e <ip>`, so no node has to
+proxy to one on the other CA.
+
+| Phase it stopped in | `ca_state` on the nodes | Client certificate accepted |
+|---|---|---|
+| 1. New CA added as accepted | Issuing old; some accept new | Old on all; new only where it is accepted |
+| 2. New CA becomes issuer | Some issue new and accept old; the rest issue old and accept new | Old and new |
+| 3. Old CA removed | All issue new; some still accept old | New on all; old only where it is accepted |
+
+In phase 1 the unmodified old `talosconfig` is enough. In phases 2 and 3 use `both`.
+
+If `rotate.log` is lost: in phases 1 and 2 the old client certificate still works, and the new CA
+certificate and key can be read from the machine config of a swapped **control plane** (workers have
+only the certificate). In phase 3, with no node left that accepts the old CA, the remaining ways in
+are the in-cluster `os:admin` credential that Talos re-mints (`kube-system/etcd-talos`; not tested)
+and the console.
+
+**Clearing `acceptedCAs`.** Only this patch works:
+
+```yaml
+# clear-accepted.yaml
+machine:
+  acceptedCAs:
+    $patch: delete
+```
+
+It clears the **whole list**; one entry cannot be removed. Tested offline with the 1.15.0 `talosctl`:
+
+- `acceptedCAs: []` and `acceptedCAs: null` exit cleanly and **remove nothing**.
+- `$patch: delete` on a list entry fails (`lookup failed`).
+- A JSON6902 `remove` is rejected: not supported for multi-document config.
+- Lists are appended on merge, so patching a CA in twice lists it twice. That is harmless, and the
+  patch above clears both.
+
+So never trust the exit code. Run `ca_state` after each patch.
+
+**Phase 1: go back.** With the old `talosconfig`, on every node:
+
+```sh
+talosctl --talosconfig <private dir>/old-talosconfig -n <ip> -e <ip> patch mc --mode no-reboot --patch @clear-accepted.yaml
+```
+
+Check that all seven issue the old CA and accept none. Unsuspend tuppr, wait for `Completed`, and
+start over from step 1.
+
+**Phase 2: finish.** First check that every node not yet swapped accepts the new CA; if one does
+not, add it (`machine: {acceptedCAs: [{crt: <new crt>}]}`). Then patch each node that still issues
+the old CA, control planes first. Values are the base64 strings as they appear in the machine
+config. The control-plane file holds the CA key: mode 0600, private directory.
+
+```yaml
+# swap-control-plane.yaml
+machine:
+  ca:
+    crt: <new crt>
+    key: <new key>
+  acceptedCAs:
+    - crt: <old crt>
+```
+
+```yaml
+# swap-worker.yaml: never put the key on a worker
+machine:
+  ca:
+    crt: <new crt>
+  acceptedCAs:
+    - crt: <old crt>
+```
+
+Take `<new crt>` and `<new key>` from a swapped control plane, or from `New Talos CA` in
+`rotate.log`; `<old crt>` is `certs.os.crt` in the saved `talsecret.sops.yaml`. When all seven issue
+the new CA and `talosctl version` works against each with `both`, go on to phase 3. The swap files
+were tested offline and validate; the sequence was not run on a cluster.
+
+**Phase 3: finish.** On every node that still accepts a CA, apply `clear-accepted.yaml` with `both`.
+Do not start this while any node still issues the old CA.
+
+Then, in every case: `ca_state` shows one issuing CA and no accepted CA on all seven, and
+`talsecret.sops.yaml` matches it (step 3) before any apply. Continue from step 3 if the new CA won.
 
 ### Optional: etcd and Kubernetes CA
 
-Only if David chooses them. Each is its own change, after the Talos one.
+Only if David chooses them. Each is its own change, after the Talos one. The private-key warning,
+the captured output and the halfway rules above apply to both: these runs also print the live CA
+key, dry run included.
 
 **etcd** (needs the applied `EtcdCAConfig`):
 
@@ -429,9 +719,22 @@ Only if David chooses them. Each is its own change, after the Talos one.
 1. Dry run: `talosctl -n <cp> rotate-ca --talos=false --kubernetes=true`.
 2. Execute with `--dry-run=false`.
 3. Write `.issuingCA` of `KubeAPIServerCAConfig` to `certs.k8s`, as above.
-4. `talosctl kubeconfig` for every holder. Restart pods that cache the CA. The Pulumi stacks
-   reach the API through the tailnet proxy and carry no cluster CA. OpenBao uses its own pod's
-   CA bundle for this cluster; confirm ESO logins still succeed.
+4. Redistribute. equestria is the only Kubernetes cluster, so nothing else is affected; the other
+   hosts run Docker.
+   - `talosctl kubeconfig` for every holder. Restart pods that cache the CA.
+   - **Authentik pins the CA.** `outpostKubeConfig` in `stacks/system/applications.ts` puts the
+     cluster's `ca.crt` in the kubeconfig of Authentik's Kubernetes service connection, with TLS
+     verification on. From the swap until it is refreshed, Authentik cannot manage the outpost; the
+     running outpost keeps serving. The `system` Stack re-reads the CA on its 10-minute resync.
+     Check that a run after the rotation succeeded and that the service connection is healthy. If
+     it was not refreshed, run `pulumi preview` and `pulumi up` on `system`, which needs David's yes.
+     Check again after the old CA is removed.
+   - OpenBao's `kubernetes` auth mount for equestria was written by
+     `bootstrap/openbao/equestria-init.sh` with no pinned CA, so it uses its pod's CA bundle.
+     Confirm that ESO logins succeed; restart the OpenBao pods one at a time if they do not.
+     `components/openbao/clusterAuth.ts` does pin a CA, but no stack uses it today. If one does by
+     then, it needs a `pulumi up` too.
+   - The kubeconfigs the other stacks use go through the tailnet proxy and carry no cluster CA.
 5. Old CA rejected: the old kubeconfig, with its CA data replaced by the new CA, gets an
    authentication error.
 6. Halfway: see talos 14859 for the hang; the same patch-by-hand approach applies.
@@ -444,11 +747,15 @@ the 1.15.0 `talosctl` source.
 Task:
 
 - No `--with-pqc`, and no way to choose etcd or Kubernetes.
-- No tuppr-idle check (`topf_tuppr_idle`).
-- Writes the new `talosconfig` into `talos/` (gitignored, but in the checkout). Pass `--output`.
+- **Runs a dry run automatically, before it asks anything, and that prints the live CA private key.**
+  Warn and ask before the dry run, and refuse to run without a terminal.
+- Does not check the topology count (3 control planes, 4 workers) or the version of each node.
+- No tuppr-idle check. Add `topf_tuppr_idle` as it is, before the dry run. The plans must be
+  `Completed`, not suspended.
+- Writes the new `talosconfig` into `talos/` (gitignored, but in the checkout), and only on success.
+  Pass `--output` and capture the output, both in a private directory.
 - Tells the operator to `talosctl config merge`; `TALOSCONFIG` here is the generated file, so
   `talos:genconfig` is the right way to replace it.
-- Does not warn that the output, dry run included, contains private keys.
 - Depends on `talos:validate-config`, which fails on 1.15 until the config change lands.
 
 Runbook:
@@ -456,14 +763,18 @@ Runbook:
 - Written for 1.13.8. Add the 1.15 key types, `--with-pqc` and `--etcd`.
 - The step 6 test (old `talosconfig` must fail) passes even if the server still accepts the old
   client certificate. Use the new-CA, old-client file above.
+- Says the output has the new CA key. It has the live one too, in the dry run as well.
 - Correct the leaked-credential statement (see [above](#the-leaked-talosconfig-of-2026-08-17)).
-- Replace "copy the key from the output" with the `sops set --value-stdin` step.
-- Add the halfway-recovery steps.
+- Replace "copy the key from the output" with the `sops set --value-stdin` step and its checks.
+- Its `grep acceptedCAs` check covers one node. Check all seven.
+- Add the [halfway recovery](#if-the-rotation-stops-halfway), with the only patch that clears `acceptedCAs`.
 
 ## Not verified
 
 - The upgrade, rollback, restore and rotations themselves. Nothing was run against the cluster
-  beyond reads and `apply --dry-run`.
+  beyond reads and dry-run applies. The patches were tested on generated configs only.
+- The 1.14 config on a 1.15 node, and the 1.15 to 1.14 downgrade.
+- Restoring the restic copy, and Longhorn and CNPG after an etcd restore.
 - Kernel 7.3 with our i915, Longhorn 1.13.1 and Cilium 1.20.6; spegel with containerd config
   version 4.
 - A `talosctl` or `talosconfig` held outside this repo.
