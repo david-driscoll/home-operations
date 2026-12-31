@@ -10,7 +10,7 @@ services:
       traefik.enable: true
 
       # Web UI routing (HTTPS)
-      traefik.http.routers.${APP}.rule: Host(`uhf.${CLUSTER_DOMAIN}`)
+      traefik.http.routers.${APP}.rule: Host(`uhf.${searchDomain}`)
       traefik.http.routers.${APP}.entrypoints: websecure
       traefik.http.routers.${APP}.tls.certresolver: le
       traefik.http.routers.${APP}.service: ${APP}
@@ -30,4 +30,4 @@ networks:
     external: true
 x-dockge:
   urls:
-    - https://uhf.${CLUSTER_DOMAIN}
+    - https://uhf.${searchDomain}
