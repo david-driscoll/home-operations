@@ -148,6 +148,27 @@ It is a live change and needs David's yes.
 A 1.14 node has no such setting, so do not apply it before the upgrade, and remove it before a
 downgrade. If it is to stay, add it to `talos/` before the first 1.15 apply, or that apply removes it.
 
+To remove it, patch the same node with this (the same live-change rules apply):
+
+```sh
+talosctl -n <node> patch mc --mode no-reboot --patch @enable-sync-fs.yaml
+```
+
+```yaml
+apiVersion: v1alpha1
+kind: CRICustomizationConfig
+name: disable-sync-fs
+$patch: delete
+```
+
+Tested offline with the 1.15.0 `talosctl`: it removes that document and nothing else. It exits
+cleanly when the document is not there, so check that it is gone. This prints `0`
+and no secrets:
+
+```sh
+talosctl -n <node> get machineconfig v1alpha1 -o jsonpath='{.spec}' | grep -c disable-sync-fs
+```
+
 ## PR 3667
 
 It bumps `talosVersion`, the `TalosUpgrade` CR, `versions.env`, the `talosctl` pin, `mise.lock`
@@ -198,9 +219,19 @@ the Talos upgrade, soak and first config apply are done. Do not run `talos:upgra
 
 Take both, right before the merge. These are live actions and need David's yes.
 
-First suspend tuppr (`kubectl annotate talosupgrade talos
-tuppr.home-operations.com/suspend=snapshot`), and remove the annotation once both are taken. A
-restore then comes back with tuppr suspended, instead of tuppr acting on half-upgraded nodes.
+First suspend tuppr, and remove the annotation once both are taken. A restore then comes back with
+tuppr suspended, instead of tuppr acting on half-upgraded nodes.
+
+```sh
+kubectl annotate --field-manager=flux-client-side-apply talosupgrade talos \
+  tuppr.home-operations.com/suspend=snapshot
+```
+
+**Every suspend in this plan uses this form, with the field manager.** Flux undoes what a plain
+`kubectl annotate` adds, at its next reconcile of `tuppr-upgrades` (hourly, or on any new commit),
+and tuppr would resume by itself
+([Flux](https://fluxcd.io/flux/components/kustomize/kustomizations/#override)). To unsuspend:
+`kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend-`.
 
 1. `talosctl -n <control plane> etcd snapshot <path>`, to a private directory outside the repo
    on durable storage, mode 0600. It holds every Secret, encrypted with the secretbox key.
@@ -251,7 +282,7 @@ does not look at faulted volumes or at CNPG.
 For the first node, add a pause:
 
 1. While it is upgrading, annotate the plan:
-   `kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend=canary`.
+   `kubectl annotate --field-manager=flux-client-side-apply talosupgrade talos tuppr.home-operations.com/suspend=canary`.
    The running upgrade job finishes. tuppr then does nothing more, so the node stays cordoned.
 
    Keep this pause under 15 minutes from the reboot. Longhorn's
@@ -338,6 +369,9 @@ If the Talos CA was already rotated to ML-DSA, rotate it back with `--with-pqc=f
    cd <private dir>/talos-1.14 && mise trust && mise run talos:validate-config
    ```
 
+   A new worktree has no `age.key`. Unless the shell already provides the key (the agentboard pod
+   does), first set `SOPS_AGE_KEY_FILE` to the key's absolute path, or set `SOPS_AGE_KEY_CMD`.
+
    The seven configs are in its `talos/clusterconfig/`, and they hold every cluster secret. If
    anything else under `talos/` changed since, including `talsecret.sops.yaml`, copy that in first.
 3. Apply them with `talosctl`, one node at a time, **workers before control planes** (a worker with
@@ -397,7 +431,19 @@ Only when quorum cannot be regained. Not tested here. It follows
    - `kubectl -n longhorn-system get orphans.longhorn.io`: delete none until every app is checked;
    - each CNPG cluster is healthy, its primary is the instance with the highest timeline on disk
      (the restored object may name an older primary), and the replicas stream from it.
-8. Unsuspend tuppr last. It then moves any node still on 1.15 back to 1.14.8.
+8. Unsuspend tuppr last. **Removing the suspend annotation alone does nothing**: the restored
+   `TalosUpgrade` has every node in `status.completedNodes`, the revert leaves its spec unchanged,
+   and tuppr 0.5.18 skips completed nodes without reading their version. Reset the status in the
+   same command (`TalosUpgrade` is cluster-scoped, so no namespace):
+
+   ```sh
+   kubectl annotate --field-manager=flux-client-side-apply talosupgrade talos \
+     tuppr.home-operations.com/reset=restore tuppr.home-operations.com/suspend-
+   ```
+
+   tuppr then removes the `reset` annotation, checks every node and moves any still on 1.15 back to
+   1.14.8. Check that with `talosctl version` on all seven, not with the plan's `Completed`. Unsuspend
+   `KubernetesUpgrade/kubernetes` after that.
 
 ### What cannot be rolled back
 
@@ -447,8 +493,9 @@ history; the credential was not used.
 | CA inside the leaked file | `84:2F:47:42` |
 | Issuing Talos CA on all seven nodes | `33:85:01:D8` |
 
-No node has any `acceptedCAs` entry, so the leaked client certificate chains to nothing they
-trust. The leaked CA was created on 2026-03-09 and equestria's on 2025-04-10: the file belongs to a
+No node lists an accepted Talos API CA (`.machine.acceptedCAs`, read with the
+[`ca_state` check](#talos-api-ca-rotation) on all seven on 2026-12-31), so the leaked client
+certificate chains to nothing the Talos API trusts. The leaked CA was created on 2026-03-09 and equestria's on 2025-04-10: the file belongs to a
 different secrets bundle, not to an earlier CA of this cluster. The runbook's statement that the
 certificate grants full control does not hold for equestria and should be corrected. This says
 nothing about machines outside these seven. For equestria, rotating the Talos CA is routine
@@ -519,7 +566,7 @@ never paste or attach any of it. Every step below is a live action needing David
        echo "== $n"
        talosctl --talosconfig "$tc" -n "$n" -e "$n" get machineconfig v1alpha1 -o jsonpath='{.spec}' |
          yq 'select(.kind == null) | .machine |
-           (.ca.crt | "issuing " + .), (.acceptedCAs // [] | .[].crt | "accepted " + .)' |
+           ((.ca.crt | "issuing " + .), (.acceptedCAs // [] | .[].crt | "accepted " + .))' |
          while read -r role crt; do
            echo "$role $(base64 -d <<<"$crt" | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)"
          done
@@ -527,7 +574,11 @@ never paste or attach any of it. Every step below is a live action needing David
    }
    ```
 
-   Run on 2026-12-31 it gave the same issuing CA, and nothing accepted, on all seven nodes.
+   Keep the outer parentheses: without them `yq` prints the issuing CA and silently drops every
+   accepted one, which reads as clean. Tested on a generated config with two accepted CAs (one
+   `issuing` and two `accepted` lines), and before any use of it, test a changed version the same way.
+   Run in this form on all seven nodes on 2026-12-31, it gave one `issuing` line each, the same CA
+   (`33:85:01:D8`), and no `accepted` line.
    No output for a node means it was not read, not that it is clean.
 1. **Dry run** (`--dry-run` defaults to true, `--kubernetes` also defaults to true, so name it):
 
