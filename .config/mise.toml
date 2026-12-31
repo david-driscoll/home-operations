@@ -94,7 +94,7 @@ fnox = "v1.58.0"
 # already pinned -- it was simply never installed in the agentboard pod, which
 # is what ../kubernetes/apps/agents/agentboard/resources/entrypoint.sh now fixes.
 pipx = "1.22.0"
-"pipx:graphifyy" = "0.9.138"
+"pipx:graphifyy" = "0.9.139"
 "github:github/squad" = "v2.0.0"
 
 [tasks.codegen]
