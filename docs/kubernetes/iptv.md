@@ -792,7 +792,9 @@ the Remote Stream that plays that stream id moves to the new identity and is
 updated in place, and leaves and joins playlists accordingly (two episodes can
 swap numbers). It is removed only if the new identity is local or excluded. If
 two Remote Streams end up as one title, or one title takes over the number of
-another whose stream has left, one of the two is deleted.
+another whose stream has left, one of the two is deleted. When TMDb stops
+listing a dated episode and lists another file under its number, the first one
+goes back to being numbered by its date, and both keep their Tunarr ids.
 
 **A failed TMDb lookup removes nothing.** The title is still in the catalog,
 only without its metadata, runtime or TMDb id. If it is already in Tunarr it

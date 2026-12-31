@@ -339,6 +339,39 @@ rows = Sent(noFilms, daily);
 (did, _) = Pass(rows, noFilms, [Undated(91, "2026-12-30"), daily[1]]);
 Check("another air date is another episode", did.Contains("-series:5:51:60") && !did.Contains("~series:5:51:60"));
 
+// ---- TMDb moves an air date: the number goes to another file, and both files stay ----
+// 12-27 is listed as episode 60; 12-28 is not listed, so it is numbered by its date.
+TunarrEpisode Unlisted(int id, string aired) => Undated(id, aired) with { Runtime = null };
+List<TunarrEpisode> before1227 = [E(1, 5, 51, 60, "2026-12-27"), Unlisted(2, "2026-12-28")];
+List<TunarrEpisode> corrected = [Unlisted(1, "2026-12-27"), E(2, 5, 51, 60, "2026-12-28")];
+const string Exchanged = "series:5:2026:1227=id-series:5:51:60 series:5:51:60=id-series:5:2026:1228";
+Dictionary<string, StoredProgram> First() => Sent(noFilms, [before1227[0], before1227[1] with { Runtime = 30 }]);
+bool OwnTitle(Dictionary<string, StoredProgram> r) => r.GetValueOrDefault("series:5:2026:1227")?.Sent is { Title: "Show 5 S2026E1227 - Name 1", DurationMs: 30 * 60_000 };
+rows = First();
+(did, _) = Pass(rows, noFilms, corrected);
+Check("an episode TMDb stops listing is not put on a number another file now holds", did == "~series:5:2026:1227 ~series:5:51:60"
+  && Ids(rows) == Exchanged && rows["series:5:2026:1227"].Sent!.StreamUrl.EndsWith("/1.mkv") && rows["series:5:51:60"].Sent!.StreamUrl.EndsWith("/2.mkv"));
+Check("and it no longer carries that number's title", OwnTitle(rows));
+Check("and the next run changes nothing", Pass(rows, noFilms, corrected).Programs == "");
+(did, _) = Pass(rows, noFilms, before1227);
+Check("the correction reversed: the two exchange back", Ids(rows) == "series:5:2026:1228=id-series:5:2026:1228 series:5:51:60=id-series:5:51:60");
+rows = First();
+Pass(rows, noFilms, corrected, writes: 0);
+Pass(rows, noFilms, corrected);
+Check("interrupted before the updates: the title still follows", Ids(rows) == Exchanged && OwnTitle(rows));
+rows = First();
+(did, _) = Pass(rows, noFilms, [corrected[1]]);
+Check("the same correction with the other file gone: the old program goes", did == "~series:5:51:60 -gone:id-series:5:51:60"
+  && Ids(rows) == "series:5:51:60=id-series:5:2026:1228");
+rows = First();
+(did, _) = Pass(rows, noFilms, [Unlisted(1, "2026-12-27"), Unlisted(2, "2026-12-28")]);
+Check("the same correction during a failed season lookup: nothing changes", did == ""
+  && Ids(rows) == "series:5:2026:1228=id-series:5:2026:1228 series:5:51:60=id-series:5:51:60");
+rows = First();
+(did, _) = Pass(rows, noFilms, [corrected[0] with { EpisodeId = 91 }, corrected[1]]);
+Check("the same correction with a new stream id for the unlisted file: found by its air date", Ids(rows) == Exchanged
+  && rows.GetValueOrDefault("series:5:2026:1227")?.Sent!.StreamUrl.EndsWith("/91.mkv") == true);
+
 // ---- exclusions and the hold-back guard ----
 string Strm(string folder, string name) => $"{folder}/{name} - 1080p.strm";
 var folders = Enumerable.Range(1, 10).Select(i => $"movies/Film {i} (2000) [tmdbid-{i}]").ToList();

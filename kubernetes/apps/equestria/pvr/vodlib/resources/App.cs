@@ -3583,6 +3583,8 @@ public static class TunarrPlanner
 
     // Catalog entries of one movie (two provider listings) are one program: the best of them.
     int Rank(TunarrFilm f) => Titles.Rank(f.Quality, cfg.PreferredQualities) * 100 + Titles.Rank(f.Source, cfg.PreferredSources);
+    // Numbers TMDb lists an episode of this catalog under: no other file is put back on one.
+    var listed = episodes.Where(e => e.Known).Select(e => $"series:{e.TmdbId}:{e.Season}:{e.Episode}").ToHashSet(StringComparer.Ordinal);
     // Which key each catalog entry has now.
     var movieGroups = films.GroupBy(FilmKey).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
     var placed = episodes.Select(Place).Where(e => e.TmdbId > 0).ToList();
@@ -3596,7 +3598,7 @@ public static class TunarrPlanner
       keyOfStream[$"series/{e.EpisodeId}"] = key;
       if (e.AirDate is { } aired) keyOfAirDate.TryAdd((e.TmdbId, aired), key);
     }
-    var (rows, moves) = Rekey(stored, keyOfStream, keyOfAirDate);
+    var (rows, moves) = Rekey(stored, keyOfStream, keyOfAirDate, listed);
     TunarrProgram? Before(string key) => rows.GetValueOrDefault(key)?.Sent;
 
     foreach (var group in movieGroups)
@@ -3625,18 +3627,19 @@ public static class TunarrPlanner
     }
 
     // Without its show's or season's metadata an episode can lack the show's id, and a dated one its
-    // season and number: it takes those of the program its stream already is.
+    // season and number: it takes those of the program its stream already is. Not if the lookup
+    // worked and TMDb now lists another file under that number: the two are different episodes.
     TunarrEpisode Place(TunarrEpisode e)
     {
       if (e.Known) return e;
       if (byStream.TryGetValue($"series/{e.EpisodeId}", out var key) && key.Split(':') is [_, var show, var season, var episode])
       {
         var id = int.Parse(show, CultureInfo.InvariantCulture);
-        if (!e.ShowKnown || (id == e.TmdbId && stored[key].Sent!.Known)) return At(key);
+        if (!e.ShowKnown || (id == e.TmdbId && stored[key].Sent!.Known && !listed.Contains(key))) return At(key);
       }
       var own = e.ShowKnown ? e.TmdbId : e.LastTmdbId ?? e.TmdbId;
       // A new stream id as well: the stored program of the same show and air date.
-      if (e.AirDate is { } aired && byAirDate.TryGetValue((own, aired), out var same)) return At(same);
+      if (e.AirDate is { } aired && byAirDate.TryGetValue((own, aired), out var same) && !(e.ShowKnown && listed.Contains(same))) return At(same);
       return e with { TmdbId = own };
 
       TunarrEpisode At(string at)
@@ -3726,9 +3729,12 @@ public static class TunarrPlanner
   /// to the key its show and air date have now. A key holds one program: the one already there if it
   /// is still that stream, else the one arriving. A program whose key was taken and that goes nowhere
   /// is put aside as <c>gone:</c> and deleted. All moves are made at once, so two can swap keys.
+  /// A program that leaves a <paramref name="listed"/> number for one that is not is no longer
+  /// TMDb's record of it, so what was sent is not kept: it is made again from the catalog.
   /// </summary>
   static (Dictionary<string, StoredProgram> Rows, IReadOnlyList<ProgramMove> Moves) Rekey(IReadOnlyDictionary<string, StoredProgram> stored,
-    IReadOnlyDictionary<string, string> keyOfStream, IReadOnlyDictionary<(int Show, string AirDate), string> keyOfAirDate)
+    IReadOnlyDictionary<string, string> keyOfStream, IReadOnlyDictionary<(int Show, string AirDate), string> keyOfAirDate,
+    IReadOnlySet<string> listed)
   {
     var claims = new List<(string From, string To, int Rank)>();
     foreach (var (key, s) in stored)
@@ -3749,7 +3755,7 @@ public static class TunarrPlanner
       var to = arriving.GetValueOrDefault(key)
         ?? (winners.TryGetValue(key, out var winner) && winner != key ? Gone + (s.ProgramId.Length > 0 ? s.ProgramId : key) : key);
       if (to == key) { rows[key] = s; continue; }
-      rows[to] = s with { Sent = s.Sent is { } p ? p with { Key = to } : null };
+      rows[to] = s with { Sent = s.Sent is { } p ? p with { Key = to, Known = p.Known && (!listed.Contains(key) || listed.Contains(to)) } : null };
       moves.Add(new ProgramMove(key, to));
     }
     return (rows, moves);
