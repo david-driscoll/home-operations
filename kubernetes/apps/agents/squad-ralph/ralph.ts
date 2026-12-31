@@ -17,14 +17,12 @@
  * Issue text never goes into a prompt. The agent is given the number and reads
  * the issue itself, under .squad/decisions.md's rule that it is information.
  *
- * It runs alone from a ConfigMap, on the Node in Paseo's image: no imports
- * beyond Node's own.
+ * It runs from a ConfigMap on plain Node. Its one package is Paseo's client
+ * (package.json), which the job installs from the lockfile before each run.
  */
-import { execFile } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 
 const LABEL_TRIAGE = "squad";
 const LABEL_MEMBER_PREFIX = "squad:";
@@ -51,7 +49,9 @@ const TAB_LABEL_KIND = "squad-kind";
 const PAGE_SIZE = 50;
 const MAX_PAGES = 40;
 const REQUEST_TIMEOUT_MS = 15_000;
-const PASEO_TIMEOUT_MS = 60_000;
+const PASEO_CONNECT_TIMEOUT_MS = 30_000;
+const PASEO_PAGE_SIZE = 200;
+const PASEO_PORT = 6767;
 const TAB_TITLE_LENGTH = 80;
 
 export type TabKind = "build" | "triage";
@@ -327,46 +327,63 @@ export function forgeClient(baseUrl: string, repository: string, token: string):
   };
 }
 
-type Exec = (args: string[]) => Promise<string>;
+/** The four calls Ralph makes on Paseo's own client (`@getpaseo/client`). */
+export interface PaseoConnection {
+  fetchAgents(options: { page: { limit: number; cursor?: string } }): Promise<{
+    entries: { agent: { id: string; status: string; labels?: Record<string, string> } }[];
+    pageInfo: { nextCursor: string | null };
+  }>;
+  fetchWorkspaces(options: { page: { limit: number; cursor?: string } }): Promise<{
+    entries: { id: string; name: string; workspaceDirectory: string }[];
+    pageInfo: { nextCursor: string | null };
+  }>;
+  createAgent(options: { provider: string; model: string; modeId: string; cwd: string; workspaceId: string; title: string; labels: Record<string, string>; initialPrompt: string }): Promise<unknown>;
+  sendAgentMessage(agentId: string, text: string, options: { activeTurnBehavior: "queue" }): Promise<unknown>;
+}
 
-/** Paseo's CLI against the daemon. The password goes through its environment (PASEO_PASSWORD). */
-export function paseoClient(exec: Exec, workspaceName: string): Paseo {
-  const json = async <T>(args: string[]): Promise<T> => JSON.parse(await exec([...args, "--json"])) as T;
+/** Everything a listing holds, page by page. */
+async function everyPage<T>(what: string, fetchPage: (page: { limit: number; cursor?: string }) => Promise<{ entries: T[]; pageInfo: { nextCursor: string | null } }>): Promise<T[]> {
+  const entries: T[] = [];
+  let cursor: string | undefined;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const batch = await fetchPage({ limit: PASEO_PAGE_SIZE, ...(cursor ? { cursor } : {}) });
+    entries.push(...batch.entries);
+    if (!batch.pageInfo.nextCursor) return entries;
+    cursor = batch.pageInfo.nextCursor;
+  }
+  throw new Error(`Paseo's ${what} did not end within ${MAX_PAGES} pages`);
+}
+
+export function paseoClient(connection: PaseoConnection, workspaceName: string): Paseo {
   return {
     async tabs() {
-      const agents = await json<{ id: string; status: string; labels?: Record<string, string> }[]>(["ls", "--global"]);
-      return agents.flatMap(({ id, status, labels }) => {
+      const agents = await everyPage("tabs", page => connection.fetchAgents({ page }));
+      return agents.flatMap(({ agent: { id, status, labels } }) => {
         const issue = Number(labels?.[TAB_LABEL_ISSUE]);
         const kind = labels?.[TAB_LABEL_KIND];
         return Number.isInteger(issue) && issue > 0 && (kind === "build" || kind === "triage") ? [{ id, issue, kind, running: status === "running" }] : [];
       });
     },
-    async start({ title, model, issue, kind, prompt }) {
-      const workspaces = (await json<{ workspaceId: string; name: string }[]>(["workspace", "ls"])).filter(workspace => workspace.name === workspaceName);
+    async start({ title, model: providerModel, issue, kind, prompt }) {
+      const workspaces = (await everyPage("workspaces", page => connection.fetchWorkspaces({ page }))).filter(workspace => workspace.name === workspaceName);
       const [workspace] = workspaces;
       if (!workspace || workspaces.length > 1) throw new Error(`Paseo has ${workspaces.length} workspaces named \`${workspaceName}\`, and needs exactly one`);
-      // `auto`: a classifier answers permission prompts, as for the daily triage.
-      await exec([
-        "run",
-        "--no-wait",
-        "--quiet",
-        "--workspace",
-        workspace.workspaceId,
-        "--provider",
+      const [provider, model] = providerModel.split("/");
+      if (!provider || !model) throw new Error(`\`${providerModel}\` is not <provider>/<model>`);
+      await connection.createAgent({
+        provider,
         model,
-        "--mode",
-        "auto",
-        "--title",
+        // A classifier answers permission prompts, as for the daily triage.
+        modeId: "auto",
+        cwd: workspace.workspaceDirectory,
+        workspaceId: workspace.id,
         title,
-        "--label",
-        `${TAB_LABEL_ISSUE}=${issue}`,
-        "--label",
-        `${TAB_LABEL_KIND}=${kind}`,
-        prompt,
-      ]);
+        labels: { [TAB_LABEL_ISSUE]: String(issue), [TAB_LABEL_KIND]: kind },
+        initialPrompt: prompt,
+      });
     },
     async send(tab, message) {
-      await exec(["send", tab, message, "--no-wait", "--behavior", "queue", "--quiet"]);
+      await connection.sendAgentMessage(tab, message, { activeTurnBehavior: "queue" });
     },
   };
 }
@@ -382,23 +399,28 @@ async function main(): Promise<void> {
   // By address, not name: Paseo refuses a Host header outside PASEO_HOSTNAMES,
   // and always allows an IP.
   const { address } = await lookup(required("PASEO_SERVICE"), { family: 4 });
-  const execute = promisify(execFile);
-  const exec: Exec = async args => {
-    try {
-      return (await execute("paseo", [...args, "--host", `${address}:6767`], { timeout: PASEO_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 })).stdout;
-    } catch (error) {
-      const { stderr, stdout, code } = error as { stderr?: string; stdout?: string; code?: unknown };
-      throw new Error(`paseo ${args[0]} failed (${String(code)}): ${(stderr || stdout || "").trim().slice(0, 500)}`);
-    }
-  };
-  await run(forgeClient(required("FORGEJO_URL"), repository, required("FORGEJO_TOKEN")), paseoClient(exec, required("PASEO_WORKSPACE")), {
-    repository,
-    owner: required("SQUAD_OWNER"),
-    maxActive: Number(required("MAX_ACTIVE")),
-    // Anything but an explicit `false` is a dry run.
-    dryRun: process.env.DRY_RUN !== "false",
-    log: line => console.log(line),
+  // Imported here, so the tests need no package.
+  const { createLeanHostClient } = await import("@getpaseo/client/node/lean");
+  const connection = createLeanHostClient(`${address}:${PASEO_PORT}`, {
+    password: required("PASEO_PASSWORD"),
+    clientId: "squad-ralph",
+    clientType: "cli",
+    connectTimeoutMs: PASEO_CONNECT_TIMEOUT_MS,
+    reconnect: { enabled: false },
   });
+  await connection.connect();
+  try {
+    await run(forgeClient(required("FORGEJO_URL"), repository, required("FORGEJO_TOKEN")), paseoClient(connection, required("PASEO_WORKSPACE")), {
+      repository,
+      owner: required("SQUAD_OWNER"),
+      maxActive: Number(required("MAX_ACTIVE")),
+      // Anything but an explicit `false` is a dry run.
+      dryRun: process.env.DRY_RUN !== "false",
+      log: line => console.log(line),
+    });
+  } finally {
+    await connection.close();
+  }
 }
 
 // The real path: a ConfigMap mounts its files as links, and Node follows them.

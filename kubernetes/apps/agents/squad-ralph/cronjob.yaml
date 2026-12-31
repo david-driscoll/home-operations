@@ -33,13 +33,42 @@ spec:
             runAsGroup: 1000
             seccompProfile:
               type: RuntimeDefault
+          initContainers:
+            # Paseo's client, exactly as the lockfile has it. No install scripts:
+            # none of its packages needs one.
+            - name: install
+              image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+              command:
+                - sh
+                - -euc
+                - cp /app/* /work/ && cd /work && npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: app
+                  mountPath: /app
+                  readOnly: true
+                - name: work
+                  mountPath: /work
+                - name: tmp
+                  mountPath: /tmp
           containers:
             - name: ralph
-              # Paseo's own image, for its CLI. Keep it at the daemon's version
-              # (../paseo/helmrelease.yaml); Renovate moves both.
-              image: ghcr.io/getpaseo/paseo:0.23.0@sha256:2e0109d7737182de0448798dadf241c03bbb78714a5dc90baf5d942a71bbc067
-              # Node strips the types itself, and warns that it does.
-              command: ["node", "--disable-warning=ExperimentalWarning", "/app/ralph.ts"]
+              image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+              # Node strips the types itself.
+              command: ["node", "/work/ralph.ts"]
               env:
                 # Only an explicit "false" lets Ralph change anything. Until
                 # then each run logs what it would have done.
@@ -86,8 +115,8 @@ spec:
                 capabilities:
                   drop: [ALL]
               volumeMounts:
-                - name: app
-                  mountPath: /app
+                - name: work
+                  mountPath: /work
                   readOnly: true
                 - name: tmp
                   mountPath: /tmp
@@ -95,5 +124,7 @@ spec:
             - name: app
               configMap:
                 name: squad-ralph
+            - name: work
+              emptyDir: {}
             - name: tmp
               emptyDir: {}

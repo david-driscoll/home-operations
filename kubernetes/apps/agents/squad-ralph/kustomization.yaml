@@ -11,6 +11,9 @@ configMapGenerator:
   - name: squad-ralph
     files:
       - ./ralph.ts
+      # Keep @getpaseo/client at the daemon's version (../paseo/helmrelease.yaml).
+      - ./package.json
+      - ./package-lock.json
     options:
       # Flux must not substitute in it: the code is full of dollar-braces.
       annotations:

@@ -44,3 +44,5 @@ kubectl -n agents create job --from=cronjob/squad-ralph ralph-now
 - **An issue holds a slot with nobody on it:** remove `in-progress`. If `ready`
   is still there, Ralph starts it again.
 - **Triage went wrong:** archive its tab, and Ralph opens a new one.
+- **Paseo gets a new version:** move `@getpaseo/client` in Ralph's
+  `package.json` and lockfile to match.
