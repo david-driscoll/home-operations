@@ -1,12 +1,16 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cilium.io/ciliumnetworkpolicy_v2.json
 #
-# Nothing talks to task-sync. It has no page and no API; it only calls out to
-# Donetick, Nextcloud and Home Assistant.
+# Only Traefik and the kubelet may talk to task-sync.
 #
-# Its one listener serves /healthz for the kubelet and /status, which names
-# the owner's tasks. This puts the pod into default-deny for ingress and
-# admits the node (`host` entity, where kubelet probes come from) alone.
+# Its one listener serves /open/{id} (the task link), /healthz for the kubelet
+# and /status, which names the owner's tasks. This puts the pod into
+# default-deny for ingress and admits Traefik, which serves the internal route,
+# and the node (`host` entity, where kubelet probes come from). The policy
+# cannot tell paths apart: what keeps /status off the gateway is that the
+# route in ./helmrelease.yaml matches /open/ only. That also rests on Traefik's
+# default path sanitising (`sanitizePath`), which resolves `..` before routes
+# are matched: turned off, /open/../status could get through.
 # Egress is left open, as it is for the rest of the namespace.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -17,6 +21,15 @@ spec:
     matchLabels:
       app.kubernetes.io/name: ${APP}
   ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: network
+            app.kubernetes.io/name: traefik
+            app.kubernetes.io/instance: traefik-network
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
     - fromEntities:
         - host
       toPorts:

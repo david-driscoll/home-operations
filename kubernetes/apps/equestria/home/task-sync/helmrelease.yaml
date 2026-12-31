@@ -5,6 +5,7 @@
 # day outside work hours, and two Reminders lists (the owner's and the shared
 # House Tasks) kept in step with Donetick both ways (./resources/App.cs). Design:
 # docs/plans/task-reminders.md and ADR 0008.
+# It also answers the link those events and reminders carry (GET /open/{id}).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -75,8 +76,12 @@ spec:
               TZ: "${TIMEZONE}"
               ASPNETCORE_HTTP_PORTS: "8080"
               DONETICK_URL: http://donetick.equestria.svc.cluster.local:2021
-              # Where a task event's link sends the owner.
+              # Donetick's web app: where a task link ends up, except on an iPhone.
               DONETICK_PUBLIC_URL: "https://donetick.${ROOT_DOMAIN}"
+              # What task events and reminders link to: this app's own route,
+              # which opens the Donetick app on an iPhone (ADR 0008). Remove
+              # this line and they link to Donetick's web page again.
+              TASK_LINK_URL: "https://${APP}.${ROOT_DOMAIN}"
               # The Service, with the one Host header Nextcloud trusts
               # (../nextcloud/resources/zz-app.config.php): the Service name
               # itself is not a trusted domain.
@@ -151,7 +156,41 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
 
-    # No service and no route: nothing calls this app (./ciliumnetworkpolicy.yaml).
+    # For the task link alone. Only Traefik may call in (./ciliumnetworkpolicy.yaml).
+    service:
+      *app :
+        controller: *app
+        type: ClusterIP
+        ports:
+          http:
+            port: 8080
+
+    route:
+      internal:
+        parentRefs:
+          - name: internal
+            namespace: network
+            kind: Gateway
+        hostnames:
+          - "${APP}.${ROOT_DOMAIN}"
+        kind: HTTPRoute
+        rules:
+          - matches:
+              # /open/ and nothing else: /status names the owner's tasks.
+              - path:
+                  type: PathPrefix
+                  value: /open/
+            backendRefs:
+              - name: *app
+                port: 8080
+            filters:
+              # The same gate as Donetick's route: private networks only, no
+              # login. The link holds nothing but a task number.
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: local-user
 
     persistence:
       tmp:

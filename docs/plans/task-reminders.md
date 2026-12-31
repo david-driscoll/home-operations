@@ -154,6 +154,20 @@ add one.
 - Decide the Reminders "Today Notification". A date-only reminder otherwise notifies at 9:00 AM,
   which is inside work hours.
 
+### Task links that open the app
+
+Added 2026-12-31 (ADR 0008, addendum). A task event and a reminder link to task-sync's own
+`/open/{id}` page: an iPhone gets a page that opens the Donetick app, any other device is
+redirected to Donetick's web page. `TASK_LINK_URL` turns it on. The route serves `/open/` only,
+to the same private networks as Donetick. task-sync and Donetick are both down from 01:00 to
+07:00 Eastern, so the link does not work then.
+
+Still to check on the phone:
+
+- Whether tapping the link in Calendar and in Reminders opens the app, and what iOS asks first.
+- Whether **Open on the web** works when the app is not opened.
+- Whether rewriting the existing reminders made any phone alert again.
+
 ## 4. Risks
 
 1. **The phone fetches; nothing is pushed.** Apple's push is for iCloud only. A task event that

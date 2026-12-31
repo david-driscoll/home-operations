@@ -52,3 +52,18 @@ Donetick is the only place a task can be removed: a reminder deleted on the phon
 - Several behaviours on the phone are assumed rather than documented. The plan
   ([`docs/plans/task-reminders.md`](../plans/task-reminders.md)) lists the phone checks that
   settle them and records which have been run.
+
+## Addendum, 2026-12-31: task links can open the Donetick app
+
+David chose that the link in a task event or a reminder should open the Donetick iPhone app:
+
+1. **The redirect lives in task-sync**, as `GET /open/{id}`, not in a separate app.
+2. **It has its own host name on the internal gateway**, rather than a path under Donetick's host.
+3. **Task events and reminders use it**, the House Tasks list included.
+4. **An iPhone gets a small page** that opens the app and offers a button to the web page. Every
+   other device is redirected to the web page.
+
+Why a redirect: the app answers `donetick://chores/<id>` (read in its source, not yet seen on a
+device). Universal links, which would open the app from the web address itself, are not possible
+for a self-hosted domain with the App Store app. The redirect also keeps Calendar and Reminders
+holding a normal `https` link that works on any device.
