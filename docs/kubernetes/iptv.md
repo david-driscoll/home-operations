@@ -394,7 +394,7 @@ Two apps, one catalog:
   `vodlib` database. It is the source of truth: all parsing, matching and
   review lives in its App.cs.
 - **xcproxy** answers `player_api.php` like an Xtream panel for TiviMate,
-  from vodlib's catalog tables (read again every `CACHE_TTL`, 4 h, with
+  from vodlib's catalog tables (read again every `CACHE_TTL`, 1 h, with
   vodlib's database credentials). It serves the best variant of each title,
   redirects a stream request to the provider URL, and has no TMDb key, no
   database and no list parsing of its own.
@@ -532,8 +532,14 @@ too.
 | `vod_provider_pause` | one row: until when the provider asked us to send nothing (403/429/`Retry-After`), kept across restarts |
 | `tmdb_cache` | TMDb answer |
 | `vod_unmatched` | title left out, for review |
-| `vod_tunarr_pick` | title you want in Tunarr (see *Tunarr*) |
-| `vod_tunarr_program` | Tunarr program made for a picked movie or episode |
+| `vod_exclude` | movie or show you do not want from VOD (see *Excluding a title*) |
+| `vod_tunarr_program` | Remote Stream made in Tunarr: its id there and a hash of what was sent |
+| `vod_tunarr_playlist` | Tunarr playlist (custom show): its id there, name and member hash |
+| `vod_tunarr_collection` | movie's TMDb collection, asked again after about 30 days |
+| `vod_tunarr_local` | movie or series: how many Jellyfin held at the last Tunarr sync |
+
+`vod_tunarr_pick`, which chose single titles for Tunarr until 2026-12-31, is no
+longer read; the table was left in place.
 
 ```sql
 -- what the last passes did
@@ -617,6 +623,8 @@ folder, and so does a show whose episodes failed to resolve. Deletes for a
 whole kind are held back, and logged in `held_back`, when they would remove
 more than `MAX_DELETE_FRACTION` (25%) of its `.strm` files, or when the lists
 had none of it; a kind the lists had none of also keeps its catalog rows.
+Deletes caused by `vod_exclude` are not held back and do not count towards that
+share.
 `DRY_RUN=true` records the would-be changes in `vod_change` and touches no
 file (the catalog is still published). A file whose hash matches `vod_file`
 costs one stat; a file the database does not know is read back and compared,
@@ -633,6 +641,27 @@ every movie `.nfo` once. Jellyfin is then asked to re-read just
 the folders that changed, 200 per request; only above 5,000 (a first fill)
 does it get the two roots instead. A file that fails on the NFS share is
 retried, then skipped and left for the next pass.
+
+**Excluding a title.** A row in `vod_exclude` takes a whole movie or a whole
+show out of VOD: its `.strm`/`.nfo` folder, the catalog xcproxy serves, and
+Tunarr. There is no season or episode level. The next pass applies it
+(`POST /sync` on vodlib starts one now) and tells Jellyfin about the folders;
+xcproxy follows within an hour. The key is the kind (`movie` or `series`) and
+the TMDb id, so a title can be excluded before the provider lists it. A movie
+TMDb files as a TV show or episode has no movie id and cannot be excluded.
+Deleting the row brings the title back on the following pass.
+
+```sql
+insert into vod_exclude (kind, tmdb_id, note) values ('movie', 603, 'The Matrix: own the disc');
+insert into vod_exclude (kind, tmdb_id, note) values ('series', 1400, 'Seinfeld');
+select e.kind, e.tmdb_id, e.note, e.added_at, i.title, i.status
+  from vod_exclude e left join vod_item i on i.tmdb_id = e.tmdb_id and i.kind = e.kind
+ order by e.added_at desc;                     -- status removed: taken out; no title: never listed
+delete from vod_exclude where kind = 'movie' and tmdb_id = 603;
+```
+
+The pass report (`GET /status`) counts what was excluded (`MoviesExcluded`,
+`SeriesExcluded`).
 
 **Jellyfin library:** one mixed *On-Demand* library on both
 `/media/vod/movies` and `/media/vod/series`, with the *Nfo* metadata reader
@@ -717,7 +746,7 @@ git; volsync backs up the volume.
   guide with `S02E12 · ` in front of the episode title and description. When
   Tunarr is down it answers 502, and Dispatcharr keeps the guide it has.
 - **No `.strm`**: its scanner ignores them and Jellyfin has no VOD library, so
-  `/media/vod` is not mounted. VOD titles come in one by one instead (below).
+  `/media/vod` is not mounted. vodlib sends VOD titles over the API instead (below).
 - **Search**: it always runs its own bundled Meilisearch. It has no setting for
   an external one.
 - **GPU**: VAAPI on a media worker's iGPU, one `i915` slot. HLS segments go to
@@ -725,25 +754,67 @@ git; volsync backs up the volume.
 
 ### VOD titles in Tunarr
 
-vodlib sends the titles listed in `vod_tunarr_pick` (the `vodlib` database) to
-Tunarr as Remote Streams, after each pass or on `POST /tunarr`:
+After each pass, and on `POST /tunarr`, vodlib makes Tunarr hold every VOD
+movie and episode as a Remote Stream, so a channel can fill in shows that are
+not on disk. It sends the IPTV provider nothing.
 
-```sql
-insert into vod_tunarr_pick (kind, tmdb_id, note) values ('movie', 603, 'The Matrix');
-insert into vod_tunarr_pick (kind, tmdb_id, season) values ('series', 1400, 4);  -- no season: every one
-select kind, tmdb_id, season, programs, detail, synced_at from vod_tunarr_pick;
-delete from vod_tunarr_pick where kind = 'movie' and tmdb_id = 603;  -- takes it off its channels too
-```
+**Left out:**
 
-- They land in Tunarr as a flat list named `Title (Year)` or `Show S01E02 - Name`,
-  with no show or season grouping. Schedule them there.
-- The length is TMDb's runtime, since measuring it would cost a provider request.
-  Titles without one are left out, and `detail` says so.
-- A title that leaves the catalog stays in Tunarr; only removing the pick deletes it.
-- ⚠️ They play only on a channel using the experimental ErsatzTV backend (stream
-  mode HLS, HLS Direct v2 or MPEG-TS). Playing one takes one of the provider's
-  two connections.
-- ⚠️ Tunarr's database then holds provider URLs, credentials included.
+- **Local titles**: a movie or show in Jellyfin's *Movies* or *TV Shows*
+  library (`TUNARR_LOCAL_LIBRARIES`), matched by TMDb id. A local show is left
+  out whole, every season. This affects Tunarr only, not the `.strm` library or
+  xcproxy.
+- **Excluded titles** (`vod_exclude`, see *Excluding a title*).
+- **No length**: Tunarr needs one up front. An episode without a TMDb runtime
+  takes the longest one in its season, else in its show. A show with none at
+  all is left out, and so is a movie with none.
+
+**Playlists** (Tunarr's custom shows):
+
+| Playlist | Contents |
+| --- | --- |
+| `Show (Year) S01` | one per season in episode order; specials are `S00` |
+| the TMDb collection name | a franchise's films in release order, made once two qualify |
+| `Movies 1990s` | a decade's films by title; a film with no release date is in none |
+
+Episodes are titled `Show S01E02 - Name`, because the guide shows only the title.
+
+**Each run** compares the catalog with what vodlib recorded (`vod_tunarr_*`)
+and sends only the differences. A title that left the catalog, became local or
+was excluded is removed. Playlists are updated in place, so schedules keep
+pointing at them, and are deleted only when empty. When a title's stream id
+changes, the Remote Stream is updated and keeps its Tunarr id.
+
+**Nothing is changed** when Jellyfin cannot be read, a library is missing or
+empty, a library holds vodlib's own files, or Jellyfin holds under half as many
+titles as at the last run (to accept such a drop, delete the rows of
+`vod_tunarr_local`), or when the catalog has no movies or no episodes.
+
+`GET /status` on vodlib shows the last run (`tunarr`): `ok`, `partial` (hit the
+30 minute limit; the next run carries on), `skipped`, `failed`, `disabled` or
+`dry-run`, with counts including estimated and left-out titles. On 2026-12-31
+that was about 12,400 movies and 45,200 episodes of 3,460 shows, in 5,850
+season playlists; 1,150 movies and 173 shows were local, and 440 movies and 280
+shows had no runtime. The first fill should take a quarter of an hour or so.
+
+| Setting (vodlib) | Default | Meaning |
+| --- | --- | --- |
+| `TUNARR_SYNC` | `true` | `false` stops this sync. The guide at `/tunarr/xmltv.xml` stays, and what is already in Tunarr stays. |
+| `XCPROXY_URL` | xcproxy's in-cluster address | what each Remote Stream points at; xcproxy redirects to the provider, so Tunarr's database holds no provider login |
+| `TUNARR_LOCAL_LIBRARIES` | `Movies,TV Shows` | Jellyfin libraries that make a title local |
+| `TUNARR_REQUESTS_PER_SECOND` | `200` | most requests a second to Tunarr |
+
+**Expected, not faults:**
+
+- A title that drops out and comes back gets a new Tunarr id. A channel that
+  scheduled it shows dead air in that slot until the schedule is rebuilt.
+- A channel sees playlist changes only when its schedule is rebuilt.
+- Remote Streams are not in Tunarr's search. Find them through the playlists.
+- With about 6,000 season playlists the channel's playlist picker is likely slow.
+- A new title can answer 404 for up to an hour, until xcproxy reloads.
+- ⚠️ Remote Streams play only on a channel using the experimental ErsatzTV
+  backend (stream mode HLS, HLS Direct v2 or MPEG-TS). Each play takes one of
+  the provider's two connections (see *Connection budget*).
 
 ## Runbooks
 

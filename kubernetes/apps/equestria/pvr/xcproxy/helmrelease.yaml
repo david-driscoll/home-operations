@@ -48,7 +48,7 @@ spec:
             # Parsing, matching and de-duplication are vodlib's (pvr/vodlib).
             env:
               POSTER_PREFERENCE: "tmdb" # tmdb | m3u: whose poster wins when both exist
-              CACHE_TTL: "14400" # read vodlib's catalog again every 4 hours
+              CACHE_TTL: "3600" # read vodlib's catalog again every hour
 
               # --- Categories in TiviMate (TMDb-driven) ---
               CATEGORY_MODE: "genre" # default (one category) | genre

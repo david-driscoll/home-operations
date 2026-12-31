@@ -27,7 +27,10 @@
 //   + VodStore (Postgres: what was written last time) --LibraryWriter--> LIBRARY_DIR
 //   --VodStore--> vod_item / vod_file / vod_sync_run / vod_change
 //   --JellyfinNotifier--> POST /Library/Media/Updated for the folders that changed
-//   --TunarrSync--> titles picked in vod_tunarr_pick, as Tunarr Remote Streams
+//   --TunarrSync--> every movie and episode not in Jellyfin's own libraries, as Tunarr Remote Streams
+//                      with a playlist per season, franchise and decade
+//
+// A title listed in vod_exclude (by kind and TMDb id) is left out of all of the above.
 //
 // Also serves Tunarr's guide to Dispatcharr with the episode numbers in it (/tunarr/xmltv.xml).
 //
@@ -58,6 +61,7 @@
 //   - DRY_RUN=true plans and logs the changes to vod_change without touching the disk. The catalog
 //     is published either way: it is what xcproxy serves, not the library.
 //   - A kind (movies or series) the lists had none of keeps its catalog rows from the last pass.
+//   - Deletes caused by vod_exclude are not held back: they were asked for.
 //   - No pass runs without Postgres (POSTGRES_HOST): the catalog and the change tracking live there.
 //
 // NOTE: this file ships as a ConfigMap that Flux runs postBuild substitution over, so a
@@ -141,15 +145,17 @@ app.MapGet("/", () => Results.Ok("OK"));
 
 // The last pass: counts, what was written and deleted, and why deletes were held back.
 // The full history is in vod_sync_run and vod_change.
-app.MapGet("/status", (LibrarySync sync, TunarrSync tunarr) => Results.Ok(new { running = sync.Running, last = sync.Last, tunarr = tunarr.Last }));
+app.MapGet("/status", (LibrarySync sync, TunarrSync tunarr) =>
+  Results.Ok(new { running = sync.Running, last = sync.Last, tunarrRunning = tunarr.Running, tunarr = tunarr.Last }));
 
 // Start a pass now (after a vod_unmatched decision, say). 409 while one is running.
 app.MapPost("/sync", (LibrarySync sync) =>
   sync.TryStartInBackground() ? Results.Accepted("/status") : Results.Conflict(new { error = "a sync is already running" }));
 
-// Send the titles picked in vod_tunarr_pick to Tunarr now, without a pass. The answer is the outcome.
-app.MapPost("/tunarr", async (TunarrSync tunarr, CancellationToken ct) =>
-  await tunarr.RunAsync(ct) is { } report ? Results.Ok(report) : Results.NotFound(new { error = "TUNARR_URL is not set" }));
+// Bring Tunarr up to date with the catalog now, without a pass. The answer is the outcome; a first
+// fill takes minutes, and carries on if the caller goes away.
+app.MapPost("/tunarr", async (TunarrSync tunarr, IHostApplicationLifetime lifetime) =>
+  await tunarr.RunAsync(lifetime.ApplicationStopping) is { } report ? Results.Ok(report) : Results.NotFound(new { error = "TUNARR_URL is not set" }));
 
 // Tunarr's guide with S02E12 written into the episode title and the description, for Dispatcharr.
 app.MapGet("/tunarr/xmltv.xml", async (IHttpClientFactory http, VodLibConfiguration cfg, CancellationToken ct) =>
@@ -244,8 +250,15 @@ public sealed record VodLibConfiguration
   /// <summary>Empty: no scan is requested after a pass.</summary>
   public required string JellyfinUrl { get; init; }
   public required string JellyfinApiKey { get; init; }
-  /// <summary>Tunarr's base URL. Empty: picked titles are not sent anywhere.</summary>
+  /// <summary>Tunarr's base URL. Empty: nothing is sent there and its guide is not served.</summary>
   public required string TunarrUrl { get; init; }
+  /// <summary>Off: the VOD catalog is not sent to Tunarr (its guide is still served).</summary>
+  public required bool TunarrSyncEnabled { get; init; }
+  /// <summary>xcproxy's base URL, which Tunarr's streams point at. Empty: nothing is sent to Tunarr.</summary>
+  public required string XcProxyUrl { get; init; }
+  /// <summary>The Jellyfin libraries whose titles count as local and are not sent to Tunarr.</summary>
+  public required IReadOnlyList<string> TunarrLocalLibraries { get; init; }
+  public required int TunarrRequestsPerSecond { get; init; }
 
   public string MoviesRoot => Path.Combine(LibraryDirectory, MoviesFolder);
   public string SeriesRoot => Path.Combine(LibraryDirectory, SeriesFolder);
@@ -294,6 +307,11 @@ public sealed record VodLibConfiguration
       JellyfinUrl = ( env["JELLYFIN_URL"] ?? "" ).Trim().TrimEnd('/'),
       JellyfinApiKey = ( env["JELLYFIN_API_KEY"] ?? "" ).Trim(),
       TunarrUrl = ( env["TUNARR_URL"] ?? "" ).Trim().TrimEnd('/'),
+      TunarrSyncEnabled = IsTruthy(env["TUNARR_SYNC"] ?? "true"),
+      XcProxyUrl = ( env["XCPROXY_URL"] ?? "" ).Trim().TrimEnd('/'),
+      TunarrLocalLibraries = ( env["TUNARR_LOCAL_LIBRARIES"] ?? "Movies,TV Shows" )
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+      TunarrRequestsPerSecond = int.TryParse(env["TUNARR_REQUESTS_PER_SECOND"], out var rps) && rps > 0 ? rps : 200,
     };
   }
 
@@ -1294,6 +1312,22 @@ public sealed class TmdbMetadata(TMDbClient client, IFusionCache cache, VodLibCo
       .Select(r => r.Certification).FirstOrDefault(c => !string.IsNullOrEmpty(c)) ?? "",
     Trailer(m.Videos?.Results));
 
+  /// <summary>The franchise TMDb puts a movie in; Ok false when it could not be asked. Not cached here: the caller stores it.</summary>
+  public async Task<(bool Ok, FilmCollection? Collection)> GetCollectionAsync(int tmdbId, CancellationToken ct)
+  {
+    try
+    {
+      var movie = await Call(() => client.GetMovieAsync(tmdbId, cancellationToken: ct), ct).WaitAsync(LookupTimeout, ct);
+      return (true, movie?.BelongsToCollection is { } c && !string.IsNullOrWhiteSpace(c.Name) ? new FilmCollection(c.Id, c.Name) : null);
+    }
+    catch (Exception ex) when (!ct.IsCancellationRequested)
+    {
+      Interlocked.Increment(ref failures);
+      logger.LogWarning("TMDb collection lookup of movie {Id} failed: {Error}", tmdbId, ex.Message);
+      return (false, null);
+    }
+  }
+
   // ---- series ----
 
   async Task<SeriesMeta?> FetchSeriesAsync(SeriesItem s, CancellationToken ct)
@@ -1639,7 +1673,32 @@ public sealed record PlannedFile(string ItemKey, string Content, string? Identit
 
 public sealed record PlanStats(
   int Movies, int MovieVersions, int MoviesPending, int MoviesUnmatched,
-  int Series, int SeriesPending, int SeriesFailed, int SeriesUnmatched, int Episodes, int EpisodeVersions);
+  int Series, int SeriesPending, int SeriesFailed, int SeriesUnmatched, int Episodes, int EpisodeVersions)
+{
+  /// <summary>Titles of the lists that vod_exclude keeps out.</summary>
+  public int MoviesExcluded { get; init; }
+  public int SeriesExcluded { get; init; }
+}
+
+/// <summary>The titles vod_exclude names: whole movies and whole shows, by TMDb id.</summary>
+public sealed partial record Exclusions(IReadOnlySet<int> Movies, IReadOnlySet<int> Series)
+{
+  public static readonly Exclusions None = new(FrozenSet<int>.Empty, FrozenSet<int>.Empty);
+
+  public bool Movie(int? tmdbId) => tmdbId is { } t && Movies.Contains(t);
+  public bool Show(int? tmdbId) => tmdbId is { } t && Series.Contains(t);
+
+  /// <summary>Whether an item folder ("movies/Title (Year) [tmdbid-603]") is an excluded title's, going by its tag.</summary>
+  public bool Folder(string folder, string moviesFolder, string seriesFolder)
+  {
+    var parts = folder.Split('/');
+    if (parts.Length != 2 || Tag().Match(parts[1]) is not { Success: true } m || !int.TryParse(m.Groups[1].Value, out var id)) return false;
+    return parts[0] == moviesFolder ? Movies.Contains(id) : parts[0] == seriesFolder && Series.Contains(id);
+  }
+
+  [GeneratedRegex(@"\[tmdbid-(\d+)\]$")]
+  private static partial Regex Tag();
+}
 
 /// <param name="Files">Relative path ('/' separators) -> file.</param>
 /// <param name="KeepFolders">Relative folders whose files stay as they are this pass.</param>
@@ -1647,16 +1706,30 @@ public sealed record LibraryPlan(
   IReadOnlyDictionary<string, PlannedFile> Files,
   IReadOnlySet<string> KeepFolders,
   IReadOnlyList<PlannedItem> Items,
-  PlanStats Stats);
+  PlanStats Stats)
+{
+  public Exclusions Excluded { get; init; } = Exclusions.None;
+  /// <summary>Item folders of excluded titles: their deletes are not held back.</summary>
+  public IReadOnlySet<string> ExcludedFolders { get; init; } = FrozenSet<string>.Empty;
+  /// <summary>The stream ids and series ids left out of the catalog.</summary>
+  public IReadOnlySet<int> ExcludedMovieIds { get; init; } = FrozenSet<int>.Empty;
+  public IReadOnlySet<int> ExcludedSeriesIds { get; init; } = FrozenSet<int>.Empty;
+}
 
 public static class LibraryPlanner
 {
   /// <param name="isDead">A stream the checks have found dead (DeadConfirmations in a row): a movie
   /// gets its next variant instead. Null: none known.</param>
   public static LibraryPlan Plan(VodLibConfiguration cfg, CatalogView catalog, IReadOnlyDictionary<string, string> previousFolders,
-    Func<string, bool>? isDead = null)
+    Func<string, bool>? isDead = null, Exclusions? excluded = null)
   {
     isDead ??= _ => false;
+    excluded ??= Exclusions.None;
+    var excludedFolders = new HashSet<string>(StringComparer.Ordinal);
+    var excludedMovieIds = new HashSet<int>();
+    var excludedSeriesIds = new HashSet<int>();
+    var excludedMovies = new HashSet<int>();
+    var excludedShows = new HashSet<int>();
     var files = new Dictionary<string, PlannedFile>(StringComparer.Ordinal);
     var keep = new HashSet<string>(StringComparer.Ordinal);
     var items = new List<PlannedItem>();
@@ -1670,8 +1743,24 @@ public static class LibraryPlanner
     foreach (var m in catalog.Library.Movies.OrderBy(Score).ThenBy(m => m.StreamId))
     {
       var key = "movie:" + m.MatchKey;
+      var found = catalog.MovieMeta.GetValueOrDefault(m.StreamId);
+      // The id the catalog carries, so the one a user looks up.
+      var id = found is { TmdbId: > 0 } ? found.TmdbId : m.TmdbId;
+      var before = previousFolders.GetValueOrDefault(key);
+      if (excluded.Movie(id) || (found is null && before is not null && excluded.Folder(before, cfg.MoviesFolder, cfg.SeriesFolder)))
+      {
+        excludedMovieIds.Add(m.StreamId);
+        excludedMovies.Add(id ?? m.StreamId);
+        if (before is { Length: > 0 }) excludedFolders.Add(before);
+        if (found is not null)
+        {
+          var t = Clean(found.Title.Length > 0 ? found.Title : m.Title);
+          excludedFolders.Add($"{cfg.MoviesFolder}/{FolderName(t, YearOf(found.ReleaseDate) ?? m.Year, found.TmdbId > 0 ? found.TmdbId : null)}");
+        }
+        continue;
+      }
       if (catalog.MovieMissing(m)) { movieUnmatched++; continue; }
-      if (catalog.MovieMeta.GetValueOrDefault(m.StreamId) is not { } md)
+      if (found is not { } md)
       {
         moviePending++;
         Pending(key, "movie", m.Title, m.Year);
@@ -1680,7 +1769,7 @@ public static class LibraryPlanner
       var title = Clean(md.Title.Length > 0 ? md.Title : m.Title);
       var year = YearOf(md.ReleaseDate) ?? m.Year;
       int? tmdb = md.TmdbId > 0 ? md.TmdbId : null; // 0: an IMDb "movie" TMDb files as TV
-      var name = Paths.Name(title + ( year is { } y ? $" ({y})" : "" ) + ( tmdb is { } t ? $" [tmdbid-{t}]" : "" ));
+      var name = FolderName(title, year, tmdb);
       var folder = $"{cfg.MoviesFolder}/{name}";
       if (byFolder.TryGetValue(folder, out var at)) { movieFolders[at].Items.Add(m); continue; }
       if (!takenFolders.Add(folder)) continue; // kept for a pending title
@@ -1708,8 +1797,20 @@ public static class LibraryPlanner
     foreach (var s in catalog.Library.Series.OrderBy(s => s.SeriesId))
     {
       var key = "series:" + s.Key;
+      var found = catalog.SeriesMeta.GetValueOrDefault(s.SeriesId);
+      var id = found?.TmdbId ?? s.TmdbId;
+      var before = previousFolders.GetValueOrDefault(key);
+      if (excluded.Show(id) || (found is null && before is not null && excluded.Folder(before, cfg.MoviesFolder, cfg.SeriesFolder)))
+      {
+        excludedSeriesIds.Add(s.SeriesId);
+        excludedShows.Add(id ?? s.SeriesId);
+        if (before is { Length: > 0 }) excludedFolders.Add(before);
+        if (found is not null)
+          excludedFolders.Add($"{cfg.SeriesFolder}/{FolderName(Clean(found.Name.Length > 0 ? found.Name : s.Name), YearOf(found.FirstAirDate) ?? s.Year, found.TmdbId)}");
+        continue;
+      }
       if (catalog.SeriesMissing(s)) { seriesUnmatched++; continue; }
-      if (catalog.SeriesMeta.GetValueOrDefault(s.SeriesId) is not { } md)
+      if (found is not { } md)
       {
         seriesPending++;
         Pending(key, "series", s.Name, s.Year);
@@ -1717,7 +1818,7 @@ public static class LibraryPlanner
       }
       var title = Clean(md.Name.Length > 0 ? md.Name : s.Name);
       var year = YearOf(md.FirstAirDate) ?? s.Year;
-      var name = Paths.Name(title + ( year is { } y ? $" ({y})" : "" ) + $" [tmdbid-{md.TmdbId}]");
+      var name = FolderName(title, year, md.TmdbId);
       var folder = $"{cfg.SeriesFolder}/{name}";
       if (!takenFolders.Add(folder)) { seriesPending++; continue; }
 
@@ -1755,7 +1856,16 @@ public static class LibraryPlanner
     }
 
     return new LibraryPlan(files, keep, items,
-      new PlanStats(movieCount, movieVersions, moviePending, movieUnmatched, seriesCount, seriesPending, seriesFailed, seriesUnmatched, episodeCount, episodeVersions));
+      new PlanStats(movieCount, movieVersions, moviePending, movieUnmatched, seriesCount, seriesPending, seriesFailed, seriesUnmatched, episodeCount, episodeVersions)
+      {
+        MoviesExcluded = excludedMovies.Count, SeriesExcluded = excludedShows.Count,
+      })
+    {
+      Excluded = excluded, ExcludedFolders = excludedFolders, ExcludedMovieIds = excludedMovieIds, ExcludedSeriesIds = excludedSeriesIds,
+    };
+
+    static string FolderName(string title, int? year, int? tmdb) =>
+      Paths.Name(title + ( year is { } y ? $" ({y})" : "" ) + ( tmdb is { } t ? $" [tmdbid-{t}]" : "" ));
 
     // Not looked up yet: whatever it had last pass stays.
     void Pending(string key, string kind, string title, int? year)
@@ -2058,9 +2168,19 @@ public static class LibraryWriter
         .ToList();
       if (orphans.Count == 0 && orphanItems.Count == 0) continue;
 
-      var existingStrm = existing.Count(r => r.EndsWith(".strm", StringComparison.OrdinalIgnoreCase));
+      // vod_exclude's deletes were asked for: they happen whatever the guard says, and do not count
+      // towards it. A folder something is still planned in is never taken for one.
+      bool Excluded(string folder) => !plannedItems.Contains(folder)
+        && ( plan.ExcludedFolders.Contains(folder) || plan.Excluded.Folder(folder, cfg.MoviesFolder, cfg.SeriesFolder) );
+      var excludedFiles = orphans.Where(rel => Excluded(ItemFolder(rel))).ToList();
+      var excludedItems = orphanItems.Where(Excluded).ToList();
+      orphans = orphans.Where(rel => !Excluded(ItemFolder(rel))).ToList();
+      orphanItems = orphanItems.Where(rel => !Excluded(rel)).ToList();
+
+      var existingStrm = existing.Count(r => r.EndsWith(".strm", StringComparison.OrdinalIgnoreCase) && !Excluded(ItemFolder(r)));
       var orphanStrm = orphans.Count(r => r.EndsWith(".strm", StringComparison.OrdinalIgnoreCase));
       var reason =
+        orphans.Count == 0 && orphanItems.Count == 0 ? null :
         catalogCounts.GetValueOrDefault(kind) == 0 ? $"the lists had no {kind}" :
         existingStrm > 0 && orphanStrm > existingStrm * cfg.MaxDeleteFraction
           ? $"{orphanStrm} of {existingStrm} {kind} .strm files would go (over MAX_DELETE_FRACTION {cfg.MaxDeleteFraction:0.##})" : null;
@@ -2068,10 +2188,12 @@ public static class LibraryWriter
       {
         heldBack.Add(reason);
         logger.LogWarning("Not deleting anything under {Folder}: {Reason}", kindFolder, reason);
-        continue;
+        orphans = [];
+        orphanItems = [];
+        if (excludedFiles.Count == 0 && excludedItems.Count == 0) continue;
       }
 
-      foreach (var rel in orphans)
+      foreach (var rel in excludedFiles.Concat(orphans))
       {
         if (!cfg.DryRun && !TryIo(rel, () => File.Delete(Path.Combine(root, rel)))) continue;
         var known = stored.GetValueOrDefault(rel);
@@ -2079,7 +2201,7 @@ public static class LibraryWriter
         changedFolders.Add(ItemFolder(rel));
         deletedPaths.Add(rel);
       }
-      foreach (var rel in orphanItems)
+      foreach (var rel in excludedItems.Concat(orphanItems))
       {
         var dir = Path.Combine(root, rel);
         if (!cfg.DryRun && !TryIo(rel, () => { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); })) continue;
@@ -2721,6 +2843,15 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
     create index if not exists vod_change_path on vod_change (path);
     create index if not exists vod_change_item on vod_change (item_key);
 
+    create table if not exists vod_exclude (
+      kind     text        not null check (kind in ('movie', 'series')),
+      tmdb_id  int         not null,
+      note     text,
+      added_at timestamptz not null default now(),
+      primary key (kind, tmdb_id)
+    );
+    comment on table vod_exclude is 'VOD titles to leave out: whole movies and shows by TMDb id. Insert kind, tmdb_id and a note; delete the row to take one back. Read by vodlib, which removes them from the library, the catalog and Tunarr on the next pass.';
+
     create table if not exists vod_stream_check (
       url_sha    text        primary key,
       state      text        not null check (state in ('alive', 'dead', 'unknown')),
@@ -2812,6 +2943,35 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
         files[reader.GetString(0)] = new StoredFile(reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
           reader.IsDBNull(4) ? null : reader.GetString(4));
     return (folders, files);
+  }
+
+  public async Task<Exclusions> LoadExclusionsAsync(CancellationToken ct)
+  {
+    var movies = new HashSet<int>();
+    var series = new HashSet<int>();
+    if (!Enabled) return Exclusions.None;
+    await using var conn = await OpenAsync(ct);
+    // Not there yet only in a dry run against a database no vodlib with exclusions has run on.
+    await using (var exists = new Npgsql.NpgsqlCommand("select to_regclass('vod_exclude') is not null", conn))
+      if (!(bool)( await exists.ExecuteScalarAsync(ct) )!) return Exclusions.None;
+    await using var cmd = new Npgsql.NpgsqlCommand("select kind, tmdb_id from vod_exclude", conn);
+    await using var reader = await cmd.ExecuteReaderAsync(ct);
+    while (await reader.ReadAsync(ct))
+      ( reader.GetString(0) == "movie" ? movies : series ).Add(reader.GetInt32(1));
+    return new Exclusions(movies, series);
+  }
+
+  /// <summary>Folders vod_item remembers for excluded titles, for those whose name lost its id tag or changed.</summary>
+  public async Task<IReadOnlyList<string>> LoadExcludedFoldersAsync(CancellationToken ct)
+  {
+    var folders = new List<string>();
+    if (!Enabled) return folders;
+    await using var conn = await OpenAsync(ct);
+    await using var cmd = new Npgsql.NpgsqlCommand(
+      "select i.folder from vod_item i join vod_exclude x on x.kind = i.kind and x.tmdb_id = i.tmdb_id where i.folder <> ''", conn);
+    await using var reader = await cmd.ExecuteReaderAsync(ct);
+    while (await reader.ReadAsync(ct)) folders.Add(reader.GetString(0));
+    return folders;
   }
 
   public async Task<IReadOnlyDictionary<string, StreamCheckRecord>> LoadStreamChecksAsync(CancellationToken ct)
@@ -3097,17 +3257,17 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
   /// its next live variant, and left out when it has none; a series left with no episodes goes too.
   /// </summary>
   public async Task<(int Movies, int Series, int Episodes)> PublishCatalogAsync(long? runId, CatalogView catalog, Func<string, bool> isDead,
-    CancellationToken ct)
+    LibraryPlan plan, CancellationToken ct)
   {
     var lib = catalog.Library;
     // One row per id. StableId is 31 bits of an MD5, so ~60k movies give about one collision
     // (two titles, one stream id); like MoviesById, the first in list order wins.
-    var served = lib.Movies.Where(m => !catalog.MovieMissing(m)).ToList();
+    var served = lib.Movies.Where(m => !catalog.MovieMissing(m) && !plan.ExcludedMovieIds.Contains(m.StreamId)).ToList();
     var movies = served.DistinctBy(m => m.StreamId).ToList();
     if (served.Count > movies.Count)
       logger.LogInformation("{Count} movies share a stream id (StableId collision) with another title; the catalog keeps the first", served.Count - movies.Count);
     var live = CatalogStreams.Filter(movies,
-      lib.Series.Where(s => !catalog.SeriesMissing(s)).DistinctBy(s => s.SeriesId).ToList(),
+      lib.Series.Where(s => !catalog.SeriesMissing(s) && !plan.ExcludedSeriesIds.Contains(s.SeriesId)).DistinctBy(s => s.SeriesId).ToList(),
       s => catalog.Episodes.GetValueOrDefault(s.SeriesId), isDead);
     if (live.Stats.Changed)
       logger.LogInformation("Catalog without dead streams: {@Stats}", live.Stats);
@@ -3192,6 +3352,19 @@ public sealed class VodStore(VodLibConfiguration cfg, ILogger<VodStore> logger)
       }
     }
     else logger.LogWarning("The lists had no series; the catalog keeps last pass's");
+
+    // Rows kept from an earlier pass (above) can still name an excluded title.
+    await using (var cmd = new Npgsql.NpgsqlCommand("""
+      delete from vod_catalog_movie where tmdb_id = any(@movies);
+      delete from vod_catalog_episode where series_id in (select series_id from vod_catalog_series where tmdb_id = any(@series));
+      delete from vod_catalog_series_alias where series_id in (select series_id from vod_catalog_series where tmdb_id = any(@series));
+      delete from vod_catalog_series where tmdb_id = any(@series);
+      """, conn, tx))
+    {
+      cmd.Parameters.AddWithValue("movies", plan.Excluded.Movies.ToArray());
+      cmd.Parameters.AddWithValue("series", plan.Excluded.Series.ToArray());
+      await cmd.ExecuteNonQueryAsync(ct);
+    }
 
     await using (var cmd = new Npgsql.NpgsqlCommand("""
       insert into vod_catalog_state (id, published_at, run_id, movies, series, episodes)
@@ -3288,18 +3461,875 @@ public sealed class JellyfinNotifier(IHttpClientFactory http, VodLibConfiguratio
 }
 
 // ============================================
-// TUNARR: picked titles as Remote Streams
+// TUNARR: the VOD catalog as Remote Streams and playlists
 // ============================================
 
-/// <summary>What Tunarr should hold for one movie or episode.</summary>
-public sealed record TunarrProgram(string ItemKey, long PickId, string Title, string? Description, string? ThumbnailUrl, string StreamUrl, long DurationMs);
+/// <summary>One movie of the catalog, as far as Tunarr needs it. Runtime is in minutes.</summary>
+public sealed record TunarrFilm(
+  int StreamId, int? TmdbId, string Title, int? Year, string? ReleaseDate, string? Overview, string? PosterPath,
+  int? Runtime, string Ext, string Quality, string Source);
 
-/// <summary>A row of Tunarr's GET /api/remote-programs. StreamUrl carries the provider credentials: never log it.</summary>
-public sealed record TunarrRemote(string Id, string Title, string? Description, string? ThumbnailUrl, string StreamUrl, double DurationMs);
+/// <summary>One episode of the catalog with what its show contributes. Runtime is TMDb's for this episode, in minutes.</summary>
+public sealed record TunarrEpisode(
+  int EpisodeId, int TmdbId, string Show, int? Year, int Season, int Episode, string? Name, string? Overview,
+  string? ImagePath, int? Runtime, string Ext);
+
+/// <summary>TMDb's franchise of a movie.</summary>
+public sealed record FilmCollection(int Id, string Name);
+
+/// <summary>TMDb ids of what Jellyfin's own movie and TV libraries hold: those are not sent to Tunarr.</summary>
+public sealed record LocalTitles(IReadOnlySet<int> Movies, IReadOnlySet<int> Series);
+
+/// <summary>What Tunarr should hold for one movie or episode. StreamUrl is xcproxy's, which redirects to the provider.</summary>
+public sealed record TunarrProgram(string Key, string Title, string? Description, string? ThumbnailUrl, string StreamUrl, long DurationMs)
+{
+  public string Hash => LibraryWriter.Sha256($"{Title}\n{Description}\n{ThumbnailUrl}\n{StreamUrl}\n{DurationMs}");
+}
+
+/// <summary>A Tunarr playlist (a "custom show" in its API).</summary>
+/// <param name="Members">Program keys, in playing order.</param>
+/// <param name="MinToCreate">A playlist is only made with at least this many members; one that exists stays until it is empty.</param>
+public sealed record TunarrList(string Key, string Name, IReadOnlyList<string> Members, int MinToCreate = 1);
+
+public sealed record TunarrContentCounts(
+  int Shows, int Seasons, int Episodes, int Movies, int LocalShows, int LocalMovies, int ExcludedShows, int ExcludedMovies,
+  int EstimatedRuntimes, int LeftOutNoRuntime);
+
+public sealed record TunarrContent(
+  IReadOnlyDictionary<string, TunarrProgram> Programs,
+  /// <summary>Season and decade playlists; franchises follow once their movies' collections are known.</summary>
+  IReadOnlyList<TunarrList> Lists,
+  /// <summary>The movies that are sent and have a TMDb id, for the franchise playlists.</summary>
+  IReadOnlyList<(string Key, int TmdbId, string Title, string? ReleaseDate)> Films,
+  TunarrContentCounts Counts);
+
+/// <summary>A program vodlib made. ProgramId is empty while its POST has not been confirmed.</summary>
+public sealed record StoredProgram(string ProgramId, string? Hash);
+
+/// <summary>A playlist vodlib made. ShowId is empty while its POST has not been confirmed.</summary>
+public sealed record StoredList(string ShowId, string Name, string? Hash, int Members);
+
+public sealed record ProgramChanges(IReadOnlyList<TunarrProgram> Create, IReadOnlyList<TunarrProgram> Update, IReadOnlyList<string> Delete, int Unchanged);
+
+public sealed record ListWrite(string Key, string Name, IReadOnlyList<(string ProgramId, long DurationMs)> Members, string Hash, string ShowId);
+
+public sealed record ListChanges(IReadOnlyList<ListWrite> Create, IReadOnlyList<ListWrite> Update, IReadOnlyList<string> Delete, int Unchanged);
+
+/// <summary>What to create, update and delete in Tunarr. No IO: catalog rows and stored state in, changes out.</summary>
+public static class TunarrPlanner
+{
+  const string ImageBase = "https://image.tmdb.org/t/p/w500";
+  /// <summary>Stands in for the Xtream login in the stream address; xcproxy ignores both.</summary>
+  const string Login = "vodlib/vodlib";
+
+  public static TunarrContent Build(VodLibConfiguration cfg, IReadOnlyList<TunarrFilm> films, IReadOnlyList<TunarrEpisode> episodes,
+    LocalTitles local, Exclusions excluded)
+  {
+    var programs = new Dictionary<string, TunarrProgram>(StringComparer.Ordinal);
+    var lists = new List<TunarrList>();
+    var sent = new List<(string Key, int? TmdbId, string Title, string? ReleaseDate)>();
+    int estimated = 0, leftOut = 0, localMovies = 0, excludedMovies = 0, localShows = 0, excludedShows = 0, shows = 0, seasons = 0, episodeCount = 0;
+
+    // Catalog entries of one movie (two provider listings) are one program: the best of them.
+    int Rank(TunarrFilm f) => Titles.Rank(f.Quality, cfg.PreferredQualities) * 100 + Titles.Rank(f.Source, cfg.PreferredSources);
+    foreach (var group in films.GroupBy(f => f.TmdbId is { } t ? $"movie:{t}" : $"movie:s{f.StreamId}").OrderBy(g => g.Key, StringComparer.Ordinal))
+    {
+      var film = group.OrderBy(Rank).ThenBy(f => f.StreamId).First();
+      if (excluded.Movie(film.TmdbId)) { excludedMovies++; continue; }
+      if (film.TmdbId is { } id && local.Movies.Contains(id)) { localMovies++; continue; }
+      // Tunarr needs a length up front, and a movie has nothing to estimate it from.
+      if (film.Runtime is not > 0) { leftOut++; continue; }
+      var title = Clean(film.Title);
+      var year = LibraryPlanner.YearOf(film.ReleaseDate) ?? film.Year;
+      programs[group.Key] = new TunarrProgram(group.Key, title + (year is { } y ? $" ({y})" : ""), Text(film.Overview), Image(film.PosterPath),
+        Url(cfg, "movie", film.StreamId, film.Ext), film.Runtime.Value * 60_000L);
+      sent.Add((group.Key, film.TmdbId, title, film.ReleaseDate));
+    }
+
+    foreach (var show in episodes.GroupBy(e => e.TmdbId).OrderBy(g => g.Key))
+    {
+      if (excluded.Show(show.Key)) { excludedShows++; continue; }
+      if (local.Series.Contains(show.Key)) { localShows++; continue; }
+      // No runtime for an episode: the longest in its season, else in its show. Too long only
+      // leaves the channel's filler at the end; too short would cut the ending off.
+      var longestInShow = show.Max(e => e.Runtime is > 0 ? e.Runtime : null);
+      if (longestInShow is null) { leftOut += show.Select(e => (e.Season, e.Episode)).Distinct().Count(); continue; }
+      var first = show.First();
+      var name = Clean(first.Show);
+      var listName = name + (first.Year is { } y ? $" ({y})" : "");
+      var any = false;
+      foreach (var season in show.GroupBy(e => e.Season).OrderBy(g => g.Key))
+      {
+        var longestInSeason = season.Max(e => e.Runtime is > 0 ? e.Runtime : null);
+        var members = new List<string>();
+        foreach (var e in season.GroupBy(e => e.Episode).OrderBy(g => g.Key).Select(g => g.OrderBy(x => x.EpisodeId).First()))
+        {
+          var minutes = e.Runtime is > 0 ? e.Runtime.Value : longestInSeason ?? longestInShow.Value;
+          if (e.Runtime is not > 0) estimated++;
+          var key = $"series:{show.Key}:{e.Season}:{e.Episode}";
+          // The guide shows only the title, so the show and the number are in it.
+          var title = $"{name} S{e.Season:00}E{e.Episode:00}" + (string.IsNullOrWhiteSpace(e.Name) ? "" : " - " + Clean(e.Name));
+          programs[key] = new TunarrProgram(key, title, Text(e.Overview), Image(e.ImagePath),
+            Url(cfg, "series", e.EpisodeId, e.Ext), minutes * 60_000L);
+          members.Add(key);
+        }
+        lists.Add(new TunarrList($"season:{show.Key}:{season.Key}", $"{listName} S{season.Key:00}", members));
+        seasons++;
+        episodeCount += members.Count;
+        any = true;
+      }
+      if (any) shows++;
+    }
+
+    // Two shows of one name and year: the TMDb id tells their playlists apart.
+    var clashes = lists.GroupBy(l => l.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).SelectMany(g => g).Select(l => l.Key).ToHashSet();
+    for (var i = 0; i < lists.Count; i++)
+      if (clashes.Contains(lists[i].Key))
+        lists[i] = lists[i] with { Name = $"{lists[i].Name} [tmdbid-{lists[i].Key.Split(':')[1]}]" };
+
+    // A movie with no release date is in no decade.
+    foreach (var decade in sent.Where(f => LibraryPlanner.YearOf(f.ReleaseDate) is not null)
+      .GroupBy(f => LibraryPlanner.YearOf(f.ReleaseDate)!.Value / 10 * 10).OrderBy(g => g.Key))
+      lists.Add(new TunarrList($"decade:{decade.Key}", $"Movies {decade.Key}s",
+        decade.OrderBy(f => f.Title, StringComparer.InvariantCultureIgnoreCase).ThenBy(f => f.ReleaseDate, StringComparer.Ordinal)
+          .ThenBy(f => f.Key, StringComparer.Ordinal).Select(f => f.Key).ToList()));
+
+    return new TunarrContent(programs, lists,
+      sent.Where(f => f.TmdbId is not null).Select(f => (f.Key, f.TmdbId!.Value, f.Title, f.ReleaseDate)).ToList(),
+      new TunarrContentCounts(shows, seasons, episodeCount, sent.Count, localShows, localMovies, excludedShows, excludedMovies, estimated, leftOut));
+  }
+
+  /// <summary>One playlist per TMDb collection, in release order; undated films last.</summary>
+  public static IReadOnlyList<TunarrList> Franchises(
+    IReadOnlyList<(string Key, int TmdbId, string Title, string? ReleaseDate)> films, IReadOnlyDictionary<int, FilmCollection> collections) =>
+    films.Where(f => collections.ContainsKey(f.TmdbId))
+      .GroupBy(f => collections[f.TmdbId].Id)
+      .OrderBy(g => g.Key)
+      .Select(g => new TunarrList($"collection:{g.Key}", Clean(collections[g.First().TmdbId].Name),
+        g.OrderBy(f => string.IsNullOrEmpty(f.ReleaseDate)).ThenBy(f => f.ReleaseDate, StringComparer.Ordinal)
+          .ThenBy(f => f.Title, StringComparer.InvariantCultureIgnoreCase).Select(f => f.Key).ToList(), MinToCreate: 2))
+      .ToList();
+
+  public static ProgramChanges DiffPrograms(IReadOnlyDictionary<string, TunarrProgram> wanted, IReadOnlyDictionary<string, StoredProgram> stored)
+  {
+    var create = new List<TunarrProgram>();
+    var update = new List<TunarrProgram>();
+    var unchanged = 0;
+    foreach (var p in wanted.Values.OrderBy(p => p.Key, StringComparer.Ordinal))
+    {
+      if (stored.GetValueOrDefault(p.Key) is not { ProgramId.Length: > 0 } s) create.Add(p);
+      else if (s.Hash != p.Hash) update.Add(p);
+      else unchanged++;
+    }
+    return new ProgramChanges(create, update, stored.Keys.Where(k => !wanted.ContainsKey(k)).Order(StringComparer.Ordinal).ToList(), unchanged);
+  }
+
+  /// <param name="stored">The programs as they are now, after this run's program changes.</param>
+  public static ListChanges DiffLists(IReadOnlyList<TunarrList> wanted, IReadOnlyDictionary<string, TunarrProgram> programs,
+    IReadOnlyDictionary<string, StoredProgram> stored, IReadOnlyDictionary<string, StoredList> storedLists)
+  {
+    var create = new List<ListWrite>();
+    var update = new List<ListWrite>();
+    var keep = new HashSet<string>(StringComparer.Ordinal);
+    var unchanged = 0;
+    foreach (var list in wanted)
+    {
+      var existing = storedLists.GetValueOrDefault(list.Key) is { ShowId.Length: > 0 } s ? s : null;
+      if (existing is null && list.Members.Count < list.MinToCreate) continue;
+      keep.Add(list.Key);
+      var members = list.Members
+        .Where(k => stored.GetValueOrDefault(k) is { ProgramId.Length: > 0 })
+        .Select(k => (stored[k].ProgramId, programs[k].DurationMs))
+        .ToList();
+      // Nothing of it is in Tunarr yet (or could not be made): leave the playlist as it is.
+      if (members.Count == 0 || (existing is null && members.Count < list.MinToCreate)) continue;
+      var hash = LibraryWriter.Sha256(list.Name + "\n" + string.Join("\n", members.Select(m => $"{m.ProgramId}:{m.DurationMs}")));
+      if (existing is null) create.Add(new ListWrite(list.Key, list.Name, members, hash, ""));
+      else if (existing.Hash != hash) update.Add(new ListWrite(list.Key, list.Name, members, hash, existing.ShowId));
+      else unchanged++;
+    }
+    // Not wanted any more: none of its titles is left.
+    return new ListChanges(create, update, storedLists.Keys.Where(k => !keep.Contains(k)).Order(StringComparer.Ordinal).ToList(), unchanged);
+  }
+
+  static string Url(VodLibConfiguration cfg, string kind, int id, string ext) =>
+    $"{cfg.XcProxyUrl}/{kind}/{Login}/{id}" + (ext.Length > 0 ? "." + ext : "");
+
+  static string? Text(string? s) => string.IsNullOrEmpty(s) ? null : s;
+  static string? Image(string? path) => string.IsNullOrEmpty(path) ? null : ImageBase + path;
+  static string Clean(string s) => Regex.Replace(s, @"\s+", " ").Trim();
+}
+
+/// <summary>A row of Tunarr's GET /api/remote-programs.</summary>
+public sealed record TunarrRemote(string Id, string StreamUrl);
 
 public sealed record TunarrPage(int Total, IReadOnlyList<TunarrRemote> Result);
 
-public sealed record TunarrReport(DateTimeOffset At, int Picks, int Wanted, int Created, int Updated, int Deleted, int Failed, string? Error);
+public sealed record TunarrShow(string Id, string Name, int ContentCount);
+
+public sealed record TunarrWrites(
+  int ProgramsCreated, int ProgramsUpdated, int ProgramsDeleted, int PlaylistsCreated, int PlaylistsUpdated, int PlaylistsDeleted, int Failed);
+
+/// <param name="Status">ok | partial (stopped at the time limit; the next run carries on) | skipped | failed | disabled | dry-run</param>
+public sealed record TunarrReport(
+  DateTimeOffset At, string Status, string? Detail, TunarrContentCounts? Catalog, int? SeasonPlaylists, int? DecadePlaylists,
+  int? FranchisePlaylists, TunarrWrites? Writes, TimeSpan Elapsed);
+
+/// <summary>
+/// Keeps Tunarr holding every VOD movie and episode that is not already in Jellyfin's own libraries
+/// (and not in vod_exclude) as a Remote Stream, with one playlist per season, per franchise and per
+/// decade. Runs after each pass and on POST /tunarr. Sends the provider nothing: the catalog tables
+/// hold everything, the stream address is xcproxy's, and Tunarr stores it without opening it.
+/// Everything vodlib made is remembered by id in vod_tunarr_program and vod_tunarr_playlist, so a run
+/// that changes nothing costs two reads of Tunarr, and one that stops half way carries on.
+/// </summary>
+public sealed class TunarrSync(IHttpClientFactory http, VodLibConfiguration cfg, VodStore store, TmdbMetadata metadata, ILogger<TunarrSync> logger)
+{
+  public const string Name = "tunarr";
+  const int PageSize = 200; // Tunarr's maximum
+  const int ChunkSize = 100; // programs recorded as "about to be made" at a time
+  const int MaxFailuresInARow = 25; // Tunarr is down or refusing: stop, the next run tries again
+  /// <summary>A run stops here and the next one carries on; the first fill takes a fraction of it.</summary>
+  static readonly TimeSpan MaxRunTime = TimeSpan.FromMinutes(30);
+  /// <summary>A movie's franchise is asked of TMDb again after about this long.</summary>
+  static readonly TimeSpan CollectionTtl = TimeSpan.FromDays(30);
+  /// <summary>Jellyfin holding less than this share of what it held last time is taken for a fault, not a clear-out.</summary>
+  const double MinLocalShare = 0.5;
+  static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+  // PUT leaves a missing field as it was, so a description that went away has to be sent as null.
+  static readonly JsonSerializerOptions JsonWithNulls = new(JsonSerializerDefaults.Web);
+  readonly SemaphoreSlim gate = new(1, 1);
+  // The constructor's services, for Run.
+  readonly IHttpClientFactory http = http;
+  readonly VodLibConfiguration cfg = cfg;
+  readonly VodStore store = store;
+  readonly TmdbMetadata metadata = metadata;
+  readonly ILogger<TunarrSync> logger = logger;
+
+  public bool Enabled => cfg.TunarrSyncEnabled && cfg.TunarrUrl.Length > 0 && cfg.PostgresConnectionString.Length > 0;
+  public bool Running => gate.CurrentCount == 0;
+  public TunarrReport? Last { get; private set; }
+
+  const string Schema = """
+    create table if not exists vod_tunarr_program (
+      item_key   text        primary key,
+      program_id text        not null,
+      created_at timestamptz not null default now()
+    );
+    alter table vod_tunarr_program add column if not exists hash text;
+    comment on table vod_tunarr_program is 'The Tunarr Remote Stream made for each movie or episode (empty program_id: being made). Written by vodlib only.';
+    create table if not exists vod_tunarr_playlist (
+      playlist_key text        primary key,
+      show_id      text        not null,
+      name         text        not null,
+      hash         text,
+      members      int         not null default 0,
+      updated_at   timestamptz not null default now()
+    );
+    comment on table vod_tunarr_playlist is 'The Tunarr playlist (custom show) made for each season, franchise and decade. Written by vodlib only.';
+    create table if not exists vod_tunarr_collection (
+      tmdb_id       int         primary key,
+      collection_id int,
+      name          text,
+      checked_at    timestamptz not null default now()
+    );
+    comment on table vod_tunarr_collection is 'TMDb''s franchise of each movie sent to Tunarr (null: none). Written by vodlib only.';
+    create table if not exists vod_tunarr_local (
+      kind  text primary key check (kind in ('movie', 'series')),
+      count int  not null
+    );
+    comment on table vod_tunarr_local is 'How many titles Jellyfin held at the last Tunarr sync, to notice an implausible drop. Delete the rows to accept one. Written by vodlib only.';
+    """;
+
+  /// <summary>A reason to leave Tunarr as it is this run.</summary>
+  sealed class SkipException(string message) : Exception(message);
+
+  /// <summary>Never throws except on cancellation: Tunarr being down must not fail a pass.</summary>
+  public async Task<TunarrReport?> RunAsync(CancellationToken ct)
+  {
+    if (cfg.TunarrUrl.Length == 0 || cfg.PostgresConnectionString.Length == 0) return null;
+    if (!cfg.TunarrSyncEnabled) return Last = Report("disabled", "TUNARR_SYNC is off");
+    await gate.WaitAsync(ct);
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    try { return Last = await new Run(this, sw, ct).SyncAsync(); }
+    catch (SkipException ex)
+    {
+      logger.LogWarning("Tunarr sync skipped: {Reason}", ex.Message);
+      return Last = Report("skipped", ex.Message, sw.Elapsed);
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+    {
+      logger.LogWarning("Tunarr sync failed: {Error}", ex.Message);
+      return Last = Report("failed", ex.Message, sw.Elapsed);
+    }
+    finally { gate.Release(); }
+  }
+
+  static TunarrReport Report(string status, string? detail, TimeSpan elapsed = default) =>
+    new(DateTimeOffset.UtcNow, status, detail, null, null, null, null, null, elapsed);
+
+  // ---- Jellyfin ----
+
+  sealed record VirtualFolder(string Name, string? ItemId, IReadOnlyList<string>? Locations);
+  sealed record JellyfinItem(string Type, Dictionary<string, string?>? ProviderIds);
+  sealed record JellyfinItems(IReadOnlyList<JellyfinItem> Items, int TotalRecordCount);
+
+  /// <summary>The TMDb ids in the libraries TUNARR_LOCAL_LIBRARIES names. Throws rather than answer in part.</summary>
+  async Task<(LocalTitles Titles, int Movies, int Series)> LoadLocalAsync(CancellationToken ct)
+  {
+    if (cfg.JellyfinUrl.Length == 0 || cfg.JellyfinApiKey.Length == 0)
+      throw new SkipException("Jellyfin is not configured, so what is local is unknown");
+    var client = http.CreateClient(JellyfinNotifier.Name);
+    async Task<T> Get<T>(string path)
+    {
+      using var request = new HttpRequestMessage(HttpMethod.Get, cfg.JellyfinUrl + path);
+      request.Headers.TryAddWithoutValidation("Authorization", $"MediaBrowser Token=\"{cfg.JellyfinApiKey}\"");
+      try
+      {
+        using var response = await client.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode) throw new SkipException($"Jellyfin answered {(int)response.StatusCode}");
+        return await response.Content.ReadFromJsonAsync<T>(Json, ct) ?? throw new SkipException("Jellyfin sent an empty answer");
+      }
+      catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+      {
+        throw new SkipException("Jellyfin could not be read: " + ex.Message);
+      }
+    }
+
+    var folders = await Get<List<VirtualFolder>>("/Library/VirtualFolders");
+    var movies = new HashSet<int>();
+    var series = new HashSet<int>();
+    int movieItems = 0, seriesItems = 0;
+    foreach (var name in cfg.TunarrLocalLibraries)
+    {
+      var folder = folders.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+      if (folder?.ItemId is null) throw new SkipException($"Jellyfin has no library named '{name}'");
+      // vodlib's own files would make every VOD title look local.
+      if (folder.Locations?.Any(l => (l + "/").StartsWith(cfg.LibraryDirectory.TrimEnd('/') + "/", StringComparison.Ordinal)) == true)
+        throw new SkipException($"the library '{name}' holds vodlib's own files");
+      var seen = 0;
+      while (true)
+      {
+        var page = await Get<JellyfinItems>($"/Items?parentId={folder.ItemId}&recursive=true&includeItemTypes=Movie,Series&fields=ProviderIds&collapseBoxSetItems=false" +
+          $"&enableImages=false&enableUserData=false&sortBy=SortName&startIndex={seen}&limit=1000");
+        foreach (var item in page.Items)
+        {
+          var isSeries = item.Type == "Series";
+          if (isSeries) seriesItems++; else movieItems++;
+          var id = item.ProviderIds?.FirstOrDefault(p => p.Key.Equals("Tmdb", StringComparison.OrdinalIgnoreCase)).Value;
+          if (int.TryParse(id, out var tmdb)) (isSeries ? series : movies).Add(tmdb);
+        }
+        seen += page.Items.Count;
+        if (seen >= page.TotalRecordCount) break;
+        if (page.Items.Count == 0) throw new SkipException($"Jellyfin stopped short listing '{name}'");
+      }
+      if (seen == 0) throw new SkipException($"the Jellyfin library '{name}' answered empty");
+    }
+    if (movies.Count == 0 || series.Count == 0) throw new SkipException("Jellyfin has no movies or no series with a TMDb id");
+    return (new LocalTitles(movies, series), movies.Count, series.Count);
+  }
+
+  // ---- one run ----
+
+  sealed class Run(TunarrSync sync, System.Diagnostics.Stopwatch sw, CancellationToken ct)
+  {
+    readonly VodLibConfiguration cfg = sync.cfg;
+    readonly HttpClient client = sync.http.CreateClient(Name);
+    readonly TimeSpan interval = TimeSpan.FromSeconds(1d / sync.cfg.TunarrRequestsPerSecond);
+    TimeSpan next;
+    int failuresInARow, failed;
+    int created, updated, deleted, listsCreated, listsUpdated, listsDeleted;
+    bool outOfTime;
+    Npgsql.NpgsqlConnection db = null!;
+
+    bool OutOfTime() => outOfTime || (outOfTime = sw.Elapsed > MaxRunTime);
+
+    public async Task<TunarrReport> SyncAsync()
+    {
+      if (cfg.XcProxyUrl.Length == 0) throw new SkipException("XCPROXY_URL is not set");
+      await using var conn = new Npgsql.NpgsqlConnection(cfg.PostgresConnectionString);
+      await conn.OpenAsync(ct);
+      db = conn;
+      if (!cfg.DryRun) await ExecAsync(Schema);
+
+      var (local, localMovies, localSeries) = await sync.LoadLocalAsync(ct);
+      await CheckLocalDropAsync(localMovies, localSeries);
+      var (films, episodes) = await LoadCatalogAsync();
+      // A catalog with a whole kind missing is one that was never published, not one to mirror.
+      if (films.Count == 0 || episodes.Count == 0) throw new SkipException("the catalog has no movies or no episodes");
+      var excluded = await sync.store.LoadExclusionsAsync(ct);
+      var content = TunarrPlanner.Build(cfg, films, episodes, local, excluded);
+
+      if (cfg.DryRun)
+      {
+        var known = await CollectionsAsync(content.Films, persist: false);
+        var franchise = TunarrPlanner.Franchises(content.Films, known).Count(l => l.Members.Count >= l.MinToCreate);
+        return Finish("dry-run", "nothing was written", content, franchise, false);
+      }
+
+      var programs = await LoadProgramsAsync();
+      var lists = await LoadListsAsync();
+      var shows = (await GetAsync<List<TunarrShow>>("/api/custom-shows")).ToDictionary(s => s.Id, StringComparer.Ordinal);
+      await RecoverAsync(programs, lists, shows, content.Programs);
+
+      // Removals first, so a run that stops at the time limit has still taken out what left.
+      var changes = TunarrPlanner.DiffPrograms(content.Programs, programs);
+      await DeleteProgramsAsync(changes.Delete, programs);
+      await CreateProgramsAsync(changes.Create, programs);
+      await UpdateProgramsAsync(changes.Update, programs);
+      // An update that found its program gone leaves it to be made again.
+      await CreateProgramsAsync(changes.Update.Where(p => !programs.ContainsKey(p.Key)).ToList(), programs);
+
+      var collections = await CollectionsAsync(content.Films, persist: true);
+      var franchises = TunarrPlanner.Franchises(content.Films, collections);
+      var wanted = content.Lists.Concat(franchises).ToList();
+      var listChanges = TunarrPlanner.DiffLists(wanted, content.Programs, programs, lists);
+      await WriteListsAsync(listChanges.Create.Concat(listChanges.Update).ToList(), programs);
+      // Only once every program change is in: before that a playlist may still hold something.
+      if (!OutOfTime() && changes.Delete.All(k => !programs.ContainsKey(k)))
+        await DeleteListsAsync(listChanges.Delete, lists);
+
+      var franchiseCount = franchises.Count(l => l.Members.Count >= l.MinToCreate);
+      return Finish(outOfTime ? "partial" : "ok", failed > 0 ? $"{failed} request(s) failed; the next run tries them again" : null,
+        content, franchiseCount, true);
+    }
+
+    TunarrReport Finish(string status, string? detail, TunarrContent content, int franchises, bool wrote)
+    {
+      var writes = wrote ? new TunarrWrites(created, updated, deleted, listsCreated, listsUpdated, listsDeleted, failed) : null;
+      var report = new TunarrReport(DateTimeOffset.UtcNow, status, detail, content.Counts,
+        content.Lists.Count(l => l.Key.StartsWith("season:", StringComparison.Ordinal)),
+        content.Lists.Count(l => l.Key.StartsWith("decade:", StringComparison.Ordinal)), franchises, writes, sw.Elapsed);
+      sync.logger.LogInformation("Tunarr sync {Status} in {Elapsed}: {@Catalog} {@Writes}", status, sw.Elapsed, content.Counts, writes);
+      return report;
+    }
+
+    // ---- reading ----
+
+    async Task CheckLocalDropAsync(int movies, int series)
+    {
+      await using (var exists = Command("select to_regclass('vod_tunarr_local') is not null"))
+        if (!(bool)(await exists.ExecuteScalarAsync(ct))!) return;
+      var last = new Dictionary<string, int>();
+      await using (var cmd = Command("select kind, count from vod_tunarr_local"))
+      await using (var reader = await cmd.ExecuteReaderAsync(ct))
+        while (await reader.ReadAsync(ct)) last[reader.GetString(0)] = reader.GetInt32(1);
+      foreach (var (kind, count) in new[] { ("movie", movies), ("series", series) })
+        if (last.TryGetValue(kind, out var before) && count < before * MinLocalShare)
+          throw new SkipException($"Jellyfin holds {count} {kind} titles, {before} last time; delete the rows of vod_tunarr_local to accept that");
+      if (cfg.DryRun) return;
+      await using var save = Command(
+        "insert into vod_tunarr_local (kind, count) values ('movie', @m), ('series', @s) on conflict (kind) do update set count = excluded.count");
+      save.Parameters.AddWithValue("m", movies);
+      save.Parameters.AddWithValue("s", series);
+      await save.ExecuteNonQueryAsync(ct);
+    }
+
+    async Task<(List<TunarrFilm> Films, List<TunarrEpisode> Episodes)> LoadCatalogAsync()
+    {
+      var films = new List<TunarrFilm>();
+      var episodes = new List<TunarrEpisode>();
+      // One snapshot: a pass may be publishing the next catalog meanwhile.
+      await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+      await using (var cmd = Command("""
+        select stream_id, tmdb_id, coalesce(nullif(meta->>'title', ''), title), year, meta->>'releaseDate', meta->>'overview',
+               meta->>'posterPath', (meta->>'runtime')::int, coalesce(item->>'ext', ''), coalesce(item->>'quality', ''),
+               coalesce(item->>'source', '')
+          from vod_catalog_movie
+        """))
+      await using (var r = await cmd.ExecuteReaderAsync(ct))
+        while (await r.ReadAsync(ct))
+          films.Add(new TunarrFilm(r.GetInt32(0), Int(r, 1) is > 0 and var t ? t : null, r.GetString(2), Int(r, 3), Str(r, 4), Str(r, 5),
+            Str(r, 6), Int(r, 7), r.GetString(8), r.GetString(9), r.GetString(10)));
+      await using (var cmd = Command("""
+        select e.id, s.tmdb_id, coalesce(nullif(s.meta->>'name', ''), s.name), s.meta->>'firstAirDate', (s.item->>'year')::int,
+               e.season, e.episode, e.meta->>'name', e.meta->>'overview', coalesce(e.meta->>'stillPath', s.meta->>'posterPath'),
+               (e.meta->>'runtime')::int, coalesce(e.item->>'ext', '')
+          from vod_catalog_episode e join vod_catalog_series s on s.series_id = e.series_id
+         where s.tmdb_id > 0
+        """))
+      await using (var r = await cmd.ExecuteReaderAsync(ct))
+        while (await r.ReadAsync(ct))
+          episodes.Add(new TunarrEpisode(r.GetInt32(0), r.GetInt32(1), r.GetString(2), LibraryPlanner.YearOf(Str(r, 3)) ?? Int(r, 4),
+            r.GetInt32(5), r.GetInt32(6), Str(r, 7), Str(r, 8), Str(r, 9), Int(r, 10), r.GetString(11)));
+      return (films, episodes);
+    }
+
+    static int? Int(Npgsql.NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt32(i);
+    static string? Str(Npgsql.NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+
+    async Task<Dictionary<string, StoredProgram>> LoadProgramsAsync()
+    {
+      var all = new Dictionary<string, StoredProgram>(StringComparer.Ordinal);
+      await using var cmd = Command("select item_key, program_id, hash from vod_tunarr_program");
+      await using var r = await cmd.ExecuteReaderAsync(ct);
+      while (await r.ReadAsync(ct)) all[r.GetString(0)] = new StoredProgram(r.GetString(1), Str(r, 2));
+      return all;
+    }
+
+    async Task<Dictionary<string, StoredList>> LoadListsAsync()
+    {
+      var all = new Dictionary<string, StoredList>(StringComparer.Ordinal);
+      await using var cmd = Command("select playlist_key, show_id, name, hash, members from vod_tunarr_playlist");
+      await using var r = await cmd.ExecuteReaderAsync(ct);
+      while (await r.ReadAsync(ct)) all[r.GetString(0)] = new StoredList(r.GetString(1), r.GetString(2), Str(r, 3), r.GetInt32(4));
+      return all;
+    }
+
+    /// <summary>Each movie's franchise: the stored answer, asking TMDb for the new and the old ones. A failed lookup keeps the old answer.</summary>
+    async Task<Dictionary<int, FilmCollection>> CollectionsAsync(
+      IReadOnlyList<(string Key, int TmdbId, string Title, string? ReleaseDate)> films, bool persist)
+    {
+      var known = new Dictionary<int, FilmCollection>();
+      var fresh = new HashSet<int>();
+      bool table;
+      await using (var exists = Command("select to_regclass('vod_tunarr_collection') is not null"))
+        table = (bool)(await exists.ExecuteScalarAsync(ct))!;
+      if (table)
+      {
+        await using var cmd = Command("select tmdb_id, collection_id, name, checked_at from vod_tunarr_collection");
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+          var id = r.GetInt32(0);
+          if (Int(r, 1) is { } collection) known[id] = new FilmCollection(collection, Str(r, 2) ?? "");
+          // Spread over a week, so they do not all come due in one run.
+          if (DateTimeOffset.UtcNow - r.GetFieldValue<DateTimeOffset>(3) < CollectionTtl + TimeSpan.FromDays(id % 7)) fresh.Add(id);
+        }
+      }
+
+      var due = films.Select(f => f.TmdbId).Distinct().Where(id => !fresh.Contains(id)).ToList();
+      if (!sync.metadata.Enabled) return known;
+      foreach (var chunk in due.Chunk(ChunkSize))
+      {
+        if (OutOfTime()) break;
+        var answers = await Task.WhenAll(chunk.Select(async id => (Id: id, Answer: await sync.metadata.GetCollectionAsync(id, ct))));
+        foreach (var (id, answer) in answers)
+        {
+          if (!answer.Ok) continue;
+          if (answer.Collection is { } c) known[id] = c; else known.Remove(id);
+          if (!persist) continue;
+          await using var cmd = Command("insert into vod_tunarr_collection (tmdb_id, collection_id, name) values (@id, @collection, @name) " +
+            "on conflict (tmdb_id) do update set collection_id = excluded.collection_id, name = excluded.name, checked_at = now()");
+          cmd.Parameters.AddWithValue("id", id);
+          cmd.Parameters.Add(new Npgsql.NpgsqlParameter("collection", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)answer.Collection?.Id ?? DBNull.Value });
+          cmd.Parameters.Add(new Npgsql.NpgsqlParameter("name", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)answer.Collection?.Name ?? DBNull.Value });
+          await cmd.ExecuteNonQueryAsync(ct);
+        }
+      }
+      return known;
+    }
+
+    // ---- what a crash, or a change made in Tunarr, left behind ----
+
+    async Task RecoverAsync(Dictionary<string, StoredProgram> programs, Dictionary<string, StoredList> lists,
+      Dictionary<string, TunarrShow> shows, IReadOnlyDictionary<string, TunarrProgram> wanted)
+    {
+      // Programs whose POST was sent and not confirmed: found again by their address. Only after a
+      // crash or a lost answer; one not found is made again.
+      if (programs.Values.Any(p => p.ProgramId.Length == 0))
+      {
+        var mine = programs.Values.Select(p => p.ProgramId).ToHashSet(StringComparer.Ordinal);
+        var unclaimed = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var page = 1; ; page++)
+        {
+          var body = await GetAsync<TunarrPage>($"/api/remote-programs?page={page}&limit={PageSize}");
+          foreach (var r in body.Result)
+            if (!mine.Contains(r.Id)) unclaimed[r.StreamUrl] = r.Id;
+          if (body.Result.Count < PageSize) break;
+        }
+        foreach (var (key, _) in programs.Where(p => p.Value.ProgramId.Length == 0).ToList())
+          if (wanted.GetValueOrDefault(key) is { } w && unclaimed.Remove(w.StreamUrl, out var id))
+          {
+            await SaveProgramAsync(key, id, null);
+            programs[key] = new StoredProgram(id, null);
+          }
+          else
+          {
+            await ForgetProgramAsync(key);
+            programs.Remove(key);
+          }
+      }
+
+      // The same for a playlist, by its name among the ones no row claims.
+      var claimed = lists.Values.Select(l => l.ShowId).ToHashSet(StringComparer.Ordinal);
+      foreach (var (key, list) in lists.Where(l => l.Value.ShowId.Length == 0).ToList())
+      {
+        if (shows.Values.FirstOrDefault(s => s.Name == list.Name && claimed.Add(s.Id)) is { } found)
+        {
+          await SaveListAsync(key, found.Id, list.Name, null, found.ContentCount);
+          lists[key] = new StoredList(found.Id, list.Name, null, found.ContentCount);
+        }
+        else
+        {
+          await ForgetListAsync(key);
+          lists.Remove(key);
+        }
+      }
+
+      // Playlists that are gone, or no longer hold what was sent (deleted in Tunarr, or its database lost).
+      var broken = lists.Where(l => !shows.TryGetValue(l.Value.ShowId, out var s) || s.ContentCount != l.Value.Members).ToList();
+      var total = (await GetAsync<TunarrPage>("/api/remote-programs?page=1&limit=1")).Total;
+      var mapped = programs.Count(p => p.Value.ProgramId.Length > 0);
+      foreach (var (key, list) in broken)
+      {
+        if (shows.ContainsKey(list.ShowId))
+        {
+          await SaveListAsync(key, list.ShowId, list.Name, null, list.Members);
+          lists[key] = list with { Hash = null };
+        }
+        else
+        {
+          await ForgetListAsync(key);
+          lists.Remove(key);
+        }
+      }
+      // Fewer remote programs than vodlib made: ask for each and forget the missing ones.
+      if (total >= mapped) return;
+      sync.logger.LogWarning("Tunarr holds {Total} remote programs, vodlib made {Mapped}: checking each", total, mapped);
+      foreach (var (key, program) in programs.ToList())
+      {
+        if (OutOfTime()) return;
+        if (await SendAsync(HttpMethod.Get, "/api/remote-programs/" + program.ProgramId) is not { } response) continue;
+        using (response)
+          if (response.StatusCode != System.Net.HttpStatusCode.NotFound) continue;
+        await ForgetProgramAsync(key);
+        programs.Remove(key);
+      }
+    }
+
+    // ---- writing ----
+
+    async Task DeleteProgramsAsync(IReadOnlyList<string> keys, Dictionary<string, StoredProgram> programs)
+    {
+      foreach (var key in keys)
+      {
+        if (OutOfTime()) return;
+        var id = programs[key].ProgramId;
+        if (id.Length > 0)
+        {
+          using var response = await SendAsync(HttpMethod.Delete, "/api/remote-programs/" + id);
+          if (response is null || !Done(response, System.Net.HttpStatusCode.NotFound)) continue;
+        }
+        await ForgetProgramAsync(key);
+        programs.Remove(key);
+        deleted++;
+      }
+    }
+
+    async Task CreateProgramsAsync(IReadOnlyList<TunarrProgram> wanted, Dictionary<string, StoredProgram> programs)
+    {
+      foreach (var chunk in wanted.Chunk(ChunkSize))
+      {
+        if (OutOfTime()) return;
+        // Recorded before the POST, so one whose answer is lost is looked for, not made twice.
+        await using (var cmd = Command("insert into vod_tunarr_program (item_key, program_id) select unnest(@keys), '' " +
+          "on conflict (item_key) do update set program_id = '', hash = null"))
+        {
+          cmd.Parameters.AddWithValue("keys", chunk.Select(p => p.Key).ToArray());
+          await cmd.ExecuteNonQueryAsync(ct);
+        }
+        foreach (var p in chunk) programs[p.Key] = new StoredProgram("", null);
+        foreach (var p in chunk)
+        {
+          using var response = await SendAsync(HttpMethod.Post, "/api/remote-programs", Body(p), Json);
+          if (response is null) continue; // no answer: it may have been made
+          if (!Done(response))
+          {
+            // A 4xx made nothing; after anything else it is looked for next run.
+            if ((int)response.StatusCode is >= 400 and < 500) { await ForgetProgramAsync(p.Key); programs.Remove(p.Key); }
+            continue;
+          }
+          var made = await response.Content.ReadFromJsonAsync<TunarrRemote>(Json, ct);
+          if (made is null) continue;
+          await SaveProgramAsync(p.Key, made.Id, p.Hash);
+          programs[p.Key] = new StoredProgram(made.Id, p.Hash);
+          created++;
+        }
+      }
+    }
+
+    /// <summary>In place, so the program keeps its id and its spot in playlists and channels.</summary>
+    async Task UpdateProgramsAsync(IReadOnlyList<TunarrProgram> wanted, Dictionary<string, StoredProgram> programs)
+    {
+      foreach (var p in wanted)
+      {
+        if (OutOfTime()) return;
+        var id = programs[p.Key].ProgramId;
+        using var response = await SendAsync(HttpMethod.Put, "/api/remote-programs/" + id, Body(p), JsonWithNulls);
+        if (response is null) continue;
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+          await ForgetProgramAsync(p.Key);
+          programs.Remove(p.Key);
+          continue;
+        }
+        if (!Done(response)) continue;
+        await SaveProgramAsync(p.Key, id, p.Hash);
+        programs[p.Key] = new StoredProgram(id, p.Hash);
+        updated++;
+      }
+    }
+
+    static object Body(TunarrProgram p) => new
+    {
+      p.Title, p.Description, p.ThumbnailUrl, p.StreamUrl, p.DurationMs,
+      Provider = "raw", DurationBehavior = "finite",
+    };
+
+    async Task WriteListsAsync(IReadOnlyList<ListWrite> writes, Dictionary<string, StoredProgram> programs)
+    {
+      foreach (var list in writes)
+      {
+        if (OutOfTime()) return;
+        var content = list.Members.Select(m => new { Type = "content", Id = m.ProgramId, Duration = m.DurationMs }).ToList();
+        HttpResponseMessage? response;
+        var create = list.ShowId.Length == 0;
+        if (create)
+        {
+          await SaveListAsync(list.Key, "", list.Name, null, 0);
+          response = await SendAsync(HttpMethod.Post, "/api/custom-shows", new
+          {
+            list.Name, Programs = content,
+            SyncMediaSourceId = (string?)null, SyncMediaSourceType = (string?)null, SyncExternalPlaylistId = (string?)null,
+          }, JsonWithNulls);
+        }
+        else
+          response = await SendAsync(HttpMethod.Put, "/api/custom-shows/" + list.ShowId, new { list.Name, EnableSync = false, Programs = content }, JsonWithNulls);
+        if (response is null) continue;
+        using (response)
+        {
+          if (!create && response.StatusCode == System.Net.HttpStatusCode.NotFound) { await ForgetListAsync(list.Key); continue; }
+          // PUT refuses a list naming a program Tunarr does not have.
+          if (!create && response.StatusCode == System.Net.HttpStatusCode.BadRequest) await ForgetMissingAsync(list, programs);
+          if (!Done(response))
+          {
+            if (create && (int)response.StatusCode is >= 400 and < 500) await ForgetListAsync(list.Key);
+            continue;
+          }
+          var show = await response.Content.ReadFromJsonAsync<TunarrShow>(Json, ct);
+          if (show is null) continue;
+          // POST drops ids it does not know without saying so: count what it took.
+          var complete = show.ContentCount == list.Members.Count;
+          await SaveListAsync(list.Key, show.Id, list.Name, complete ? list.Hash : null, show.ContentCount);
+          if (!complete) { Failed(); await ForgetMissingAsync(list, programs); }
+          if (create) listsCreated++; else listsUpdated++;
+        }
+      }
+    }
+
+    async Task ForgetMissingAsync(ListWrite list, Dictionary<string, StoredProgram> programs)
+    {
+      var keys = programs.Where(p => p.Value.ProgramId.Length > 0).ToDictionary(p => p.Value.ProgramId, p => p.Key, StringComparer.Ordinal);
+      foreach (var (id, _) in list.Members)
+      {
+        using var response = await SendAsync(HttpMethod.Get, "/api/remote-programs/" + id);
+        if (response?.StatusCode != System.Net.HttpStatusCode.NotFound || !keys.TryGetValue(id, out var key)) continue;
+        await ForgetProgramAsync(key);
+        programs.Remove(key);
+      }
+    }
+
+    async Task DeleteListsAsync(IReadOnlyList<string> keys, Dictionary<string, StoredList> lists)
+    {
+      foreach (var key in keys)
+      {
+        if (OutOfTime()) return;
+        if (lists.GetValueOrDefault(key) is not { } list) continue;
+        using var response = await SendAsync(HttpMethod.Delete, "/api/custom-shows/" + list.ShowId);
+        if (response is null || !Done(response, System.Net.HttpStatusCode.NotFound)) continue;
+        await ForgetListAsync(key);
+        listsDeleted++;
+      }
+    }
+
+    // ---- Tunarr and Postgres ----
+
+    /// <summary>Paced to TUNARR_REQUESTS_PER_SECOND. Null: no answer.</summary>
+    async Task<HttpResponseMessage?> SendAsync(HttpMethod method, string path, object? body = null, JsonSerializerOptions? options = null)
+    {
+      var wait = next - sw.Elapsed;
+      if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
+      next = sw.Elapsed + interval;
+      using var request = new HttpRequestMessage(method, cfg.TunarrUrl + path);
+      if (body is not null) request.Content = JsonContent.Create(body, options: options);
+      try { return await client.SendAsync(request, ct); }
+      catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+      {
+        sync.logger.LogWarning("Tunarr did not answer {Method}: {Error}", method, ex.Message);
+        Failed();
+        return null;
+      }
+    }
+
+    bool Done(HttpResponseMessage response, params System.Net.HttpStatusCode[] also)
+    {
+      if (response.IsSuccessStatusCode || also.Contains(response.StatusCode)) { failuresInARow = 0; return true; }
+      // Not the answer's body or the request's: they carry addresses.
+      if (failed < 10) sync.logger.LogWarning("Tunarr answered {Status} to {Method}", (int)response.StatusCode, response.RequestMessage?.Method);
+      Failed();
+      return false;
+    }
+
+    void Failed()
+    {
+      failed++;
+      if (++failuresInARow >= MaxFailuresInARow) throw new InvalidOperationException($"Tunarr failed {failuresInARow} requests in a row");
+    }
+
+    async Task<T> GetAsync<T>(string path)
+    {
+      using var response = await SendAsync(HttpMethod.Get, path);
+      if (response is not { IsSuccessStatusCode: true }) throw new InvalidOperationException($"Tunarr could not be read ({(int?)response?.StatusCode})");
+      return await response.Content.ReadFromJsonAsync<T>(Json, ct) ?? throw new InvalidOperationException("Tunarr sent an empty answer");
+    }
+
+    Npgsql.NpgsqlCommand Command(string sql) => new(sql, db);
+
+    async Task ExecAsync(string sql)
+    {
+      await using var cmd = Command(sql);
+      await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    async Task SaveProgramAsync(string key, string id, string? hash)
+    {
+      await using var cmd = Command("insert into vod_tunarr_program (item_key, program_id, hash) values (@key, @id, @hash) " +
+        "on conflict (item_key) do update set program_id = excluded.program_id, hash = excluded.hash");
+      cmd.Parameters.AddWithValue("key", key);
+      cmd.Parameters.AddWithValue("id", id);
+      cmd.Parameters.Add(new Npgsql.NpgsqlParameter("hash", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)hash ?? DBNull.Value });
+      await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    async Task ForgetProgramAsync(string key)
+    {
+      await using var cmd = Command("delete from vod_tunarr_program where item_key = @key");
+      cmd.Parameters.AddWithValue("key", key);
+      await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    async Task SaveListAsync(string key, string showId, string name, string? hash, int members)
+    {
+      await using var cmd = Command("insert into vod_tunarr_playlist (playlist_key, show_id, name, hash, members) values (@key, @id, @name, @hash, @members) " +
+        "on conflict (playlist_key) do update set show_id = excluded.show_id, name = excluded.name, hash = excluded.hash, " +
+        "members = excluded.members, updated_at = now()");
+      cmd.Parameters.AddWithValue("key", key);
+      cmd.Parameters.AddWithValue("id", showId);
+      cmd.Parameters.AddWithValue("name", name);
+      cmd.Parameters.Add(new Npgsql.NpgsqlParameter("hash", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)hash ?? DBNull.Value });
+      cmd.Parameters.AddWithValue("members", members);
+      await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    async Task ForgetListAsync(string key)
+    {
+      await using var cmd = Command("delete from vod_tunarr_playlist where playlist_key = @key");
+      cmd.Parameters.AddWithValue("key", key);
+      await cmd.ExecuteNonQueryAsync(ct);
+    }
+  }
+}
 
 /// <summary>
 /// Tunarr sends the season and episode only as episode-num tags, which players such as UHF do not
@@ -3325,217 +4355,6 @@ public static class TunarrGuide
 
   static void Prefix(XElement element, string number) =>
     element.Value = element.Value.Length == 0 ? number : $"{number} · {element.Value}";
-}
-
-/// <summary>
-/// Sends the titles picked in vod_tunarr_pick to Tunarr as Remote Streams, to be scheduled on its
-/// channels. Runs after each pass and on POST /tunarr. Everything comes from the catalog tables, and
-/// Tunarr stores a Remote Stream without opening it, so this never sends the provider a request.
-/// A program goes only when its pick does: one whose title left the catalog stays, because deleting
-/// it would also take it out of the channels it is scheduled on.
-/// </summary>
-public sealed class TunarrSync(IHttpClientFactory http, VodLibConfiguration cfg, ILogger<TunarrSync> logger)
-{
-  public const string Name = "tunarr";
-  const int PageSize = 200; // Tunarr's maximum
-  const string ImageBase = "https://image.tmdb.org/t/p/w500";
-  static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
-  // PUT leaves a missing field as it was, so a description that went away has to be sent as null.
-  static readonly JsonSerializerOptions JsonWithNulls = new(JsonSerializerDefaults.Web);
-  readonly SemaphoreSlim gate = new(1, 1);
-
-  public bool Enabled => cfg.TunarrUrl.Length > 0 && cfg.PostgresConnectionString.Length > 0;
-  public TunarrReport? Last { get; private set; }
-
-  const string Schema = """
-    create table if not exists vod_tunarr_pick (
-      id        bigint generated always as identity primary key,
-      kind      text        not null check (kind in ('movie', 'series')),
-      tmdb_id   int         not null,
-      season    int,
-      note      text,
-      added_at  timestamptz not null default now(),
-      -- written by vodlib
-      programs  int,
-      detail    text,
-      synced_at timestamptz,
-      check (season is null or kind = 'series')
-    );
-    create unique index if not exists vod_tunarr_pick_title on vod_tunarr_pick (kind, tmdb_id, coalesce(season, -1));
-    comment on table vod_tunarr_pick is 'VOD titles to offer in Tunarr as Remote Streams. Insert kind, tmdb_id and, for one season of a series, season; delete the row to take them out. vodlib fills programs, detail and synced_at.';
-    create table if not exists vod_tunarr_program (
-      item_key   text        primary key,
-      program_id text        not null,
-      created_at timestamptz not null default now()
-    );
-    comment on table vod_tunarr_program is 'The Tunarr program made for each picked movie or episode. Written by vodlib only.';
-    """;
-
-  const string WantedSql = """
-    select p.id, 'movie:' || m.tmdb_id, coalesce(m.meta->>'title', m.title) || coalesce(' (' || m.year || ')', ''),
-           m.meta->>'overview', m.meta->>'posterPath', m.item->>'url', coalesce((m.meta->>'runtime')::int, 0)
-      from vod_tunarr_pick p
-      join (select distinct on (tmdb_id) * from vod_catalog_movie order by tmdb_id, stream_id) m on m.tmdb_id = p.tmdb_id
-     where p.kind = 'movie'
-    union all
-    select min(p.id), 'series:' || s.tmdb_id || ':' || e.season || ':' || e.episode,
-           coalesce(s.meta->>'name', s.name) || ' S' || lpad(e.season::text, 2, '0') || 'E' || lpad(e.episode::text, 2, '0')
-             || coalesce(' - ' || nullif(e.meta->>'name', ''), ''),
-           e.meta->>'overview', coalesce(e.meta->>'stillPath', s.meta->>'posterPath'), e.item->>'url',
-           coalesce(nullif((e.meta->>'runtime')::int, 0), (s.meta->>'episodeRuntime')::int, 0)
-      from vod_tunarr_pick p
-      join vod_catalog_series s on s.tmdb_id = p.tmdb_id
-      join (select distinct on (series_id, season, episode) * from vod_catalog_episode order by series_id, season, episode, id) e
-        on e.series_id = s.series_id and (p.season is null or p.season = e.season)
-     where p.kind = 'series'
-     group by s.tmdb_id, s.name, s.meta, e.season, e.episode, e.meta, e.item
-    """;
-
-  /// <summary>Never throws except on cancellation: Tunarr being down must not fail a pass.</summary>
-  public async Task<TunarrReport?> RunAsync(CancellationToken ct)
-  {
-    if (!Enabled) return null;
-    await gate.WaitAsync(ct);
-    try { return Last = await SyncAsync(ct); }
-    catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-    {
-      logger.LogWarning("Tunarr sync failed: {Error}", ex.Message);
-      return Last = new TunarrReport(DateTimeOffset.UtcNow, 0, 0, 0, 0, 0, 0, ex.Message);
-    }
-    finally { gate.Release(); }
-  }
-
-  async Task<TunarrReport> SyncAsync(CancellationToken ct)
-  {
-    await using var conn = new Npgsql.NpgsqlConnection(cfg.PostgresConnectionString);
-    await conn.OpenAsync(ct);
-    await ExecAsync(conn, Schema, ct);
-    // The picks are read before anything else: a row added while this runs waits for the next one.
-    var picks = new List<(long Id, string Kind, int TmdbId, int? Season)>();
-    await using (var cmd = new Npgsql.NpgsqlCommand("select id, kind, tmdb_id, season from vod_tunarr_pick", conn))
-    await using (var reader = await cmd.ExecuteReaderAsync(ct))
-      while (await reader.ReadAsync(ct))
-        picks.Add((reader.GetInt64(0), reader.GetString(1), reader.GetInt32(2), reader.IsDBNull(3) ? null : reader.GetInt32(3)));
-    var known = new Dictionary<string, string>(StringComparer.Ordinal);
-    await using (var cmd = new Npgsql.NpgsqlCommand("select item_key, program_id from vod_tunarr_program", conn))
-    await using (var reader = await cmd.ExecuteReaderAsync(ct))
-      while (await reader.ReadAsync(ct)) known[reader.GetString(0)] = reader.GetString(1);
-    if (picks.Count == 0 && known.Count == 0) return new TunarrReport(DateTimeOffset.UtcNow, 0, 0, 0, 0, 0, 0, null);
-
-    var wanted = new List<TunarrProgram>();
-    var noRuntime = new Dictionary<long, int>();
-    await using (var cmd = new Npgsql.NpgsqlCommand(WantedSql, conn))
-    await using (var reader = await cmd.ExecuteReaderAsync(ct))
-      while (await reader.ReadAsync(ct))
-      {
-        var pick = reader.GetInt64(0);
-        var minutes = reader.GetInt32(6);
-        // Tunarr needs a length up front, and measuring one would cost a provider request.
-        if (minutes <= 0 || reader.IsDBNull(5)) { noRuntime[pick] = noRuntime.GetValueOrDefault(pick) + 1; continue; }
-        wanted.Add(new TunarrProgram(reader.GetString(1), pick, reader.GetString(2),
-          reader.IsDBNull(3) || reader.GetString(3).Length == 0 ? null : reader.GetString(3),
-          reader.IsDBNull(4) || reader.GetString(4).Length == 0 ? null : ImageBase + reader.GetString(4),
-          reader.GetString(5).Trim(), minutes * 60_000L));
-      }
-
-    var client = http.CreateClient(Name);
-    var remote = await ListAsync(client, ct);
-    var unclaimed = remote.Values.ExceptBy(known.Values, r => r.Id).ToLookup(r => r.StreamUrl, StringComparer.Ordinal);
-    var claimed = new HashSet<string>(StringComparer.Ordinal);
-    int created = 0, updated = 0, deleted = 0, failed = 0;
-    foreach (var program in wanted)
-    {
-      var id = known.GetValueOrDefault(program.ItemKey);
-      if (id is null || !remote.TryGetValue(id, out var current))
-      {
-        // One made by a run that stopped before it could store the id, else a new one.
-        current = unclaimed[program.StreamUrl].FirstOrDefault(r => claimed.Add(r.Id));
-        if (current is null)
-        {
-          current = await SendAsync(client, HttpMethod.Post, "/api/remote-programs", program, ct);
-          if (current is null) { failed++; continue; }
-          created++;
-        }
-        await using var cmd = new Npgsql.NpgsqlCommand(
-          "insert into vod_tunarr_program (item_key, program_id) values (@key, @id) " +
-          "on conflict (item_key) do update set program_id = excluded.program_id, created_at = now()", conn);
-        cmd.Parameters.AddWithValue("key", program.ItemKey);
-        cmd.Parameters.AddWithValue("id", current.Id);
-        await cmd.ExecuteNonQueryAsync(ct);
-      }
-      if (current.Title == program.Title && current.StreamUrl == program.StreamUrl && ( current.Description ?? "" ) == ( program.Description ?? "" )
-        && current.ThumbnailUrl == program.ThumbnailUrl && (long)current.DurationMs == program.DurationMs) continue;
-      if (await SendAsync(client, HttpMethod.Put, "/api/remote-programs/" + current.Id, program, ct) is null) failed++;
-      else updated++;
-    }
-
-    foreach (var (key, id) in known.Where(k => !picks.Any(p => Covers(p.Kind, p.TmdbId, p.Season, k.Key))))
-    {
-      using var response = await client.DeleteAsync(cfg.TunarrUrl + "/api/remote-programs/" + id, ct);
-      if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.NotFound) { failed++; continue; }
-      await using var cmd = new Npgsql.NpgsqlCommand("delete from vod_tunarr_program where item_key = @key", conn);
-      cmd.Parameters.AddWithValue("key", key);
-      await cmd.ExecuteNonQueryAsync(ct);
-      deleted++;
-    }
-
-    foreach (var pick in picks)
-    {
-      var count = wanted.Count(w => Covers(pick.Kind, pick.TmdbId, pick.Season, w.ItemKey));
-      var skipped = noRuntime.GetValueOrDefault(pick.Id);
-      await using var cmd = new Npgsql.NpgsqlCommand("update vod_tunarr_pick set programs = @n, detail = @detail, synced_at = now() where id = @id", conn);
-      cmd.Parameters.AddWithValue("n", count);
-      cmd.Parameters.Add(new Npgsql.NpgsqlParameter("detail", NpgsqlTypes.NpgsqlDbType.Text)
-      {
-        Value = skipped > 0 ? $"{skipped} left out: TMDb has no runtime" : count == 0 ? "not in the catalog" : DBNull.Value,
-      });
-      cmd.Parameters.AddWithValue("id", pick.Id);
-      await cmd.ExecuteNonQueryAsync(ct);
-    }
-    logger.LogInformation("Tunarr: {Picks} pick(s), {Wanted} program(s): {Created} created, {Updated} updated, {Deleted} deleted, {Failed} failed",
-      picks.Count, wanted.Count, created, updated, deleted, failed);
-    return new TunarrReport(DateTimeOffset.UtcNow, picks.Count, wanted.Count, created, updated, deleted, failed, null);
-  }
-
-  static bool Covers(string kind, int tmdbId, int? season, string itemKey) => kind == "movie"
-    ? itemKey == $"movie:{tmdbId}"
-    : itemKey.StartsWith(season is { } s ? $"series:{tmdbId}:{s}:" : $"series:{tmdbId}:", StringComparison.Ordinal);
-
-  async Task<Dictionary<string, TunarrRemote>> ListAsync(HttpClient client, CancellationToken ct)
-  {
-    var all = new Dictionary<string, TunarrRemote>(StringComparer.Ordinal);
-    for (var page = 1; ; page++)
-    {
-      var body = await client.GetFromJsonAsync<TunarrPage>($"{cfg.TunarrUrl}/api/remote-programs?page={page}&limit={PageSize}", Json, ct)
-        ?? throw new InvalidOperationException("Tunarr sent an empty program list");
-      foreach (var r in body.Result) all[r.Id] = r;
-      if (body.Result.Count < PageSize) return all;
-    }
-  }
-
-  async Task<TunarrRemote?> SendAsync(HttpClient client, HttpMethod method, string path, TunarrProgram p, CancellationToken ct)
-  {
-    var body = new
-    {
-      p.Title, p.Description, p.ThumbnailUrl, p.StreamUrl, p.DurationMs,
-      Provider = "raw", DurationBehavior = "finite",
-    };
-    using var request = new HttpRequestMessage(method, cfg.TunarrUrl + path)
-    {
-      Content = JsonContent.Create(body, options: method == HttpMethod.Put ? JsonWithNulls : Json),
-    };
-    using var response = await client.SendAsync(request, ct);
-    if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<TunarrRemote>(Json, ct);
-    // Not the answer's body: it can repeat the URL.
-    logger.LogWarning("Tunarr answered {Status} to {Method} for {Item}", (int)response.StatusCode, method, p.ItemKey);
-    return null;
-  }
-
-  static async Task ExecAsync(Npgsql.NpgsqlConnection conn, string sql, CancellationToken ct)
-  {
-    await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
-    await cmd.ExecuteNonQueryAsync(ct);
-  }
 }
 
 // ============================================
@@ -3578,9 +4397,12 @@ public sealed class LibrarySync(
 
       var (folders, stored) = await store.LoadAsync(ct);
       var streamChecks = await store.LoadStreamChecksAsync(ct);
+      var excluded = await store.LoadExclusionsAsync(ct);
       // A movie whose best stream is confirmed dead is planned with its next variant.
       var plan = LibraryPlanner.Plan(cfg, catalog, folders, url =>
-        streamChecks.GetValueOrDefault(LibraryWriter.Sha256(url.Trim())) is { State: StreamState.Dead, DeadStreak: >= StreamChecker.DeadConfirmations });
+        streamChecks.GetValueOrDefault(LibraryWriter.Sha256(url.Trim())) is { State: StreamState.Dead, DeadStreak: >= StreamChecker.DeadConfirmations },
+        excluded);
+      plan = plan with { ExcludedFolders = plan.ExcludedFolders.Concat(await store.LoadExcludedFoldersAsync(ct)).ToHashSet(StringComparer.Ordinal) };
       logger.LogInformation("Planned {Files} files: {@Stats}", plan.Files.Count, plan.Stats);
 
       // Titles the lists still carry but the provider no longer serves: not written, or removed,
@@ -3589,7 +4411,7 @@ public sealed class LibrarySync(
       await store.SaveStreamChecksAsync(checks, ct);
       plan = checkedPlan;
 
-      var published = await store.PublishCatalogAsync(runId, catalog, url => deadUrls.Contains(LibraryWriter.Sha256(url.Trim())), ct);
+      var published = await store.PublishCatalogAsync(runId, catalog, url => deadUrls.Contains(LibraryWriter.Sha256(url.Trim())), plan, ct);
       logger.LogInformation("Published the catalog: {Movies} movies, {Series} series, {Episodes} episodes",
         published.Movies, published.Series, published.Episodes);
 
@@ -3601,7 +4423,6 @@ public sealed class LibrarySync(
 
       await store.FinishRunAsync(runId, plan, write, ct);
       await jellyfin.NotifyAsync(write.ChangedFolders, ct);
-      if (!cfg.DryRun) await tunarr.RunAsync(ct);
       Last = new SyncReport(started, sw.Elapsed, cfg.DryRun, runId, plan.Stats, new
       {
         write.Written, write.Unchanged, write.Deleted, write.FoldersRemoved, write.DeletesHeldBack,
@@ -3610,6 +4431,8 @@ public sealed class LibrarySync(
         changedFolders = write.ChangedFolders.Count,
         streams = streamStats,
       }, null);
+      // Its outcome has its own place in GET /status; a first fill takes minutes.
+      if (!cfg.DryRun) await tunarr.RunAsync(ct);
     }
     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
     catch (Exception ex)
