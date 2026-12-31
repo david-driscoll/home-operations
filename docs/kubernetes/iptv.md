@@ -802,7 +802,14 @@ only without its metadata, runtime or TMDb id. If it is already in Tunarr it
 keeps its Tunarr id, its place in the playlists and what was last sent, and only
 its address is updated. vodlib recognises it by its stream id, or by the TMDb id
 `vod_item` has for it. It is still removed if it leaves the catalog, becomes
-local or is excluded. A title that is not in Tunarr yet waits for its metadata.
+local or is excluded. A title that is not in Tunarr yet waits only when there is
+no runtime to give it, as for a new movie, or a show none of whose episodes has
+one. So a new episode whose show lookup worked but whose season lookup failed (or
+that TMDb does not list) is sent anyway, as `Show S01E02` with no episode name
+and an estimated length (see *No length*). Once TMDb answers for it, the Remote
+Stream is updated in place with its name and runtime (with no TMDb runtime, the
+length does not shrink): a numbered episode keeps its number, and a dated one
+moves from its date to TMDb's number.
 `keptWithoutMetadata` in `GET /status` counts the kept titles; a high number
 means TMDb is failing. A dated episode (a talk show) is also recognised by its
 show and air date, so it survives a new stream id even without its number.
