@@ -19,6 +19,11 @@ configMapGenerator:
   - name: sure-simplefin-health-script
     files:
       - simplefin_health.rb=./resources/simplefin_health.rb
+  # Mounted into sure-web by ./helmrelease.yaml. Reloader restarts the pod
+  # when it changes.
+  - name: sure-session-store
+    files:
+      - session_store.rb=./resources/session_store.rb
 generatorOptions:
   disableNameSuffixHash: true
 patches:
