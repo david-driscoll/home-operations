@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Run Forgejo's CLI as a Squad member's own account, from the paseo pod:
+#
+#   scripts/fj-as trinity issue comment home-operations/squad#12 "..."
+#
+# The token comes straight from OpenBao on every call, so a re-minted one is
+# picked up at once and none is stored. The pod logs in with its own
+# ServiceAccount, to a role that can read the bots' tokens and nothing else;
+# stacks/system/forgejo-bots.ts makes the role, the tokens and the accounts.
+set -euo pipefail
+
+OPENBAO="${FJ_AS_OPENBAO:-http://openbao-active.kube-system.svc.cluster.local:8200}"
+OPENBAO_ROLE=paseo-forgejo-bot-tokens
+# The pod's one mounted ServiceAccount token, there for the Kubernetes panel
+# (kubernetes/apps/agents/paseo/helmrelease.yaml).
+IDENTITY="${FJ_AS_IDENTITY:-/var/run/secrets/kube-panel/token}"
+
+die() {
+  echo "fj-as: $*" >&2
+  exit 1
+}
+
+member="${1:-}"
+if [[ ! "$member" =~ ^[a-z][a-z0-9-]*$ || $# -lt 2 ]]; then
+  echo "usage: fj-as <member> <fj arguments...>" >&2
+  exit 2
+fi
+shift
+[[ -r "$IDENTITY" ]] || die "no ServiceAccount token at $IDENTITY; this only works in the paseo pod"
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+domain="$("$root/scripts/private-name" ROOT_DOMAIN)"
+# The real binary, not the mise shim: a shim run with another XDG_DATA_HOME
+# looks for its tools there.
+fj="$(cd "$root" && mise which fj)"
+
+# In memory, and only this user can read it.
+umask 077
+data="$(mktemp -d -p /dev/shm)"
+trap 'rm -rf "$data"' EXIT
+mkdir "$data/forgejo-cli"
+
+# Secrets go through stdin and files, never arguments, which `ps` shows.
+jq -nR --arg role "$OPENBAO_ROLE" '{role: $role, jwt: input}' "$IDENTITY" |
+  curl -sS --max-time 10 --data @- "$OPENBAO/v1/auth/kubernetes/login" |
+  jq -r '.auth.client_token // empty | "header = \"X-Vault-Token: \(.)\""' >"$data/header"
+[[ -s "$data/header" ]] || die "OpenBao refused the login as $OPENBAO_ROLE"
+
+# fj has no option for a token, but reads its login from XDG_DATA_HOME.
+curl -sS --max-time 10 --config "$data/header" "$OPENBAO/v1/secrets/data/clusters/equestria/apps/forgejo/bot-tokens/$member" |
+  jq --arg host "git.$domain" '.data.data.token // empty | {hosts: {($host): {type: "Application", token: .}}}' >"$data/forgejo-cli/keys.json"
+rm "$data/header"
+[[ -s "$data/forgejo-cli/keys.json" ]] || die "OpenBao has no forge token for '$member'"
+
+XDG_DATA_HOME="$data" "$fj" --host "git.$domain" "$@"

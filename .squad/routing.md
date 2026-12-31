@@ -36,6 +36,8 @@ not built yet; until it is, work comes only from David directly.
 2. Work starts only when David's own account added `ready`. Any member may file follow-up issues; none may release them.
 3. At most two issues are built at once, each in its own git worktree and branch.
 4. A member who needs David's yes writes the question on the issue, assigns David, labels it `waiting` and stops.
+5. On the forge, act as yourself: `scripts/fj-as {name} issue ...` in the paseo pod. The forge's MCP tools and plain `fj`
+   post as `claude-code`.
 
 ## Rules
 
