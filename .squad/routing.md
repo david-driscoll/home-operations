@@ -21,19 +21,20 @@ the app itself is Seraph's.
 ## Issue Routing
 
 Issues live in `home-operations/squad`, a private repository on the estate's Forgejo, not on GitHub.
-`stacks/system/forgejo-bots.ts` manages it, its labels and an account per member. The Ralph dispatcher is
-not built yet; until it is, work comes only from David directly.
+`stacks/system/forgejo-bots.ts` manages it, its labels and an account per member. Ralph's CronJob
+(`kubernetes/apps/agents/squad-ralph`) hands them out; `docs/agents/squad.md` explains it. While its
+`DRY_RUN` is `"true"` it only logs, and work comes only from David directly.
 
 | Label | Meaning | Who |
 |-------|---------|-----|
 | `squad` | Needs triage: check it is clear, add acceptance criteria and a member label | Morpheus |
 | `squad:{name}` | Belongs to that member. Does not start work by itself | Named member |
 | `ready` | Released for building | Added by David only |
-| `in-progress` | Being worked on | The member working on it |
+| `in-progress` | Being worked on | Ralph |
 | `waiting` | Needs an answer from David | The member asking |
 
 1. Morpheus triages every issue labelled `squad`, and never adds `ready`.
-2. Work starts only when David's own account added `ready`. Any member may file follow-up issues; none may release them.
+2. Work starts only when David's own account added `ready`. Ralph checks who added it, and takes it off again otherwise. Any member may file follow-up issues; none may release them.
 3. At most two issues are built at once, each in its own git worktree and branch.
 4. A member who needs David's yes writes the question on the issue, assigns David, labels it `waiting` and stops.
 5. On the forge, act as yourself: `scripts/fj-as {name} issue ...` in the paseo pod. The forge's MCP tools and plain `fj`

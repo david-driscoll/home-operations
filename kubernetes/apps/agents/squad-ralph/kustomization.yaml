@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./externalsecret.yaml
+  - ./cronjob.yaml
+configMapGenerator:
+  # A real .ts file, so biome and node --test see it (ralph.test.ts beside it is
+  # not shipped). The content-hash suffix stays, so an edit reaches the next run.
+  - name: squad-ralph
+    files:
+      - ./ralph.ts
+    options:
+      # Flux must not substitute in it: the code is full of dollar-braces.
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

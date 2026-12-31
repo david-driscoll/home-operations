@@ -1,0 +1,99 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/batch/cronjob_v1.json
+#
+# Ralph: every 15 minutes, read the Squad's issues and open or resume agent
+# tabs in Paseo (ralph.ts has the rules, docs/agents/squad.md the picture).
+# Forbid: two runs at once could both open a tab for one issue.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ${APP}
+  annotations:
+    # Issues released in the evening should not wait for the morning.
+    downscaler/exclude: "true"
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: ralph
+              # Paseo's own image, for its CLI. Keep it at the daemon's version
+              # (../paseo/helmrelease.yaml); Renovate moves both.
+              image: ghcr.io/getpaseo/paseo:0.23.0@sha256:2e0109d7737182de0448798dadf241c03bbb78714a5dc90baf5d942a71bbc067
+              # Node strips the types itself, and warns that it does.
+              command: ["node", "--disable-warning=ExperimentalWarning", "/app/ralph.ts"]
+              env:
+                # Only an explicit "false" lets Ralph change anything. Until
+                # then each run logs what it would have done.
+                - name: DRY_RUN
+                  value: "true"
+                # Issues being worked on at once, triage included.
+                - name: MAX_ACTIVE
+                  value: "2"
+                - name: SQUAD_REPOSITORY
+                  value: home-operations/squad
+                # The one forge account whose `ready` label and answers count.
+                - name: SQUAD_OWNER
+                  value: david
+                # The workspace the tabs open in, by name.
+                - name: PASEO_WORKSPACE
+                  value: squad
+                - name: PASEO_SERVICE
+                  value: paseo.agents.svc.cluster.local
+                - name: FORGEJO_URL
+                  value: http://forgejo-http.coder.svc.cluster.local:3000
+                - name: FORGEJO_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP}-forgejo
+                      key: token
+                - name: PASEO_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: paseo
+                      key: PASEO_PASSWORD
+                - name: TZ
+                  value: ${TIMEZONE}
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: app
+                  mountPath: /app
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: app
+              configMap:
+                name: squad-ralph
+            - name: tmp
+              emptyDir: {}
