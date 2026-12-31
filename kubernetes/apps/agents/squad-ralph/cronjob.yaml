@@ -73,7 +73,7 @@ spec:
                 # Only an explicit "false" lets Ralph change anything. Until
                 # then each run logs what it would have done.
                 - name: DRY_RUN
-                  value: "true"
+                  value: "false"
                 # Issues being worked on at once, triage included.
                 - name: MAX_ACTIVE
                   value: "2"
