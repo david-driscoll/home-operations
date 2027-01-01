@@ -1148,3 +1148,23 @@ vulnerabilities:
   - {id: CVE-2026-118370, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
   - {id: CVE-2026-136270, purls: ["pkg:deb/debian/libc6@2.36-9%2Bdeb12u13"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
   - {id: CVE-2026-137992, purls: ["pkg:deb/debian/libexpat1@2.5.0-1%2Bdeb12u2"], statement: *soulbeet-distroless, expired_at: 2027-01-31}
+  # ---- uhf (kubernetes/apps/equestria/pvr/uhf), the three below, expiring 2027-01-31.
+  - id: CVE-2025-68973
+    purls:
+      - "pkg:deb/ubuntu/gpgv@2.4.4-2ubuntu23.1"
+    statement: &uhf-server "uhf-server 2.3.0. Accepted by David (the owner) on 2026-12-31: upstream has no newer image tag, and the same digest already ran on Celestia. The version-pinned purl lapses when upstream moves the package."
+    expired_at: 2027-01-31
+  - id: CVE-2026-23949
+    paths:
+      - "opt/uhf-server/lib/setuptools/_vendor/jaraco.context-5.3.0.dist-info/METADATA"
+    purls:
+      - "pkg:pypi/jaraco.context@5.3.0"
+    statement: *uhf-server
+    expired_at: 2027-01-31
+  - id: CVE-2026-24049
+    paths:
+      - "opt/uhf-server/lib/setuptools/_vendor/wheel-0.43.0.dist-info/METADATA"
+    purls:
+      - "pkg:pypi/wheel@0.43.0"
+    statement: *uhf-server
+    expired_at: 2027-01-31
