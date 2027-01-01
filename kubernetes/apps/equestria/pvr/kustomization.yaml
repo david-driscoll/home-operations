@@ -14,6 +14,7 @@ resources:
   - ./identifiarr/ks.yaml
   - ./teamarr/ks.yaml
   - ./tunarr/ks.yaml
+  - ./uhf/ks.yaml
   - ./kptv-fast/ks.yaml
   - ./xcproxy/ks.yaml
   - ./vodlib/ks.yaml
