@@ -655,6 +655,10 @@ static class Page
   #toast.show { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
   #toast span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #toast button { background:#111; color:#fff; border:0; border-radius:8px; padding:.4rem .75rem; font:inherit; font-weight:650; }
+  #failed { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 6.5rem); transform:translateX(-50%); z-index:11; display:none; width:max-content; max-width:92vw; background:#fee2e2; color:#7f1d1d; border-radius:12px; padding:.6rem .6rem .6rem 1rem; gap:1rem; align-items:center; box-shadow:0 8px 30px rgba(0,0,0,.4); }
+  #failed.show { display:flex; }
+  #failed span { white-space:pre-line; overflow-wrap:anywhere; max-height:25dvh; overflow:auto; }
+  #failed button { background:#7f1d1d; color:#fff; border:0; border-radius:8px; padding:.4rem .75rem; font:inherit; font-weight:650; }
   #sheet { position:fixed; inset:0; z-index:10; background:rgba(0,0,0,.55); display:none; }
   #sheet.open { display:block; }
   #sheet .panel { position:absolute; left:0; right:0; bottom:0; max-height:85dvh; background:#14141b; border-radius:20px 20px 0 0; padding:1rem 1rem calc(env(safe-area-inset-bottom) + 1rem); overflow:auto; }
@@ -689,6 +693,7 @@ static class Page
   <button id="save" type="button" disabled>Save<small>keep it</small></button>
 </footer>
 <div id="toast" role="status"><span id="toastText"></span><button id="undo" type="button">Undo</button></div>
+<div id="failed" role="alert"><span id="failedText"></span><button id="dismiss" type="button">OK</button></div>
 <div id="sheet"><div class="panel">
   <div class="top"><strong>My picks</strong><button id="closeSheet" type="button">Done</button></div>
   <p class="empty" style="margin:.4rem 0 0">Your saves and ignores that are still in Leaving Soon. A save drops off here once Maintainerr lets the title go off the list.</p>
@@ -698,13 +703,16 @@ static class Page
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const state = { queue: [], skipped: [], total: 0, current: null, details: new Map(), busy: false, undo: null, toastTimer: 0, filter: "all", loaded: false };
+const state = { queue: [], skipped: [], total: 0, current: null, details: new Map(), warmed: new Set(), busy: false, dragging: false, pending: new Set(), undoing: 0, failures: new Map(), undo: null, toastTimer: 0, filter: "all", loaded: false };
 // The queue and the skipped list always hold every type; the filter only
 // decides what is shown and counted, so switching never loses a title.
 const FILTER_KEY = "leaving-soon.filter";
 const NOUNS = { all: "titles", movie: "movies", show: "TV shows" };
 const shown = q => state.filter === "all" || q.type === state.filter;
 const DAY = 86400000;
+const LOOKAHEAD = 4; // upcoming cards kept ready behind the one on screen
+// Writes that failed just before a sign-out reload, to report after it.
+const FAILED_KEY = "leaving-soon.failed";
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { credentials: "same-origin", ...opts });
@@ -735,17 +743,37 @@ async function details(id) {
   if (!state.details.has(id)) state.details.set(id, api(`/api/item/${id}`).catch(e => { state.details.delete(id); throw e; }));
   return state.details.get(id);
 }
+// The images a card paints. render() and prefetch() both use this, so what is
+// warmed is exactly the URL that gets painted.
+function art(d) {
+  return {
+    backdrop: d.hasBackdrop ? img(d.id, "Backdrop", 900) : d.hasPoster ? img(d.id, "Primary", 300) : "",
+    poster: d.hasPoster ? img(d.id, "Primary", 700) : "",
+    logo: d.hasLogo ? img(d.id, "Logo", 500) : "",
+  };
+}
+function warm(url) {
+  if (!url || state.warmed.has(url)) return;
+  state.warmed.add(url);
+  const image = new Image();
+  image.onerror = () => state.warmed.delete(url); // the next prefetch retries
+  image.fetchPriority = "low"; // the card on screen goes first
+  image.src = url;
+}
 function prefetch() {
-  for (const q of state.queue.filter(shown).slice(0, 2)) {
-    details(q.id).then(d => { if (d.hasPoster) new Image().src = img(d.id, "Primary", 700); }).catch(() => {});
+  for (const q of state.queue.filter(shown).slice(0, LOOKAHEAD)) {
+    details(q.id).then(d => Object.values(art(d)).forEach(warm)).catch(() => {});
   }
 }
 
 function showState(html) {
   state.current = null; setButtons(false); updateCount();
   $("backdrop").style.backgroundImage = "";
-  $("main").innerHTML = `<div class="state">${html}</div>`;
+  $("main").innerHTML = `<div class="state">${html}<p id="saving">Still saving your last choice. Keep this page open for a moment.</p></div>`;
+  syncSaving();
 }
+// Runs on every change to state.pending, so the line is right however a write ends.
+function syncSaving() { const line = $("saving"); if (line) line.hidden = !state.pending.size; }
 
 async function next() {
   const at = state.queue.findIndex(shown);
@@ -788,7 +816,9 @@ function setFilter(type) {
 }
 
 function render(q, d) {
-  $("backdrop").style.backgroundImage = d.hasBackdrop ? `url("${img(d.id, "Backdrop", 900)}")` : (d.hasPoster ? `url("${img(d.id, "Primary", 300)}")` : "");
+  state.dragging = false; // a replaced card never gets its pointerup
+  const { backdrop, poster, logo } = art(d);
+  $("backdrop").style.backgroundImage = backdrop ? `url("${backdrop}")` : "";
   const meta = [years(d), d.officialRating,
     d.type === "show" ? [d.seasons && `${d.seasons} season${d.seasons === 1 ? "" : "s"}`, d.episodes && `${d.episodes} ep`].filter(Boolean).join(" · ") : (d.runtimeMinutes ? `${Math.floor(d.runtimeMinutes / 60) ? Math.floor(d.runtimeMinutes / 60) + "h " : ""}${d.runtimeMinutes % 60}m` : ""),
     d.rating ? `★ ${d.rating.toFixed(1)}` : "", (d.genres || []).join(", ")].filter(Boolean);
@@ -800,9 +830,9 @@ function render(q, d) {
     : `<span class="badge">Not watched by you</span>`;
   $("main").innerHTML = `
     <article class="card" id="card">
-      <div class="poster" style="${d.hasPoster ? `background-image:url('${img(d.id, "Primary", 700)}')` : ""}">
+      <div class="poster" style="${poster ? `background-image:url('${poster}')` : ""}">
         <div class="shade"></div>
-        ${d.hasLogo ? `<div class="logo" style="background-image:url('${img(d.id, "Logo", 500)}')"></div>` : ""}
+        ${logo ? `<div class="logo" style="background-image:url('${logo}')"></div>` : ""}
         <div class="stamp save">SAVE</div><div class="stamp ignore">IGNORE</div><div class="stamp skip">SKIP</div>
       </div>
       <div class="info">
@@ -826,45 +856,114 @@ function fly(card, dx, dy) {
   });
 }
 
+// A write the page is still waiting on.
+function track(req) {
+  state.pending.add(req); syncSaving();
+  const done = () => { state.pending.delete(req); syncSaving(); };
+  req.then(done, done);
+  return req;
+}
+const signedOut = e => e.message === "signed out";
+const why = e => signedOut(e) ? " (you were signed out)" : "";
+const undoComplaint = (kind, title) => e => `Couldn't undo ${kind} of ${title}${why(e)}. Check My picks.`;
+// keepalive lets the request finish if the page is closed or reloaded.
+// On a sign-out api() is already reloading the page, so the complaint is left
+// for the other side at once. A title's first one stands: after a refused Save,
+// its Undo has nothing left to undo.
+function write(method, id, kind, complaint) {
+  const req = track(api(`/api/item/${id}/${kind}`, { method, keepalive: true }));
+  req.catch(e => {
+    if (!signedOut(e)) return;
+    try {
+      const left = JSON.parse(sessionStorage.getItem(FAILED_KEY)) ?? [];
+      if (!left.some(([other]) => other === id)) sessionStorage.setItem(FAILED_KEY, JSON.stringify([...left, [id, complaint(e)]]));
+    } catch {}
+  });
+  return req;
+}
+
+// Puts a title back at the head of the queue. It only takes the screen when
+// asked to (Undo), and never from under a swipe or an action.
+function bringBack(q, takeScreen) {
+  if (state.current?.id !== q.id && !state.queue.some(x => x.id === q.id)) {
+    state.queue.unshift(q);
+    if (takeScreen && shown(q) && state.current && !state.busy && !state.dragging) {
+      state.queue.splice(1, 0, state.current);
+      state.current = null;
+    }
+  }
+  if (!state.current && !state.busy) next(); else { updateCount(); prefetch(); }
+}
+
+// Failures have their own banner, which stays until dismissed: the next
+// swipe's toast must not wipe it, and it must not wipe that toast's Undo.
+function fail(id, text) {
+  if (text) state.failures.set(id, text); else state.failures.delete(id);
+  $("failedText").textContent = [...state.failures.values()].join("\n");
+  $("failed").classList.toggle("show", state.failures.size > 0);
+}
+$("dismiss").onclick = () => { state.failures.clear(); fail(); };
+
 async function act(kind) {
   const q = state.current;
   if (!q || state.busy) return;
   state.busy = true; setButtons(false);
   const card = $("card");
   const w = innerWidth;
-  try {
-    if (kind === "skip") {
-      if (card) await fly(card, 0, -innerHeight);
-      state.skipped.push(q);
-    } else {
-      const req = api(`/api/item/${q.id}/${kind}`, { method: "POST" });
-      if (card) await fly(card, kind === "save" ? w : -w, 0);
-      await req;
-      toast(`${kind === "save" ? "Saved" : "Ignored"} · ${q.title}`, async () => {
-        await api(`/api/item/${q.id}/${kind}`, { method: "DELETE" });
-        if (state.current) state.queue.unshift(state.current);
-        state.queue.unshift(q); state.current = null; next();
-      });
-    }
+  if (kind === "skip") {
+    if (card) await fly(card, 0, -innerHeight);
+    state.skipped.push(q);
     state.busy = false;
     next();
-  } catch (e) {
-    state.busy = false;
-    toast(`Couldn't ${kind} that — ${e.message}`.slice(0, 120));
-    state.queue.unshift(q); next();
+    return;
   }
+  fail(q.id); // a new attempt replaces the old complaint
+  const complaint = e => `Couldn't ${kind} ${q.title}${why(e)}. It's back to review.`;
+  const sent = write("POST", q.id, kind, complaint);
+  if (card) await fly(card, kind === "save" ? w : -w, 0);
+  state.busy = false;
+  next(); // sets state.current before it first waits, so a failure sees the new card
+
+  let undone = false;
+  const undo = async () => {
+    undone = true; state.undoing++;
+    toast(`Undoing · ${q.title}…`);
+    // A DELETE that overtook its POST would leave the title saved or ignored.
+    // It is sent even if the POST failed: a lost answer can hide a write that landed.
+    const landed = await sent.then(() => true, () => false);
+    const undoFailed = undoComplaint(kind, q.title);
+    try { await write("DELETE", q.id, kind, undoFailed); }
+    catch (e) {
+      fail(q.id, undoFailed(e));
+      if (!landed) bringBack(q, false);
+      return;
+    }
+    finally { state.undoing--; }
+    bringBack(q, true);
+  };
+  toast(`${kind === "save" ? "Saved" : "Ignored"} · ${q.title}`, undo);
+  sent.catch(e => {
+    if (undone) return; // the Undo owns it now
+    if (state.undo === undo) hideToast();
+    fail(q.id, complaint(e));
+    bringBack(q, false);
+  });
 }
 
+// The one write keepalive cannot carry: an Undo still waiting for its POST.
+addEventListener("beforeunload", e => { if (state.undoing) e.preventDefault(); });
+
+function hideToast() { state.undo = null; $("toast").classList.remove("show"); }
 function toast(text, undo) {
   $("toastText").textContent = text;
   $("undo").style.display = undo ? "" : "none";
   state.undo = undo || null;
   $("toast").classList.add("show");
   clearTimeout(state.toastTimer);
-  state.toastTimer = setTimeout(() => { $("toast").classList.remove("show"); state.undo = null; }, 6000);
+  state.toastTimer = setTimeout(hideToast, 6000);
 }
 $("undo").onclick = async () => {
-  const u = state.undo; state.undo = null; $("toast").classList.remove("show");
+  const u = state.undo; hideToast();
   if (u) { try { await u(); } catch (e) { toast(`Undo failed — ${e.message}`.slice(0, 120)); } }
 };
 
@@ -873,6 +972,7 @@ function attachSwipe(card) {
   const stamps = { save: card.querySelector(".stamp.save"), ignore: card.querySelector(".stamp.ignore"), skip: card.querySelector(".stamp.skip") };
   card.addEventListener("pointerdown", e => {
     if (e.target.closest(".overview")) return;
+    state.dragging = true;
     id = e.pointerId; sx = e.clientX; sy = e.clientY; dx = dy = 0;
     card.setPointerCapture(id); card.classList.remove("anim");
   });
@@ -887,6 +987,7 @@ function attachSwipe(card) {
   const end = e => {
     if (e.pointerId !== id) return;
     id = null;
+    state.dragging = false;
     const t = Math.min(110, innerWidth * 0.28);
     if (dx > t) return act("save");
     if (dx < -t) return act("ignore");
@@ -922,12 +1023,12 @@ function pickRow(item, kind) {
   row.querySelector("button").onclick = async ev => {
     ev.target.disabled = true;
     try {
-      await api(`/api/item/${item.id}/${kind}`, { method: "DELETE" });
+      await write("DELETE", item.id, kind, undoComplaint(kind, item.title));
       row.remove();
       if (!state.queue.some(q => q.id === item.id) && state.current?.id !== item.id) {
         state.queue.push({ id: item.id, type: item.type, title: item.title, year: item.year, leavesAt: item.leavesAt });
         state.queue.sort((a, b) => new Date(a.leavesAt) - new Date(b.leavesAt));
-        if (!state.current) next(); else updateCount();
+        if (!state.current) next(); else { updateCount(); prefetch(); }
       }
     } catch (e) { ev.target.disabled = false; toast(`Couldn't undo — ${e.message}`.slice(0, 120)); }
   };
@@ -937,6 +1038,7 @@ async function openSheet() {
   $("sheet").classList.add("open");
   $("savedList").innerHTML = $("ignoredList").innerHTML = `<p class="empty">Loading…</p>`;
   try {
+    await Promise.allSettled(state.pending); // or a just-swiped title is missing
     const p = await api("/api/picks");
     for (const [el, list, kind] of [[$("savedList"), p.saved, "save"], [$("ignoredList"), p.ignored, "ignore"]]) {
       el.innerHTML = list.length ? "" : `<p class="empty">Nothing yet.</p>`;
@@ -959,6 +1061,11 @@ $("sheet").onclick = e => { if (e.target === $("sheet")) closeSheet(); };
     const q = await api("/api/queue");
     state.total = q.total; state.queue = q.items; state.loaded = true;
     next();
+    try {
+      const failed = JSON.parse(sessionStorage.getItem(FAILED_KEY));
+      sessionStorage.removeItem(FAILED_KEY);
+      for (const [id, text] of failed ?? []) fail(id, text);
+    } catch {}
   } catch (e) {
     if (e.message === "not-linked") {
       showState(`<h2>No Jellyfin account</h2><p>You're signed in as <b>${esc(e.body.username || e.body.email)}</b>, but that isn't linked to a Jellyfin account. Ask David to link it.</p>`);

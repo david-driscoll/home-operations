@@ -36,6 +36,9 @@ waiting for that run.
 **Ignore does not change Maintainerr.** An ignored title is still deleted on
 schedule. It only stops being shown to you.
 
+The next card appears without waiting for a Save or Ignore to be written. If
+the write fails, a notice names the title and the card comes back next.
+
 Every Save and Ignore gets an Undo bar. **My picks** lists your saves and
 ignores that are still in Leaving Soon, and each one can be undone there. A save
 drops off that list once Maintainerr's rule run takes the title out of the
@@ -55,6 +58,8 @@ Nothing is stored in the app, and it has no database or PVC.
 - **Cards:** Jellyfin item details for you (overview, genres, rating, watched
   state). The poster, backdrop and logo are proxied through `/img/<id>/<type>`,
   so the admin key never reaches the browser.
+  The browser loads the details and images of the next 4 cards behind the one
+  on screen, so the next card is usually ready when you swipe.
 - **Caches:** the Maintainerr list and the user list are cached for 5 minutes.
   Saved and Ignored playlists are cached for 1 minute, and your own are
   dropped as soon as you act.

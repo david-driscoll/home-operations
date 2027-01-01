@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "subjects": [
+    {
+      "subject": "leaving-soon-optimistic-save-ignore",
+      "paths": [
+        "kubernetes/apps/equestria/media/leaving-soon/resources/App.cs",
+        "docs/kubernetes/leaving-soon.md"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "seraph"
+      ],
+      "reviewer": "neo",
+      "reason": "Neo REJECT 2026-12-31. (1) An Undo whose DELETE hits a 401 is lost in the page reload with no notice: after the reload the user must be told which title's Undo failed, as already happens for a signed-out Save or Ignore. (2) The end screen can keep saying 'Still saving your last choice' when nothing is pending (Undo DELETE fails after the last card's write succeeded): the end screen must be right once the last pending write settles, whichever write it was and however it ended. Clears on Neo's APPROVE of a revision made by someone other than Seraph.",
+      "overrides": [],
+      "updatedAt": "2027-01-01T02:26:14.797Z",
+      "successor": "morpheus"
+    }
+  ]
+}
