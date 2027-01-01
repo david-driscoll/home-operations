@@ -9,9 +9,12 @@
 # image here: TOPF reads it back out of the rendered config to decide what
 # `topf upgrade` would install.
 #
-# Install config is only read when Talos installs or upgrades. Changing it on a
-# running node does nothing until then -- and tuppr's TalosUpgrade resolves the
-# installer from the node's RUNNING schematic, not from this.
+# Install config is only read when Talos installs or upgrades. A new schematic
+# reaches a node only when this image is applied AND the node is reinstalled from
+# it. tuppr's TalosUpgrade installs the node's RUNNING schematic, and refuses to
+# upgrade a node whose configured install image does not embed it (unless the
+# node carries tuppr's factory-url annotation). So do not apply a changed
+# schematic to a node without reinstalling it before the next upgrade.
 apiVersion: v1alpha1
 kind: UnattendedInstallConfig
 provisioning:
