@@ -6,10 +6,11 @@ customization:
   # the kernel dropped hundreds of millions more ("audit: rate limit exceeded",
   # audit_lost=335M on fluttershy 2026-11-20), drowning the kernel log that the
   # Longhorn iSCSI errors also land in. Turning it off is deferred: it needs a
-  # reinstall of each worker. A new schematic here reaches a node only when its
-  # install image is applied AND the node is reinstalled from it, and tuppr
-  # refuses to upgrade a node whose configured install image does not embed the
-  # schematic it is running.
+  # reinstall of each worker. A worker runs a new schematic from here only after
+  # a reinstall from it (`mise run talos:upgrade-node` installs the rendered
+  # image, applied or not), and tuppr refuses to upgrade a node whose configured
+  # install image does not embed the schematic it is running. So do the reinstall
+  # and the apply together; see all/00-install.yaml.tpl.
   systemExtensions:
     officialExtensions:
       - siderolabs/i915
