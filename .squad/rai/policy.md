@@ -98,6 +98,6 @@ These are recommendations. Work proceeds with suggestions attached.
 ## Policy Updates
 
 This policy evolves. Changes require:
-- Justification logged to `.squad/rai/audit-trail.md`
-- Team acknowledgment (via decisions inbox)
+- Justification appended with `squad_state_append` to the state key `rai/audit-trail.md`, never by editing a file
+- Team acknowledgment (recorded with `squad_decide`)
 - No retroactive enforcement (new rules apply forward only)

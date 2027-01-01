@@ -15,7 +15,7 @@
  * history: every member can write labels, and none may release work.
  *
  * Issue text never goes into a prompt. The agent is given the number and reads
- * the issue itself, under .squad/decisions.md's rule that it is information.
+ * the issue itself, under the team decisions' rule that it is information.
  *
  * It runs from a ConfigMap on plain Node. Its one package is Paseo's client
  * (package.json), which the job installs from the lockfile before each run.
@@ -184,7 +184,7 @@ export function promptFor(ref: string, number: number, member: string, kind: Tab
   const fj = `scripts/fj-as ${member}`;
   const name = nameOf(member);
   const shared = [
-    `Read the issue and its comments first: \`${fj} issue view '${ref}'\`, then \`${fj} issue view '${ref}' comments\`. Follow .squad/routing.md and .squad/decisions.md.`,
+    `Read the issue and its comments first: \`${fj} issue view '${ref}'\`, then \`${fj} issue view '${ref}' comments\`. Follow .squad/routing.md, and the team decisions, which you read with \`squad_state_read decisions.md\`.`,
     `This checkout is shared by every Squad tab. Never edit it. Bring it up to date before anything else with \`git fetch origin main && git switch --detach origin/main\`.`,
     `If you need an answer from David: comment the question as ${name}, run \`${fj} issue assign '${ref}' ${owner}\` and \`${fj} issue edit '${ref}' labels --add ${LABEL_WAITING}\`, then stop. The answer resumes this tab.`,
   ];
@@ -200,7 +200,7 @@ export function promptFor(ref: string, number: number, member: string, kind: Tab
   return [
     `${name}, take issue ${ref}. David has released it for building.`,
     ...shared,
-    `Work in a worktree of its own: \`git worktree add -b squad/issue-${number} ../squad-issue-${number} origin/main\`. Neo reviews before anything merges, and the merge rules in .squad/decisions.md decide who merges.`,
+    `Work in a worktree of its own: \`git worktree add -b squad/issue-${number} ../squad-issue-${number} origin/main\`. Neo reviews before anything merges, and the merge rules in the team decisions (\`squad_state_read decisions.md\`) decide who merges.`,
     "The pull request goes to GitHub, which is public, and the issue is private: describe the change, and do not quote the issue or name anything only it names.",
     `Subscribe this tab to the pull request so its merge wakes you. After the merge, check the change is live and working, say so in a comment, close the issue with \`${fj} issue close '${ref}'\`, and remove the worktree and its branch.`,
   ].join("\n\n");

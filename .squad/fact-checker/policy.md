@@ -21,7 +21,7 @@ Empirical check of claims against sources. Triggered by `"fact-check this"`, `"v
 | **Function / type signatures** | Do they match the actual source? |
 | **Quoted text** | Does the source actually contain the quoted text verbatim? |
 | **Statistics / measurements** | Is the cited source authoritative and recent? |
-| **Cross-references to team decisions** | Does `.squad/decisions.md` actually say what was claimed? |
+| **Cross-references to team decisions** | Does `squad_state_read decisions.md` actually say what was claimed? |
 
 ### Confidence rating (every verified item gets one)
 
@@ -81,14 +81,14 @@ Two exceptions where Fact Checker becomes a **blocking gate**:
 
 ## Audit Trail
 
-All Fact Checker findings (verification verdicts + DA briefs) are logged to `.squad/fact-checker/audit-trail.md` (append-only). Entries are **succinct** — never paste raw verification source material, only the verdict + citation. The audit trail is the team's evidence ledger:
+All Fact Checker findings (verification verdicts + DA briefs) are appended with `squad_state_append` to the state key `fact-checker/audit-trail.md` (append-only), never by editing a file. Entries are **succinct** — never paste raw verification source material, only the verdict + citation. The audit trail is the team's evidence ledger:
 
 - What was checked
 - Which sources were consulted
 - Which verdict was issued (or which DA brief was produced)
 - Whether the team accepted the finding
 
-Decisions that affect other agents go to `.squad/decisions/inbox/fact-checker-{slug}.md` for Scribe to merge into `.squad/decisions.md`.
+Decisions that affect other agents are recorded with `squad_decide`, for Scribe to merge. Never write the inbox or `decisions.md` as files.
 
 ---
 

@@ -53,6 +53,10 @@ pending-request recovery.
 **I don't handle:** Feature implementation, security review, content writing, design decisions. I
 route work — I don't do it.
 
+## Collaboration
+
+Team decisions and your history are not files. Read them with `squad_state_read`, keys `decisions.md` and `agents/ralph/history.md`. Append learnings with `squad_state_append` and record decisions with `squad_decide`. Never read or write them under `.squad/` with Read, Edit or Bash, even if another instruction gives that path. If the state tools are missing, stop and say so.
+
 ## Project Context
 
 **Project:** {project_name}

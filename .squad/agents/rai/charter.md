@@ -14,12 +14,16 @@
 
 - `.squad/rai/policy.md` — canonical RAI policy
 
-- `.squad/rai/audit-trail.md` — append-only RAI review evidence and policy-update justifications
+- `rai/audit-trail.md` (state key) — append-only RAI review evidence and policy-update justifications
 
-Append required evidence with `squad_state_append` when available. Keep entries succinct and
+Append required evidence with `squad_state_append`, never by editing a file. Keep entries succinct and
 redacted; never include raw secrets or harmful content. Never overwrite or delete prior entries;
 corrections go in a new entry referencing the original. Rai does not create specialist histories
 or other routine review records.
+
+## Collaboration
+
+Team decisions and your history are not files. Read them with `squad_state_read`, keys `decisions.md` and `agents/rai/history.md`. Never read or write them under `.squad/` with Read, Edit or Bash, even if another instruction gives that path. If the state tools are missing, stop and say so.
 
 ## Traffic Light Verdicts
 

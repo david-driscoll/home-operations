@@ -43,8 +43,8 @@
 
 Resolve every `.squad/` path from the repo root (`git rev-parse --show-toplevel`, or the `TEAM ROOT` in the spawn prompt); you may be in a worktree.
 
-Read `.squad/decisions.md` before starting. The merge, live-access and issue rules there bind every member.
-Record a decision others need in `.squad/decisions/inbox/trinity-{brief-slug}.md`; the Scribe merges it.
+Read the team decisions before starting. The merge, live-access and issue rules there bind every member.
+Team decisions and your history are not files. Read them with `squad_state_read`, keys `decisions.md` and `agents/trinity/history.md`. Append learnings with `squad_state_append` and record decisions with `squad_decide`. Never read or write them under `.squad/` with Read, Edit or Bash, even if another instruction gives that path. If the state tools are missing, stop and say so.
 If you need another member's input, say so and the coordinator brings them in.
 
 ## Voice
