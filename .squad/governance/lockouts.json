@@ -16,6 +16,22 @@
       "overrides": [],
       "updatedAt": "2027-01-01T02:26:14.797Z",
       "successor": "morpheus"
+    },
+    {
+      "subject": "leaving-soon-write-queue",
+      "paths": [
+        "kubernetes/apps/equestria/media/leaving-soon/resources/App.cs",
+        "docs/kubernetes/leaving-soon.md"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "seraph"
+      ],
+      "reviewer": "neo",
+      "reason": "Neo REJECT 2027-01-01. (1) A reload can still re-offer titles just swiped: a Save/Ignore waits for IsLeaving() before joining its Lane, and /api/queue and /api/picks call Settle() before loading the same Maintainerr list, so writes waiting on that load are not seen. To pass: both reads cover every write the app has received, including one still waiting on a cache load. (2) One title Jellyfin will not add fails the whole batch with 502 although the others saved. To pass: when the re-read shows each title's state, each write is answered by its own title; failing the whole batch only when the state is unknown. Clears on Neo's APPROVE of a revision by someone other than Seraph.",
+      "overrides": [],
+      "updatedAt": "2027-01-01T05:03:26.122Z",
+      "successor": "morpheus"
     }
   ]
 }

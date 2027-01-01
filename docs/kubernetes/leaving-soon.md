@@ -60,6 +60,14 @@ Nothing is stored in the app, and it has no database or PVC.
   so the admin key never reaches the browser.
   The browser loads the details and images of the next 4 cards behind the one
   on screen, so the next card is usually ready when you swipe.
+- **Writes:** a Save or Ignore reads the whole playlist, so it takes seconds on
+  a long one. Each playlist has one queue; whatever piled up while Jellyfin was
+  busy goes in one call. Each write is answered for its own title, once the
+  playlist has been read back; if Jellyfin times out, the whole call fails. The
+  review queue and My picks wait for every write already received, so a reload
+  mid-swipe does not offer the same titles again. After 90 seconds they give an
+  error instead of a stale list. Waiting writes are in memory: do not restart the
+  pod while someone is swiping.
 - **Caches:** the Maintainerr list and the user list are cached for 5 minutes.
   Saved and Ignored playlists are cached for 1 minute, and your own are
   dropped as soon as you act.
