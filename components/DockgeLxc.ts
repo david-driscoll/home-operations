@@ -14,6 +14,7 @@ import * as tailscale from "@pulumi/tailscale";
 import { TailnetKey } from "@pulumi/tailscale";
 import { baoKvSecret, baoProvenance, dockgeBaoPath, postgresBaoPath } from "components/bao.ts";
 import { Tailscale } from "components/constants.ts";
+import { pruneRemovedStacksScript } from "components/dockgeStackPrune.ts";
 import { awaitOutput, copyFileToRemote, getTailscaleSection } from "components/helpers.ts";
 import { homeUlaAddress, renderHomeUlaUnit, renderIpv6Sysctl } from "components/homeLanIpv6.ts";
 import type { OPClient } from "components/op.ts";
@@ -962,6 +963,25 @@ export class DockgeLxc extends ComponentResource {
     const outpost = stacks
       .apply(stackNames => {
         const prepared = prepare(stackNames);
+        // Stops the containers of stacks that left the program
+        // (components/dockgeStackPrune.ts). As a create or update it runs before
+        // Pulumi deletes the removed stack's resources, so before its files go.
+        // It has no delete script on purpose.
+        const pruneScript = prepared.then(({ active }) =>
+          pruneRemovedStacksScript(
+            `/opt/stacks/.pulumi-managed-stacks-${this.name}`,
+            active.filter(e => e.files.has("compose.yaml")).map(e => e.stackName),
+          ),
+        );
+        const prune = new remote.Command(
+          `${this.args.host.name}-prune-removed-stacks`,
+          {
+            connection: this.remoteConnection,
+            create: pruneScript,
+            update: pruneScript,
+          },
+          { parent: this, dependsOn: args.dependsOn },
+        );
         return output(
           stackNames.map(async stackName => {
             const { active, postgres } = await prepared;
@@ -974,7 +994,9 @@ export class DockgeLxc extends ComponentResource {
               entry.files,
               entry.path,
               replacements,
-              output(args.dependsOn).apply(z => [...z, ...this.mountPoints]),
+              // The prune goes first, so a stack that took over a removed stack's
+              // container names does not collide with its containers.
+              output(args.dependsOn).apply(z => [...z, ...this.mountPoints, prune]),
               postgres,
             );
           }),
@@ -1372,31 +1394,13 @@ export class DockgeLxc extends ComponentResource {
       },
     );
 
-    // Removing a stack used to leave it running. When a stack leaves the
-    // program (deleted from the repo, or given an .ignore), Pulumi deletes its
-    // resources, and the only delete that reached the host was stackParent's
-    // `rm -rf /opt/stacks/<stack>`. The files went, and the containers kept
-    // running under a project Dockge no longer lists. That is how hermes and
-    // llama-agent outlived their .ignore on celestia (removed by hand on
-    // 2026-10-01).
+    // INERT: this delete script never removes anything, and stacks are stopped by
+    // the prune Command in deployStacks instead. Pulumi deletes the file copies
+    // before this resource, but a CopyToRemote delete leaves the file on the
+    // host, so compose.yaml is always still there and the script exits early.
     //
-    // This Command exists only for its delete, which removes the stack's
-    // containers and networks by Compose's project label. The project is named
-    // after the stack's directory, since no compose.yaml here sets a top-level
-    // `name:`. Volumes, and the bind mounts under /opt/stacks-data, are left
-    // alone: a stack's data is not what is being removed.
-    //
-    // It must fire on a real removal and on nothing else:
-    //   - It acts only once compose.yaml is gone. Every file copy below depends
-    //     on this Command, so a real removal deletes them first and the check
-    //     passes. Replacing this Command alone, as an SSH credential rotation
-    //     changing `connection` would, finds the file still there and does
-    //     nothing.
-    //   - Its other inputs are fixed strings, so nothing else replaces it.
-    //
-    // Deliberately NOT a `docker compose down` on the compose Command. That
-    // Command is deleteBeforeReplace, so its delete runs on every config change,
-    // and a down there would stop the whole stack on each edit.
+    // The Command and its script are kept as they are on purpose: deleting or
+    // changing it would run stored delete scripts against live stacks.
     const teardown = Array.from(files.keys()).includes("compose.yaml")
       ? new remote.Command(
           `${this.shortName}-${stackName}-teardown`,
@@ -1430,8 +1434,7 @@ export class DockgeLxc extends ComponentResource {
       .apply(z => output(z))
       .apply(z => z.flat().map(z => z));
 
-    // The teardown goes in here so every file copy depends on it. At removal
-    // they are deleted before it, which is what its compose.yaml check relies on.
+    // Every file copy depends on the (inert) teardown, as it does in state.
     dependsOn = all([dependsOn, waitForApplications]).apply(([a, b]) => [...a, ...b.map(z => z.app), ...(teardown ? [teardown] : [])]);
 
     const _triggers = [];

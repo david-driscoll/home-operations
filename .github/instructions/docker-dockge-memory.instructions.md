@@ -53,11 +53,16 @@ x-dockge:
 
 Deleting `docker/<host>/<stack>/`, or adding an `.ignore` to it, removes the stack from the host on the next run of the site's Pulumi stack:
 
-- **Containers and networks go.** The per-stack `teardown` Command in `components/DockgeLxc.ts` removes them by Compose's project label, which is the stack's directory name. So never set a top-level `name:` in a `compose.yaml`; the teardown would miss its containers.
+- **Containers and networks go.** Each host has a `<host>-prune-removed-stacks` Command (`components/dockgeStackPrune.ts`). It records the declared stacks in `/opt/stacks/.pulumi-managed-stacks-<dockge name>`, and removes by Compose's project label whatever an earlier apply recorded and this one no longer declares. The label is the stack's directory name, so never set a top-level `name:` in a `compose.yaml`.
+- **Then the files.** Pulumi deletes the removed stack's resources afterwards, and the `rm -rf /opt/stacks/<stack>` on its `delete-<stack>-on-remove` Command is what removes the files. Deleting a file-copy resource leaves the file on the host.
 - **Data stays.** Named volumes and the bind mounts under `/opt/stacks-data/<stack>/` are kept, so removing a stack's data is a separate decision.
-- **Only on removal.** The teardown acts only once the stack's `compose.yaml` is gone from `/opt/stacks/<stack>/`, so an ordinary config change never stops the stack.
+- **Only on removal.** A stack that is still declared is never touched, whether its resources are updated, replaced or renamed.
+- **The record must exist first.** A host's first apply with the prune only writes the record. A stack removed in that same apply is not stopped.
+- **Not covered.** `pulumi destroy`, removing a whole host, or removing its last stack leaves containers running; the prune refuses an empty list.
 
-Before this existed (fixed 2026-10-01), a removed stack's containers kept running, orphaned. To find any that predate the fix, look for a Compose project with no matching active stack:
+The per-stack `teardown` Command is inert: it waits for `compose.yaml` to be gone, which never happens before it runs.
+
+Until the prune existed, a removed stack's containers kept running, orphaned. To find any left behind, look for a Compose project with no matching active stack:
 
 ```bash
 docker ps -a --format '{{.Label "com.docker.compose.project"}} {{.Names}} {{.Status}}'
