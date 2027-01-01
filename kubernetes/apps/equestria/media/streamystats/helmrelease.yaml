@@ -107,7 +107,7 @@ spec:
           job-server:
             image:
               repository: ghcr.io/fredrikburmester/streamystats-job-server
-              tag: v2.23.2@sha256:01880e71d217b4676e72f0fc6fa67f596189501b405c97f6023349a20dff0a96
+              tag: v2.23.8@sha256:dc5a07132c2fc9d8284ceb17599fc74ea648c9daf446bd394c723cc8487bf5da
             # The image's own CMD, `./migrate-bin && exec ./server`, is kept: this
             # container is also the migration runner.
             # The complete set of variables v2.19.2 reads (checked with a grep of
