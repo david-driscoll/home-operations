@@ -53,7 +53,7 @@ spec:
               # and the Intel iGPUs have no maintained image to drive them.
               # Digest is the multi-arch index.
               repository: docker.io/athomasson2/ebook2audiobook
-              tag: v26.12.30-cpu@sha256:59d18ba9c83cd830eaa3ac117003a99abc11aadd88dc6b20d09296dbfa81a8f8
+              tag: v26.12.31-cpu@sha256:79f7905371d9e16176b372f01d635685a30d4e4e22bdddfc9495cc4416aa21ad
               pullPolicy: IfNotPresent
             # The image's ENTRYPOINT (`bash ebook2audiobook.command
             # --script_mode full_docker`) starts the Gradio UI on
