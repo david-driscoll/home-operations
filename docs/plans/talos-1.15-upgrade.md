@@ -177,6 +177,9 @@ and the etcd backup job's `talosctl` image together, which is correct. It must n
 1. The config change above is on `main`.
 2. The [pre-checks](#pre-checks) pass and someone is watching. There is no maintenance window on
    the `TalosUpgrade`, so tuppr starts within minutes of the merge.
+3. The four workers carry the two annotations and `check_ann` prints four `OK` lines (step 3 of
+   [annotated workers](../runbooks/talos-1.15-annotated-workers.md), which has the rest of the
+   merge conditions).
 
 Its checks are green today and none of them renders `talos/`, so green does not mean safe.
 
@@ -190,21 +193,34 @@ the Talos upgrade, soak and first config apply are done. Do not run `talos:upgra
 
 ### Pre-checks
 
-- Config change merged; `mise run talos:diff` shows no changes.
+- Config change merged; `mise run talos:diff` shows no changes. Every `talos:diff` and
+  `talos:genconfig` run, and every task that depends on them (`talos:validate-config`,
+  `talos:apply*`), writes all seven rendered machine configs, holding every cluster secret, into
+  `talos/clusterconfig/`. Delete them after each run, passed or failed (this keeps `talosconfig`):
+  `rm talos/clusterconfig/*.yaml`.
+- Worker schematics. The four workers run a different schematic from the one git configures. With
+  neither annotation, tuppr 0.5.18 refuses such a node and the whole plan parks in `Pending`; each
+  worker needs `tuppr.home-operations.com/factory-url` and `tuppr.home-operations.com/schematic`
+  (tested with tuppr's own code in a harness, not on the cluster). Some wrong values are not
+  refused: the old schematic is kept, or a wrong image is installed. Follow steps 0 to 2 of
+  [annotated workers](../runbooks/talos-1.15-annotated-workers.md), which has the commands and
+  `check_ann`. Four `OK` lines from `check_ann` are a merge condition. Keep the annotations on during the rollout. That file's
+  "Where this changes the upgrade plan" table is applied here; its line numbers refer to this plan
+  as it was before.
 - `mise run talos:preflight-upgrade` passes.
 - `TalosUpgrade/talos` and `KubernetesUpgrade/kubernetes` are `Completed`.
 - `talosctl -n <three control planes> etcd status` shows three members, one leader, no errors;
   `etcd alarm list` is empty. On 2026-12-31: healthy, 3.7.4, database about 330 MB of 4 GiB.
-- No VolSync sync running, and no degraded **or faulted** Longhorn volume. tuppr's own check is
-  `robustness != "degraded"`, which a faulted volume passes. This must print nothing:
+- No VolSync sync running, and no degraded **or faulted** Longhorn volume. tuppr's own check
+  refuses both (`status.robustness != "degraded" && status.robustness != "faulted"`,
+  [PR 3822](https://github.com/david-driscoll/home-operations/pull/3822)). This must print nothing:
 
   ```sh
   kubectl -n longhorn-system get volumes.longhorn.io -o json |
     jq -r '.items[] | select(.status.robustness | IN("degraded", "faulted")) | [.metadata.name, .status.robustness] | @tsv'
   ```
 
-  On 2026-12-31: 121 healthy, 219 `unknown` (detached), none degraded or faulted. Tightening the
-  tuppr check to refuse `faulted` as well is a follow-up, best merged before the upgrade.
+  On 2026-12-31: 121 healthy, 219 `unknown` (detached), none degraded or faulted.
 - Every CNPG cluster is healthy with all instances ready
   (`kubectl get clusters.postgresql.cnpg.io -A`).
 - Record the etcd WAL fsync p99 per control plane. On 2026-12-31, over one hour: milky-way 4 ms,
@@ -221,6 +237,10 @@ Take both, right before the merge. These are live actions and need David's yes.
 
 First suspend tuppr, and remove the annotation once both are taken. A restore then comes back with
 tuppr suspended, instead of tuppr acting on half-upgraded nodes.
+
+Annotate the four workers **before** this snapshot. Its `suspend=snapshot` moves the plan to
+`Pending`: that is expected, not a fault, so add no second suspend. After removing it, wait for
+`Completed` again before merging.
 
 ```sh
 kubectl annotate --field-manager=flux-client-side-apply talosupgrade talos \
@@ -240,7 +260,8 @@ and tuppr would resume by itself
    confirm the restic snapshot is listed. The last nightly run succeeded on 2026-12-31.
 
 Keep the local snapshot until the soak ends. It is the one to restore from: it needs no credential from
-the cluster.
+the cluster. Restoring a snapshot after the worker annotations have been removed brings them back,
+and they pin the schematic again: remove them again.
 
 Keep `talos/talsecret.sops.yaml` and the age key reachable without the cluster: a restore needs
 them.
@@ -276,8 +297,8 @@ restart does not guarantee it moves.
 ### Canary and checks between nodes
 
 Before every node tuppr itself requires: all selected and control-plane nodes Ready, etcd
-healthy, and our three health checks (VolSync idle, nodes Ready, no degraded Longhorn volume). It
-does not look at faulted volumes or at CNPG.
+healthy, and our three health checks (VolSync idle, nodes Ready, no degraded or faulted Longhorn
+volume). It does not look at CNPG.
 
 For the first node, add a pause:
 
@@ -292,7 +313,8 @@ For the first node, add a pause:
    (`replica-replenishment-wait-interval`) Longhorn starts full rebuilds on other nodes. A faulted
    volume is never expected.
 2. Check it:
-   - `talosctl version`: v1.15.0; `talosctl get extensions`: same list as before.
+   - `talosctl version`: v1.15.0; `talosctl get extensions`: same list as before. On an annotated
+     worker the `schematic` entry changes; the extension names stay.
    - `talosctl read /etc/cri/conf.d/cri.toml`: `version = 4`, `discard_unpacked_layers = false`.
    - `talosctl logs cri` has no `Ignoring unknown key`; `talosctl dmesg` has no i915, iSCSI or
      driver errors.
@@ -336,7 +358,8 @@ Suspend the plan (same annotation) and investigate if any of these happens:
    are down until the node returns. For any other volume, wait for its rebuild, or uncordon the
    node so it can.
 4. `talosctl rollback -n <node>` boots the previous install. If the node does not answer, pick
-   the previous boot entry on its console.
+   the previous boot entry on its console. A worker upgraded with the annotations also goes back
+   to its old schematic, auditd on, not only the old version (code read).
 5. Uncordon it once it is Ready. To keep it there while the plan resumes, annotate the Node
    `tuppr.home-operations.com/version=v1.14.8`. Once fixed, **removing that annotation alone does
    not bring the node back to 1.15**: tuppr 0.5.18 has it in `status.completedNodes`, skips it, and
@@ -349,6 +372,9 @@ Suspend the plan (same annotation) and investigate if any of these happens:
      tuppr.home-operations.com/reset=unpin
    ```
 
+   On a worker, keep the two schematic annotations while the node is pinned and when unpinning, or
+   the `reset` parks the whole plan.
+
 This works only while the node's machine config is still the 1.14 one. After the first 1.15 apply,
 put the 1.14 config back first ([below](#rollback-after-the-first-115-config-apply)).
 
@@ -357,8 +383,54 @@ then `reset` and `talos:add-node`. Never do that while another control plane is 
 
 ### Rollback: the cluster
 
-With etcd healthy and no 1.15 machine config applied yet, revert PR 3667 in git. tuppr then moves
-the nodes back to 1.14.8, one at a time. This downgrade was not tested.
+With etcd healthy and no 1.15 machine config applied yet, revert PR 3667 in git, in this order.
+tuppr then moves the nodes back to 1.14.8, one at a time. This downgrade was not tested on the
+cluster. Once a 1.15 config is applied, use the
+[config rollback](#rollback-after-the-first-115-config-apply) instead.
+
+1. Suspend the plan (the command under [Fresh etcd snapshot](#fresh-etcd-snapshot), with
+   `suspend=stop`). If it is refused because a suspend annotation with another value is there, the
+   plan is already suspended; leave it. The webhook refuses a spec change while a node is in flight
+   and accepts it once the plan shows suspended (`Pending`), **even though the upgrade Job is still
+   running**.
+2. Wait until this prints `Pending | Controller suspended via annotation ...`:
+
+   ```sh
+   kubectl get talosupgrade talos -o jsonpath='{.status.phase} | {.status.message}{"\n"}'
+   ```
+
+   tuppr writes that only at the start of a later pass, so the pass that could create a Job is
+   over. If it does not appear, do not go on. If you had unsuspended only minutes before this
+   suspend, the message can be left over from the earlier one, until the running pass writes its
+   first status: wait ten minutes (a margin, not a tuppr setting) and read it again.
+3. Then wait until `kubectl -n system-upgrade get jobs` prints `No resources found`. A finished Job
+   is deleted after 5 minutes. Do not skip step 2: an empty Job list right after the suspend proves
+   nothing, because tuppr creates the Job at the end of a pass that can spend many minutes
+   pre-pulling or draining, and a suspend set during that pass does not stop it (Neo ran it;
+   Morpheus reproduced it: no Job at the suspend, then the node cordoned and a v1.15.0 Job). Neo
+   unsuspended a reverted plan with the Job still there, in his harness: tuppr waited for v1.14.8
+   from a v1.15.0 node, after 30 minutes the plan was `Failed`, the node stayed cordoned on v1.15.0
+   and nothing else was downgraded. With the Job gone first, the revert completed normally.
+4. Merge the revert, then wait until this prints `v1.14.8`:
+
+   ```sh
+   kubectl get talosupgrade talos -o jsonpath='{.spec.talos.version}{"\n"}'
+   ```
+
+5. Unsuspend: `kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend-`.
+   **Without this no node is downgraded.**
+
+Upgraded workers come back as v1.14.8 with auditd still off. Keep the annotations on workers never
+upgraded if you will retry.
+
+If the plan did go `Failed` that way: once no Job is left, this reset clears the failure so tuppr
+checks every node again (code: `handleResetAnnotation`; Neo ran it on the stranded node in his
+harness and it worked; **not run live**). It refuses like the suspend command.
+
+```sh
+kubectl annotate --field-manager=flux-client-side-apply talosupgrade talos \
+  tuppr.home-operations.com/reset=revert
+```
 
 #### Rollback after the first 1.15 config apply
 
@@ -383,6 +455,8 @@ If the Talos CA was already rotated to ML-DSA, rotate it back with `--with-pqc=f
 
    The seven configs are in its `talos/clusterconfig/`, and they hold every cluster secret. If
    anything else under `talos/` changed since, including `talsecret.sops.yaml`, copy that in first.
+   Delete them (`rm talos/clusterconfig/*.yaml`) once step 3 is done, or if you abandon the
+   rollback.
 3. Apply them with `talosctl`, one node at a time, **workers before control planes** (a worker with
    `trustdCheckExtKeyUsage` cannot renew its certificate from a 1.14 trustd). Read the dry run
    before each:
@@ -454,6 +528,9 @@ Only when quorum cannot be regained. Not tested here. It follows
    1.14.8. Check that with `talosctl version` on all seven, not with the plan's `Completed`. Unsuspend
    `KubernetesUpgrade/kubernetes` after that.
 
+   The etcd restore is safe with annotated workers, but a worker moved back to v1.14.8 gets the
+   auditd-off schematic.
+
 ### What cannot be rolled back
 
 - Writes made after the snapshot, if etcd is restored from it.
@@ -468,7 +545,9 @@ Only when quorum cannot be regained. Not tested here. It follows
 ## The first apply after the upgrade
 
 Only when all seven nodes run 1.15.0, have soaked (suggest one week) and rollback is no longer
-wanted. `mise run talos:diff` first. Expect `EtcdCAConfig`, `EtcdMemberConfig` (control planes),
+wanted. `mise run talos:diff` first (then delete the renders, as in the
+[pre-checks](#pre-checks); the same after each apply). Expect `EtcdCAConfig`,
+`EtcdMemberConfig` (control planes),
 `DiskSMARTConfig`, `WorkloadResourceConfig`, KubePrism `readinessCheck`, and
 `trustdCheckExtKeyUsage` (workers).
 
@@ -553,7 +632,8 @@ is a question for David before the rotation.
 Prerequisites: all nodes on 1.15.0; first apply done and `talos:diff` clean; tuppr idle;
 all nodes Ready; rotation task and runbook fixed; console access; fresh etcd
 snapshot; a copy of `talsecret.sops.yaml` and of the current `talosconfig` in a private
-directory outside the repo. One rotation at a time, and nothing else changing.
+directory outside the repo. One rotation at a time, and nothing else changing. Delete the renders
+after each `talos:diff`, as in the [pre-checks](#pre-checks).
 
 "tuppr idle" means both plans are `Completed`, which is what `topf_tuppr_idle` checks. Do **not**
 suspend them: a suspended plan is `Pending`, and the check refuses it. A completed plan does nothing
@@ -644,10 +724,11 @@ never paste or attach any of it. Every step below is a live action needing David
    midway, restore the file with `git checkout` and start this step again.
 
    Commit it through a PR. Until it is on the checkout you apply from, run no `talos:apply*`.
-4. **Check the render:** `mise run talos:diff` shows no change on any node.
+4. **Check the render:** `mise run talos:diff` shows no change on any node. Then
+   `rm talos/clusterconfig/*.yaml`.
 5. **Redistribute:** `mise run talos:genconfig` mints a new `talosconfig`; hand it to each
-   holder. Confirm `tuppr-talosconfig` and `etcd-talos` were re-minted, then run the etcd backup
-   job once.
+   holder, then `rm talos/clusterconfig/*.yaml`. Confirm `tuppr-talosconfig` and `etcd-talos` were
+   re-minted, then run the etcd backup job once.
 6. **Prove the old CA is rejected.** The old `talosconfig` unchanged proves nothing: it fails
    because it no longer trusts the server. Build a test file with the **new** `ca` and the
    **old** `crt` and `key`, in the private directory:
@@ -769,7 +850,8 @@ key, dry run included.
 2. Execute with `--dry-run=false`.
 3. Write `.issuingCA.cert` and `.key` of `EtcdCAConfig`, base64-encoded, to
    `certs.etcd.crt` and `.key` with `sops set --value-stdin`.
-4. No client credential to hand out. Check `etcd status`, the defrag job and `talos:diff`.
+4. No client credential to hand out. Check `etcd status`, the defrag job and `talos:diff` (then
+   delete the renders).
 5. Old CA rejected: every node lists no `acceptedCAs` for etcd, and an etcd client certificate
    saved before the rotation fails against port 2379.
 6. Halfway: the release notes say it can be interrupted safely and started over.
