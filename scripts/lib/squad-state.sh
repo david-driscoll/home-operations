@@ -18,17 +18,17 @@ SQUAD_STATE_TRACK="refs/remotes/$SQUAD_STATE_REMOTE/squad-state"
 SQUAD_STATE_PATHS=(
   .squad/decisions.md
   .squad/decisions/inbox
+  .squad/decisions-archive.md
   ':(glob).squad/agents/*/history.md'
+  ':(glob).squad/agents/*/history-archive.md'
   .squad/memory
   .squad/identity
   .squad/rai/audit-trail.md
   .squad/fact-checker/audit-trail.md
   .squad/governance
 )
-# The rest of what can be lost with a worktree: archives and run logs.
+# The rest of what can be lost with a worktree: run logs.
 SQUAD_STATE_EXTRA_PATHS=(
-  .squad/decisions-archive.md
-  ':(glob).squad/agents/*/history-archive.md'
   .squad/log
   .squad/orchestration-log
   .squad/sessions

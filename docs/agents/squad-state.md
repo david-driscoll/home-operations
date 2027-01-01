@@ -16,7 +16,7 @@ bash 3.2.
 | Script | Does | Exit codes |
 | --- | --- | --- |
 | `squad-state-setup [url]` | Adds the `squad-state-forge` remote, strips Squad's git hook sections, runs the first sync | 0 ready, 1 not |
-| `squad-state-sync` | Makes the local branch and the forge's the same, keeping both sides' writes | 0 in sync or forge unreachable, 1 needs you |
+| `squad-state-sync` | Makes the local branch and the forge's the same, keeping both sides' writes | 0 in sync or no connection to the forge, 1 needs you |
 | `squad-state-sync --hook start` | The same for a SessionStart hook: 25 seconds at most, prints one line only when you have to act | always 0 |
 | `squad-state-collect` | Read-only: uncommitted, ignored and inbox state in every worktree | 0 none, 1 some |
 | `squad-state-export [--force]` | Rollback: writes the branch's keys back under `.squad/` | 0 written, 1 not |
@@ -29,9 +29,12 @@ What sync does and refuses:
   `SQUAD_STATE_REMOTE`), and only if every URL of it ends in
   `home-operations/squad-state.git` and none is GitHub.
 - It never prompts: SSH runs in batch mode with a 5 second connect timeout.
+- Only a failed connection (name lookup, refused, no route, timeout) counts as
+  "unreachable" and exits 0. A forge that answers and then refuses or stalls,
+  a missing repository and a broken SSH setup all exit 1.
 - Before a push, `scripts/private-domain-guard` reads every key that differs
-  from the forge's. Without the age key (or `sops` and `jq` on `PATH`) it warns
-  and pushes; `--hook start` does not show that warning.
+  from the forge's. Without the age key it warns and pushes; `--hook start` does
+  not show that warning. Without a working `sops` and `jq` it does not push.
 - It refreshes the branch's read-only copies of `team.md` and `routing.md` from
   `origin/main` as last fetched.
 
@@ -81,9 +84,13 @@ Run `scripts/squad-state-sync` by hand and read the last line.
 | `refusing` | `git remote -v`: point `squad-state-forge` at the forge repository, remove any other push URL |
 | `never synced` | Get on a network that reaches the forge, then sync. Start no Squad session before that |
 | `refused this machine's login or host key` | Fix the SSH key or accept the host key by hand |
+| `the forge could not be read` | `git ls-remote squad-state-forge` shows git's own error, and its URL. Check that the repository exists, that this machine's key may read it, and `~/.ssh/config` |
+| `refused the push or took too long` | Run it with `SQUAD_STATE_DEBUG=1`, which prints the forge's reason, and the URL. Usually this key may not write, or a server hook or branch rule says no |
+| `fetching from it failed or took too long`, `did not finish in time` | Run it again; if it repeats, `SQUAD_STATE_DEBUG=1` shows git's errors |
+| `needs sops and jq` | `mise install sops jq`, run from the checkout, then sync |
 | `matched in key: <key>` | Rewrite that key through the state tools with `<root domain>` or `<tailnet>` in place of the name, then sync |
-| `conflict git cannot settle: <key>` | Compare `git show squad-state:<key>` with `git show refs/remotes/squad-state-forge/squad-state:<key>`, write the agreed content to the local key, sync |
-| `index.json is not valid JSON` | Fix that key, sync |
+| `conflict git cannot settle: <key>` | Compare `git show squad-state:<key>` with `git show refs/remotes/squad-state-forge/squad-state:<key>`, write the agreed content to the local key, sync. A key that is on neither side is a name git made up: one side has a file where the other has a folder (the name ends in `~<commit>`), or one side renamed a folder the other added to. Move your own key so the two sides agree |
+| `memory/index.json cannot be read, or is not valid JSON` | Fix that key, sync |
 | `gave up after 10 tries` | Run it again; `SQUAD_STATE_DEBUG=1` shows git's errors, which include the URL |
 
 The guard reads the newest version of each changed key, not the commits in

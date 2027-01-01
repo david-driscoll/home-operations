@@ -135,6 +135,7 @@ function sandbox() {
     execFileSync(realGit, ["-C", repo, "show", `squad-state:${key}`], {
       encoding: "utf8",
       env,
+      maxBuffer: Infinity,
       stdio: ["pipe", "pipe", "pipe"],
     });
   const append = (repo: string, key: string, text: string) => put(repo, { [key]: read(repo, key) + text });
@@ -179,9 +180,22 @@ function sandbox() {
     for (const repo of repos) assert.equal(head(repo), head(forge));
   };
 
+  // Reach the forge through a stand-in for ssh. With a message it fails the way
+  // ssh does; without one it runs the git command here, after `delay` seconds.
+  const overSsh = (repo: string, { message, delay = 0 }: { message?: string; delay?: number } = {}) => {
+    const path = join(bin, "fake-ssh");
+    const act = message === undefined ? `sleep ${delay}\nexec sh -c "$(printf '%s' "$last" | sed 's/^git-/git /')"` : `cat >&2 <<'EOF'\n${message}\nEOF\nexit 255`;
+    executable(path, `#!/bin/sh\nfor last; do [ "$last" = -G ] && exit 1; done\n${act}\n`);
+    git(repo, "remote", "set-url", "squad-state-forge", `ssh://git@example.invalid${forge}`);
+    return { GIT_SSH_COMMAND: path };
+  };
+  const forgeHook = (body: string) => executable(join(forge, "hooks", "pre-receive"), `#!/bin/sh\n${body}\n`);
+
   return {
     root,
     tool,
+    overSsh,
+    forgeHook,
     bin,
     env,
     forge,
@@ -294,6 +308,74 @@ describe("sync", () => {
     assert.equal(s.head(s.forge), before);
   });
 
+  const bigIndex = (...edited: number[]) =>
+    `${JSON.stringify(
+      Array.from({ length: 6000 }, (_, i) => ({ id: `m${i}`, text: (edited.includes(i) ? "edited " : "") + "x".repeat(220) })),
+      null,
+      2,
+    )}\n`;
+
+  test("a memory/index.json over 1 MiB merges", () => {
+    const s = pair();
+    assert.ok(bigIndex().length > 1.3 * 1024 * 1024);
+    s.put(s.a, { "memory/index.json": bigIndex() });
+    s.ok(s.a);
+    s.ok(s.b);
+    s.put(s.a, { "memory/index.json": bigIndex(1) });
+    s.put(s.b, { "memory/index.json": bigIndex(5000) });
+    s.ok(s.a);
+    s.ok(s.b);
+    const merged = s.read(s.forge, "memory/index.json");
+    assert.ok(merged === bigIndex(1, 5000), `${JSON.parse(merged).length} entries`);
+  });
+
+  test("an index.json that exists but cannot be read stops the merge", () => {
+    const s = pair();
+    s.put(s.a, { "memory/index.json": '[{"id":"a"}]\n' });
+    s.put(s.b, { "memory/index.json": '[{"id":"b"}]\n' });
+    s.ok(s.a);
+    const before = s.head(s.forge);
+    rmSync(join(s.bin, "git"));
+    executable(join(s.bin, "git"), `#!/bin/sh\ncase "$*" in "show "*:memory/index.json | "cat-file blob "*:memory/index.json) exit 128 ;; esac\nexec "${realGit}" "$@"\n`);
+    const r = s.sync(s.b);
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, /index\.json cannot be read/);
+    assert.equal(s.head(s.forge), before);
+  });
+
+  test("an index.json only one side still has keeps the edit", () => {
+    const s = pair();
+    s.put(s.a, { "memory/index.json": null });
+    s.put(s.b, { "memory/index.json": '[{"id":"b"}]\n' });
+    s.ok(s.a);
+    s.ok(s.b);
+    assert.deepEqual(JSON.parse(s.read(s.forge, "memory/index.json")), [{ id: "b" }]);
+  });
+
+  test("a conflict on a key with a non-ASCII name stops, and loses neither side", () => {
+    const s = pair();
+    s.put(s.a, { "memory/é.json": '"from A"\n' });
+    s.put(s.b, { "memory/é.json": '"from B"\n' });
+    s.ok(s.a);
+    const r = s.sync(s.b);
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, /cannot settle.*memory\/é\.json/);
+    assert.equal(s.read(s.b, "memory/é.json"), '"from B"\n');
+    assert.equal(s.read(s.forge, "memory/é.json"), '"from A"\n');
+  });
+
+  test("a conflict git reports under a name neither side has stops the merge", () => {
+    const s = pair();
+    s.put(s.a, { "memory/x": "a file\n" });
+    s.put(s.b, { "memory/x/y.json": "a folder\n" });
+    s.ok(s.a);
+    const before = s.head(s.forge);
+    const r = s.sync(s.b);
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, /cannot settle.*memory\/x~/);
+    assert.equal(s.head(s.forge), before);
+  });
+
   test("unrelated histories: the clone wrote before its first fetch", () => {
     const s = sandbox();
     s.seed();
@@ -313,15 +395,16 @@ describe("sync", () => {
 
   test("forge unreachable, then back", () => {
     const s = pair();
-    renameSync(s.forge, `${s.forge}.down`);
+    const down = s.overSsh(s.a, { message: "ssh: connect to host example.invalid port 22: Connection refused" });
+    s.overSsh(s.b, { message: "ssh: connect to host example.invalid port 22: Connection refused" });
     s.append(s.a, "agents/tank/history.md", "offline A\n");
     s.append(s.b, "agents/tank/history.md", "offline B\n");
     for (const repo of [s.a, s.b]) {
-      const r = s.sync(repo);
+      const r = s.sync(repo, down);
       assert.equal(r.code, 0, r.all);
       assert.match(r.err, /kept locally/);
+      s.git(repo, "remote", "set-url", "squad-state-forge", s.forge);
     }
-    renameSync(`${s.forge}.down`, s.forge);
     s.ok(s.a);
     s.ok(s.b);
     s.ok(s.a);
@@ -333,10 +416,95 @@ describe("sync", () => {
   test("unreachable and never synced needs a person, with or without local writes", () => {
     const s = sandbox();
     const c = s.clone("C", { synced: false });
-    rmSync(s.forge, { recursive: true });
-    assert.equal(s.sync(c).code, 1);
-    s.put(c, { "decisions.md": "early\n" });
-    assert.equal(s.sync(c).code, 1);
+    const down = s.overSsh(c, { message: "ssh: Could not resolve hostname example.invalid: Name or service not known" });
+    for (const write of [false, true]) {
+      if (write) s.put(c, { "decisions.md": "early\n" });
+      const r = s.sync(c, down);
+      assert.equal(r.code, 1, r.all);
+      assert.match(r.err, /never synced/);
+    }
+  });
+
+  const GIT_TAIL = "fatal: Could not read from remote repository.";
+  test("only a failed connection is unreachable: exit 0, and a silent hook", () => {
+    const s = pair();
+    for (const message of [
+      "ssh: Could not resolve hostname example.invalid: nodename nor servname provided, or not known",
+      "ssh: connect to host example.invalid port 22: Connection refused",
+      "ssh: connect to host example.invalid port 22: No route to host",
+      "ssh: connect to host example.invalid port 22: Network is unreachable",
+      "ssh: connect to host example.invalid port 22: Connection timed out",
+      "ssh: connect to host example.invalid port 22: Operation timed out",
+      "Connection timed out during banner exchange",
+      "fatal: unable to access 'https://example.invalid/x/': Could not resolve host: example.invalid",
+      "fatal: unable to access 'https://example.invalid/x/': Failed to connect to example.invalid port 443 after 2 ms: Could not connect to server",
+    ]) {
+      const env = s.overSsh(s.a, { message: `${message}\n${GIT_TAIL}` });
+      const r = s.sync(s.a, env);
+      assert.equal(r.code, 0, message + r.all);
+      assert.match(r.err, /unreachable/);
+      assert.equal(s.hook(s.a, env).all, "", message);
+    }
+  });
+
+  test("any other failure to read the forge needs a person, and shows in the hook", () => {
+    const s = pair();
+    const refused = (what: string, env: Record<string, string>) => {
+      const r = s.sync(s.a, env);
+      assert.equal(r.code, 1, what + r.all);
+      assert.doesNotMatch(r.all, /example\.invalid/);
+      const h = s.hook(s.a, env);
+      assert.equal(h.code, 0, what);
+      assert.match(h.out, /^squad-state: a person is needed: .*\n$/, what);
+      assert.doesNotMatch(h.all, /example\.invalid/);
+    };
+    for (const message of [
+      "Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures",
+      "/home/x/.ssh/config: line 3: Bad configuration option: hosst",
+      "remote: Not found.",
+      "remote: ssh: connect to host db port 22: Connection refused", // the forge's words, not ssh's
+    ]) {
+      refused(message, s.overSsh(s.a, { message: `${message}\n${GIT_TAIL}` }));
+    }
+    const env = s.overSsh(s.a);
+    renameSync(s.forge, `${s.forge}.gone`);
+    refused("no such repository", env);
+  });
+
+  test("a local fetch failure needs a person", () => {
+    const s = pair();
+    s.append(s.b, "decisions.md", "from B\n");
+    s.ok(s.b);
+    rmSync(join(s.bin, "git"));
+    executable(join(s.bin, "git"), `#!/bin/sh\n[ "$1" = fetch ] && { echo 'fatal: write error: No space left on device' >&2; exit 128; }\nexec "${realGit}" "$@"\n`);
+    const r = s.sync(s.a);
+    assert.equal(r.code, 1, r.all);
+    assert.match(s.hook(s.a).out, /a person is needed: .*fetching from it failed/);
+  });
+
+  test("a push the forge always refuses stops at once, and shows in the hook", () => {
+    const s = pair();
+    const tries = join(s.root, "tries");
+    s.forgeHook(`echo x >>"${tries}"\nexit 1`);
+    s.append(s.a, "decisions.md", "x\n");
+    const h = s.hook(s.a, s.overSsh(s.a, { delay: 1 }));
+    assert.equal(h.code, 0, h.all);
+    assert.match(h.out, /^squad-state: a person is needed: .*refused the push.*\n$/);
+    assert.equal(readFileSync(tries, "utf8"), "x\n", "pushed once");
+    const r = s.sync(s.a, s.overSsh(s.a));
+    assert.equal(r.code, 1, r.all);
+    assert.match(s.read(s.a, "decisions.md"), /x/);
+  });
+
+  test("running out of time after the forge has answered is not unreachable", () => {
+    const s = pair();
+    s.forgeHook("sleep 60");
+    s.append(s.a, "decisions.md", "x\n");
+    const h = s.hook(s.a, { SQUAD_STATE_HOOK_LIMIT: "10" });
+    assert.equal(h.code, 0, h.all);
+    assert.match(h.out, /^squad-state: a person is needed: the forge answered.*\n$/);
+    const r = s.sync(s.a, { SQUAD_STATE_TIMEOUT: "3" });
+    assert.equal(r.code, 1, r.all);
   });
 
   test("a refused login needs a person", () => {
@@ -462,13 +630,37 @@ describe("guard", () => {
     assert.match(s.read(s.a, "decisions.md"), /hidden-net/);
   });
 
+  const NO_NAMES = { PRIVATE_DOMAIN_ROOT: "", PRIVATE_DOMAIN_TAILNET: "" };
+  // sops and jq that run, with no key to decrypt with.
+  const guardTools = (bin: string) => {
+    executable(join(bin, "sops"), '#!/bin/sh\n[ "$1" = --help ] || exit 128\n');
+    executable(join(bin, "jq"), "#!/bin/sh\nexit 0\n");
+  };
+  const BROKEN = "#!/bin/sh\necho 'No version is set for shim' >&2\nexit 1\n";
+  for (const [what, arrange] of [
+    ["sops is not on PATH", (bin: string) => rmSync(join(bin, "sops"))],
+    ["sops does not start", (bin: string) => executable(join(bin, "sops"), BROKEN)],
+    ["jq does not start", (bin: string) => executable(join(bin, "jq"), BROKEN)],
+  ] as const) {
+    test(`${what}: nothing is pushed`, () => {
+      const s = pair();
+      const before = s.head(s.forge);
+      guardTools(s.bin);
+      arrange(s.bin);
+      s.append(s.a, "decisions.md", "anything\n");
+      const r = s.sync(s.a, NO_NAMES);
+      assert.equal(r.code, 1, r.all);
+      assert.match(r.err, /needs sops and jq/);
+      assert.match(s.hook(s.a, NO_NAMES).out, /^squad-state: a person is needed: not pushed.*needs sops and jq.*\n$/);
+      assert.equal(s.head(s.forge), before);
+    });
+  }
+
   test("without an age key it warns and pushes", () => {
     const s = pair();
+    guardTools(s.bin);
     s.append(s.a, "decisions.md", "anything\n");
-    const r = s.sync(s.a, {
-      PRIVATE_DOMAIN_ROOT: "",
-      PRIVATE_DOMAIN_TAILNET: "",
-    });
+    const r = s.sync(s.a, NO_NAMES);
     assert.equal(r.code, 0, r.all);
     assert.match(r.err, /WARNING.*guard could not run/);
     s.converged(s.a);
@@ -554,6 +746,10 @@ describe("--hook start", () => {
     writeFileSync(join(s.a, ".squad/decisions.md"), "only on disk\n");
     writeFileSync(join(s.a, ".squad/decisions/inbox/x.md"), "ignored\n");
     assert.match(oneLine(s.hook(s.a)), /2 state file\(s\)/);
+    // The archives are state too.
+    writeFileSync(join(s.a, ".squad/decisions-archive.md"), "only on disk\n");
+    writeFileSync(join(s.a, ".squad/agents/tank/history-archive.md"), "only on disk\n");
+    assert.match(oneLine(s.hook(s.a)), /4 state file\(s\)/);
   });
 });
 
@@ -705,7 +901,9 @@ exit ${exit}
     for (const path of [
       ".squad/decisions.md",
       ".squad/decisions/inbox/a.md",
+      ".squad/decisions-archive.md",
       ".squad/agents/tank/history.md",
+      ".squad/agents/tank/history-archive.md",
       ".squad/memory/index.json",
       ".squad/identity/now.md",
       ".squad/rai/audit-trail.md",
