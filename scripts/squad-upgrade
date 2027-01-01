@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+#
+# squad-upgrade [args for `squad upgrade`]: the only allowed way to run it.
+#
+# `squad upgrade` installs git hooks that push state to whatever remote a push
+# goes to (here, public GitHub), and adds workflows and skills the repository
+# does not want. This refuses a dirty tree, runs the upgrade, strips the hooks,
+# deletes the NEW files it added under .github/workflows/, .github/skills/ and
+# .squad/casting-*.json, and leaves changes to tracked files for review.
+#
+# SQUAD_CLI overrides which `squad` is run.
+# Exit codes: 0 upgraded and cleaned up, 1 not.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/squad-state.sh
+source "$here/lib/squad-state.sh"
+say() { echo "squad-upgrade: $*" >&2; }
+
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || { say "not inside a git checkout"; exit 1; }
+cd "$top"
+cli="${SQUAD_CLI:-squad}"
+command -v "$cli" >/dev/null 2>&1 || { say "no squad CLI on PATH"; exit 1; }
+dirty="$(git status --porcelain)"
+[[ -z "$dirty" ]] || { say "the tree is not clean; commit or remove these first:"; echo "$dirty" >&2; exit 1; }
+
+NEW_PATHS=(.github/workflows .github/skills ':(glob).squad/casting-*.json')
+# Without --exclude-standard, so ignored files are listed too.
+untracked() { git -c core.quotePath=false ls-files --others -- "${NEW_PATHS[@]}" | LC_ALL=C sort; }
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/squad-upgrade.XXXXXX")"
+untracked >"$work/before"
+
+# The cleanup runs even if the upgrade fails halfway or is interrupted.
+cleanup() {
+  local rc=$? path
+  squad_strip_hooks || rc=1
+  untracked >"$work/after"
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    rm -f -- "$path"
+    rmdir -p -- "$(dirname "$path")" 2>/dev/null || true
+    say "deleted $path"
+  done < <(LC_ALL=C comm -13 "$work/before" "$work/after")
+  rm -rf "$work"
+  if [[ -n "$(git status --porcelain)" ]]; then
+    say "review these changes before committing:"
+    git status --short >&2
+  fi
+  ((rc == 0)) || { say "the upgrade did not finish cleanly (exit $rc)"; exit 1; }
+}
+trap cleanup EXIT
+
+# SQUAD_SYNC_ACTIVE keeps any Squad hook already installed from firing.
+SQUAD_SYNC_ACTIVE=1 "$cli" upgrade "$@"

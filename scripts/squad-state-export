@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+#
+# squad-state-export [--force]: rollback helper. Writes every key of the local
+# squad-state branch back under .squad/ in this checkout. Changes nothing else:
+# not config.json, not .gitignore, not the branch. Sync first.
+#
+# It stops, writing nothing, if a file it would overwrite holds different
+# content that is not committed; --force overwrites those too.
+#
+# Exit codes: 0 written, 1 not written.
+set -euo pipefail
+
+trap 'rc=$?; ((rc <= 1)) || exit 1' EXIT
+say() { echo "squad-state-export: $*" >&2; }
+
+force=""
+case "$*" in
+  "") ;;
+  --force) force=1 ;;
+  *) say "usage: squad-state-export [--force]"; exit 1 ;;
+esac
+
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || { say "not inside a git checkout"; exit 1; }
+cd "$top"
+git rev-parse -q --verify refs/heads/squad-state >/dev/null || { say "this clone has no squad-state branch"; exit 1; }
+
+# Not state: the branch's own merge rules and the read-only copies of main's files.
+keys="$(git -c core.quotePath=false ls-tree -r --name-only refs/heads/squad-state | grep -vxE '\.gitattributes|README\.md|team\.md|routing\.md' || true)"
+
+blocked=0
+while IFS= read -r key; do
+  [[ -n "$key" ]] || continue
+  file=".squad/$key"
+  [[ -z "$force" && -e "$file" ]] || continue
+  [[ "$(git hash-object --no-filters "$file")" != "$(git rev-parse "refs/heads/squad-state:$key")" ]] || continue
+  if [[ -n "$(git status --porcelain --ignored --untracked-files=all -- "$file")" ]]; then
+    say "would overwrite uncommitted changes in $file"
+    blocked=1
+  fi
+done <<<"$keys"
+((blocked == 0)) || { say "nothing written; save those files, or run again with --force"; exit 1; }
+
+n=0
+while IFS= read -r key; do
+  [[ -n "$key" ]] || continue
+  mkdir -p ".squad/$(dirname "$key")"
+  git cat-file blob "refs/heads/squad-state:$key" >".squad/$key"
+  n=$((n + 1))
+done <<<"$keys"
+say "wrote $n file(s) under .squad/"

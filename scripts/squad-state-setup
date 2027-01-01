@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#
+# squad-state-setup [url]: get this clone ready to share Squad state. Adds the
+# forge remote, removes Squad's git hook sections, runs the first sync.
+# Safe to run again. See docs/agents/squad-state.md.
+#
+# Without a url, and with no remote yet, the SSH URL is built from
+# scripts/private-name ROOT_DOMAIN. The URL is never printed.
+#
+# Exit codes: 0 ready, 1 not ready.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/squad-state.sh
+source "$here/lib/squad-state.sh"
+trap 'rc=$?; ((rc <= 1)) || exit 1' EXIT
+
+say() { echo "squad-state-setup: $*" >&2; }
+
+(($# <= 1)) || { say "usage: squad-state-setup [url]"; exit 1; }
+msg="$(squad_require_tools)" || { say "$msg"; exit 1; }
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || { say "not inside a git checkout"; exit 1; }
+cd "$top"
+
+url="${1:-}"
+if [[ -z "$url" ]] && ! git remote get-url "$SQUAD_STATE_REMOTE" >/dev/null 2>&1; then
+  root=""
+  [[ -f "$here/private-name" ]] && root="$(bash "$here/private-name" ROOT_DOMAIN)"
+  [[ -n "$root" ]] || { say "the root domain cannot be read here; pass the repository's URL: squad-state-setup <url>"; exit 1; }
+  url="ssh://git@git.$root/home-operations/squad-state.git"
+fi
+
+if [[ -n "$url" ]]; then
+  squad_url_ok "$url" || { say "refusing that URL: it is GitHub, or its path does not end in home-operations/squad-state.git"; exit 1; }
+  if git remote get-url "$SQUAD_STATE_REMOTE" >/dev/null 2>&1; then
+    git config --unset-all "remote.$SQUAD_STATE_REMOTE.pushurl" || true
+    git remote set-url "$SQUAD_STATE_REMOTE" "$url" >/dev/null 2>&1 || { say "could not set the remote's URL"; exit 1; }
+  else
+    git remote add "$SQUAD_STATE_REMOTE" "$url" >/dev/null 2>&1 || { say "could not add the remote"; exit 1; }
+    git config "remote.$SQUAD_STATE_REMOTE.tagOpt" --no-tags
+  fi
+fi
+
+squad_strip_hooks
+
+bash "$here/squad-state-sync" || { say "not ready: fix the above and run this again"; exit 1; }
+git rev-parse -q --verify "$SQUAD_STATE_TRACK" >/dev/null || { say "not ready: this clone has never synced with the forge"; exit 1; }
+say "ready"
