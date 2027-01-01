@@ -1,5 +1,12 @@
 # Talos 1.15.0 upgrade, then the PKI key types
 
+> **On hold since 2027-01-01, by David's decision. Do not merge PR 3667, and do not annotate nodes.**
+> The reason is [talos 15431](https://github.com/siderolabs/talos/issues/15431), open on 2027-01-01
+> with no reply: "ext-iscsid becomes unresponsive and unkillable under iSCSI load". One reporter saw
+> it on Talos 1.15.0 with `iscsi-tools` v0.2.0 and Longhorn 1.13.1, on 3 of 4 workers, while volumes
+> reattached after all workers were rebooted. We have not reproduced it, and do not know whether
+> 1.14 does the same. Review this when the next Talos version releases.
+
 Written 2026-12-31. Cluster: equestria, seven nodes, Talos v1.14.8, Kubernetes v1.37.4.
 This is a plan. Nothing in it has been applied, upgraded or rotated.
 
@@ -194,19 +201,21 @@ the Talos upgrade, soak and first config apply are done. Do not run `talos:upgra
 ### Pre-checks
 
 - Config change merged; `mise run talos:diff` shows no changes. Every `talos:diff` and
-  `talos:genconfig` run, and every task that depends on them (`talos:validate-config`,
-  `talos:apply*`), writes all seven rendered machine configs, holding every cluster secret, into
-  `talos/clusterconfig/`. Delete them after each run, passed or failed (this keeps `talosconfig`):
-  `rm talos/clusterconfig/*.yaml`.
+  `talos:genconfig` run, and every task that depends on them, directly or through another task,
+  writes all seven rendered machine configs, holding every cluster secret, into
+  `talos/clusterconfig/`. Besides those two, these are `talos:validate-config`, `talos:reboot`,
+  `talos:add-node`, `talos:apply`, `talos:apply-node`, `talos:rotate-ca`, `talos:upgrade`,
+  `talos:upgrade-k8s`, `talos:upgrade-k8s-to` and `talos:upgrade-node`. Delete the renders after
+  each run, passed or failed (this keeps `talosconfig`): `rm talos/clusterconfig/*.yaml`.
 - Worker schematics. The four workers run a different schematic from the one git configures. With
   neither annotation, tuppr 0.5.18 refuses such a node and the whole plan parks in `Pending`; each
   worker needs `tuppr.home-operations.com/factory-url` and `tuppr.home-operations.com/schematic`
   (tested with tuppr's own code in a harness, not on the cluster). Some wrong values are not
   refused: the old schematic is kept, or a wrong image is installed. Follow steps 0 to 2 of
   [annotated workers](../runbooks/talos-1.15-annotated-workers.md), which has the commands and
-  `check_ann`. Four `OK` lines from `check_ann` are a merge condition. Keep the annotations on during the rollout. That file's
-  "Where this changes the upgrade plan" table is applied here; its line numbers refer to this plan
-  as it was before.
+  `check_ann`. Four `OK` lines from `check_ann` are a merge condition. Keep the annotations on
+  during the rollout. That file's "Where this changes the upgrade plan" table is applied here; its
+  line numbers refer to this plan as it was before.
 - `mise run talos:preflight-upgrade` passes.
 - `TalosUpgrade/talos` and `KubernetesUpgrade/kubernetes` are `Completed`.
 - `talosctl -n <three control planes> etcd status` shows three members, one leader, no errors;
@@ -227,7 +236,9 @@ the Talos upgrade, soak and first config apply are done. Do not run `talos:upgra
   othalla 29 ms, pegasus 28 ms. The worst 5-minute p99 in 20 hours: 7, 104 and 110 ms.
 - Installer images exist. On 2026-12-31 `factory.talos.dev` served the v1.15.0 manifest for every
   node's schematic.
-- Check <https://github.com/siderolabs/talos/releases> for a 1.15.x and read open 1.15 bugs.
+- Check <https://github.com/siderolabs/talos/releases> for a 1.15.x and read open 1.15 bugs,
+  starting with [talos 15431](https://github.com/siderolabs/talos/issues/15431) (the reason for the
+  hold at the top).
 - Console access to the Proxmox VMs and physical access to the other nodes.
 - Start outside 01:00-07:00 Eastern, when the downscaler has apps at zero.
 
@@ -406,8 +417,9 @@ cluster. Once a 1.15 config is applied, use the
 3. Then wait until `kubectl -n system-upgrade get jobs` prints `No resources found`. A finished Job
    is deleted after 5 minutes. Do not skip step 2: an empty Job list right after the suspend proves
    nothing, because tuppr creates the Job at the end of a pass that can spend many minutes
-   pre-pulling or draining, and a suspend set during that pass does not stop it (Neo ran it;
-   Morpheus reproduced it: no Job at the suspend, then the node cordoned and a v1.15.0 Job). Neo
+   pre-pulling or draining, and a suspend set during that pass does not stop it (Neo ran it and
+   Morpheus reproduced it, both in a harness of tuppr 0.5.18's reconciler with a simulated Talos
+   API, not on the cluster: no Job at the suspend, then the node cordoned and a v1.15.0 Job). Neo
    unsuspended a reverted plan with the Job still there, in his harness: tuppr waited for v1.14.8
    from a v1.15.0 node, after 30 minutes the plan was `Failed`, the node stayed cordoned on v1.15.0
    and nothing else was downgraded. With the Job gone first, the revert completed normally.
@@ -441,7 +453,11 @@ cannot read.
 
 If the Talos CA was already rotated to ML-DSA, rotate it back with `--with-pqc=false` first.
 
-1. Suspend tuppr with the annotation. It ignores the merge in step 4 until step 5.
+1. Suspend tuppr and wait, as in steps 1 to 3 of [Rollback: the cluster](#rollback-the-cluster):
+   suspend, wait for the plan's `Controller suspended via annotation` message, then wait for no
+   Jobs. All seven nodes run 1.15.0 and have soaked by now, so no upgrade Job should be in flight.
+   The waits were run in Neo's harness for the cluster revert only, not for this section. tuppr
+   ignores the merge in step 4 until step 5.
 2. Render the 1.14 config offline. Use a worktree at the commit just before the PR 3667 merge: it
    has `talosVersion: v1.14.8`, the 1.14 branch of the etcd template and the 1.14.8 `talosctl`.
 
@@ -468,9 +484,15 @@ If the Talos CA was already rotated to ML-DSA, rotate it back with `--with-pqc=f
 
    The dry run should show only the [1.15 documents](#the-first-apply-after-the-upgrade) going
    away. Check etcd after each control plane; it restarts.
-4. When all seven are done, merge the revert of PR 3667.
-5. Remove the annotation. tuppr downgrades the nodes. For a single node, use the one-node rollback
-   instead of steps 4 and 5, and keep tuppr suspended until it is resolved.
+4. When all seven are done, merge the revert of PR 3667, then wait until this prints `v1.14.8`:
+
+   ```sh
+   kubectl get talosupgrade talos -o jsonpath='{.spec.talos.version}{"\n"}'
+   ```
+
+5. Unsuspend: `kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend-`. tuppr
+   downgrades the nodes. For a single node, use the one-node rollback instead of steps 4 and 5, and
+   keep tuppr suspended until it is resolved.
 6. Delete the worktree.
 
 What was tested, on 2026-12-31: the offline 1.14.8 render of all seven nodes validates with the

@@ -1,3 +1,14 @@
+> **On hold since 2027-01-01, by David's decision. Do not run this procedure: do not annotate nodes,
+> and do not merge PR 3667.** The reason is
+> [talos 15431](https://github.com/siderolabs/talos/issues/15431) (open on 2027-01-01, no reply):
+> "ext-iscsid becomes unresponsive and unkillable under iSCSI load", reported once on Talos 1.15.0.
+> We have not reproduced it. Review when the next Talos version releases; see the
+> [upgrade plan](../plans/talos-1.15-upgrade.md).
+>
+> **The approval below covers only Talos v1.15.0 installer images, tuppr 0.5.18 and the `talos/`
+> tree at `a59cefdda`.** Before use with any other Talos version, tuppr version, schematic or
+> `talos/` change, verify it again and have it reviewed again.
+
 Approved by Neo. David runs each command himself; follow the order here and the stop conditions below and in docs/plans/talos-1.15-upgrade.md.
 
 **Result: option B works as described, and annotating does not trigger a reinstall while the plan is Completed on v1.14.8.** This is verified with tuppr 0.5.18's own code against the real worker inputs; no step of this procedure that changes the cluster has been run on it. Neo rejected the first version (Tank's), Trinity's revision and Morpheus's revision, and approved Oracle's.
