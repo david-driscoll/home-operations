@@ -1,9 +1,9 @@
 #!/usr/bin/env -S dotnet run
 #:sdk Microsoft.NET.Sdk.Web
 #:package System.Text.Json@11.0.1
-#:package ZiggyCreatures.FusionCache@2.10.0
+#:package ZiggyCreatures.FusionCache@2.11.0
 #:package Microsoft.Extensions.Caching.Postgres@1.2.3
-#:package ZiggyCreatures.FusionCache.Serialization.SystemTextJson@2.10.0
+#:package ZiggyCreatures.FusionCache.Serialization.SystemTextJson@2.11.0
 #:package TMDbLib@4.0.0
 #:package Npgsql@11.0.0
 #:property JsonSerializerIsReflectionEnabledByDefault=true
