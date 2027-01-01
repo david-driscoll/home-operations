@@ -107,7 +107,8 @@ api.AddEndpointFilter(async (ctx, next) =>
 {
   ctx.HttpContext.Response.Headers.CacheControl = "no-store";
   try { return await next(ctx); }
-  catch (HttpRequestException e)
+  // TaskCanceledException is HttpClient's timeout: nothing here cancels on its own.
+  catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
   {
     ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>().LogError(e, "upstream call failed");
     return Results.Problem("Jellyfin or Maintainerr did not answer. Try again in a minute.", statusCode: 502);
@@ -136,44 +137,12 @@ api.MapGet("/item/{id}", async (string id, HttpContext ctx, LeavingSoon ls) =>
   return item is null ? Results.NotFound() : Results.Ok(item);
 });
 
-api.MapPost("/item/{id}/save", async (string id, HttpContext ctx, LeavingSoon ls) =>
-{
-  if (!Ids.IsItemId(id)) return Results.NotFound();
-  var me = await ls.Caller(ctx);
-  if (me is null) return NotLinked(ctx);
-  // Only what is actually leaving: this is not a general playlist button.
-  if (!await ls.IsLeaving(id)) return Results.NotFound();
-  await ls.Save(me, id);
-  return Results.NoContent();
-});
-
-api.MapDelete("/item/{id}/save", async (string id, HttpContext ctx, LeavingSoon ls) =>
-{
-  if (!Ids.IsItemId(id)) return Results.NotFound();
-  var me = await ls.Caller(ctx);
-  if (me is null) return NotLinked(ctx);
-  await ls.Unsave(me, id);
-  return Results.NoContent();
-});
-
-api.MapPost("/item/{id}/ignore", async (string id, HttpContext ctx, LeavingSoon ls) =>
-{
-  if (!Ids.IsItemId(id)) return Results.NotFound();
-  var me = await ls.Caller(ctx);
-  if (me is null) return NotLinked(ctx);
-  if (!await ls.IsLeaving(id)) return Results.NotFound();
-  await ls.Ignore(me, id);
-  return Results.NoContent();
-});
-
-api.MapDelete("/item/{id}/ignore", async (string id, HttpContext ctx, LeavingSoon ls) =>
-{
-  if (!Ids.IsItemId(id)) return Results.NotFound();
-  var me = await ls.Caller(ctx);
-  if (me is null) return NotLinked(ctx);
-  await ls.Unignore(me, id);
-  return Results.NoContent();
-});
+// Saving and ignoring take only what is actually leaving: these are not general
+// playlist buttons. Undoing takes anything.
+api.MapPost("/item/{id}/save", (string id, HttpContext ctx, LeavingSoon ls) => Write(id, ctx, ls, ls.Save, mustBeLeaving: true));
+api.MapDelete("/item/{id}/save", (string id, HttpContext ctx, LeavingSoon ls) => Write(id, ctx, ls, ls.Unsave, mustBeLeaving: false));
+api.MapPost("/item/{id}/ignore", (string id, HttpContext ctx, LeavingSoon ls) => Write(id, ctx, ls, ls.Ignore, mustBeLeaving: true));
+api.MapDelete("/item/{id}/ignore", (string id, HttpContext ctx, LeavingSoon ls) => Write(id, ctx, ls, ls.Unignore, mustBeLeaving: false));
 
 api.MapGet("/picks", async (HttpContext ctx, LeavingSoon ls) =>
 {
@@ -188,13 +157,35 @@ app.MapGet("/img/{id}/{type}", async (string id, string type, int? w, HttpContex
 {
   if (!Ids.IsItemId(id) || !Ids.ImageTypes.Contains(type)) return Results.NotFound();
   var width = Math.Clamp(w ?? 600, 80, 1920);
-  var upstream = await jf.Image(id, type, width, ctx.RequestAborted);
+  (Stream Body, string ContentType)? upstream;
+  try { upstream = await jf.Image(id, type, width, ctx.RequestAborted); }
+  catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException { InnerException: TimeoutException })
+  {
+    return Results.StatusCode(StatusCodes.Status504GatewayTimeout);
+  }
   if (upstream is null) return Results.NotFound();
   ctx.Response.Headers.CacheControl = "private, max-age=86400";
   return Results.Stream(upstream.Value.Body, upstream.Value.ContentType);
 });
 
 app.Run();
+
+// Every write comes through here, and counts as received before its first await:
+// the lists it checks can take many seconds to load, and a read must see it then too.
+static async Task<IResult> Write(string id, HttpContext ctx, LeavingSoon ls, Func<JellyfinUser, string, Task> change, bool mustBeLeaving)
+{
+  if (!Ids.IsItemId(id)) return Results.NotFound();
+  Task written;
+  using (LeavingSoon.Arrive())
+  {
+    var me = await ls.Caller(ctx);
+    if (me is null) return NotLinked(ctx);
+    if (mustBeLeaving && !await ls.IsLeaving(id)) return Results.NotFound();
+    written = change(me, id); // in its Lane from here on
+  }
+  await written;
+  return Results.NoContent();
+}
 
 static IResult NotLinked(HttpContext ctx) => Results.Json(new
 {
@@ -271,6 +262,9 @@ sealed class Cache
   readonly ConcurrentDictionary<string, (DateTimeOffset At, object Value)> _values = new();
   readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
 
+  readonly Dictionary<string, int> _drops = [];
+  int Drops(string key) { lock (_drops) return _drops.GetValueOrDefault(key); }
+
   public async Task<T> Get<T>(string key, TimeSpan ttl, Func<Task<T>> load)
   {
     if (_values.TryGetValue(key, out var hit) && DateTimeOffset.UtcNow - hit.At < ttl) return (T)hit.Value;
@@ -279,14 +273,75 @@ sealed class Cache
     try
     {
       if (_values.TryGetValue(key, out hit) && DateTimeOffset.UtcNow - hit.At < ttl) return (T)hit.Value;
+      var drops = Drops(key);
       var value = await load();
-      _values[key] = (DateTimeOffset.UtcNow, value!);
+      // A load that a Drop overtook may predate the write: hand it back, do not keep it.
+      lock (_drops) if (_drops.GetValueOrDefault(key) == drops) _values[key] = (DateTimeOffset.UtcNow, value!);
       return value;
     }
     finally { gate.Release(); }
   }
 
-  public void Drop(string key) => _values.TryRemove(key, out _);
+  public void Drop(string key)
+  {
+    lock (_drops) { _drops[key] = _drops.GetValueOrDefault(key) + 1; _values.TryRemove(key, out _); }
+  }
+}
+
+/// One playlist's writes, applied in the order they arrived. Whatever queued up
+/// while Jellyfin was busy goes in one call: a write costs seconds (it reads the
+/// whole playlist), a swipe does not, and one at a time they fell minutes behind.
+sealed class Lane
+{
+  const int MaxBatch = 40; // ids go in the query string
+  sealed record Op(string Id, bool Add, Func<bool, string[], Task<Dictionary<string, Exception>>> Apply, TaskCompletionSource Done);
+
+  readonly List<Op> _waiting = [];
+  Task _last = Task.CompletedTask;
+  bool _running;
+
+  /// Finishes when everything queued so far has.
+  public Task Queued { get { lock (_waiting) return _last; } }
+
+  /// Completes once this title's change is in Jellyfin, and fails if it is not.
+  /// `apply` answers with the titles that failed; it throws if it cannot tell.
+  public Task Run(string id, bool add, Func<bool, string[], Task<Dictionary<string, Exception>>> apply)
+  {
+    var op = new Op(id, add, apply, new(TaskCreationOptions.RunContinuationsAsynchronously));
+    lock (_waiting)
+    {
+      _waiting.Add(op);
+      _last = op.Done.Task;
+      if (!_running) { _running = true; _ = Task.Run(Drain); }
+    }
+    return op.Done.Task;
+  }
+
+  async Task Drain()
+  {
+    while (true)
+    {
+      List<Op> batch;
+      lock (_waiting)
+      {
+        if (_waiting.Count == 0) { _running = false; return; }
+        var n = 1;
+        while (n < _waiting.Count && n < MaxBatch && _waiting[n].Add == _waiting[0].Add) n++;
+        batch = _waiting.GetRange(0, n);
+        _waiting.RemoveRange(0, n);
+      }
+      try
+      {
+        var failed = await batch[0].Apply(batch[0].Add, batch.Select(o => o.Id).Distinct().ToArray());
+        foreach (var op in batch)
+          if (failed.TryGetValue(op.Id, out var why)) op.Done.SetException(why); else op.Done.SetResult();
+      }
+      catch (Exception e)
+      {
+        foreach (var op in batch) op.Done.SetException(e);
+      }
+    }
+  }
 }
 
 sealed class Maintainerr(HttpClient http)
@@ -383,10 +438,10 @@ sealed class Jellyfin(HttpClient http)
     return match is null ? null : Ids.Norm((string?)match["Id"]);
   }
 
-  /// A private playlist owned by the user, seeded with one item.
-  public async Task<string> CreatePlaylist(string userId, string name, string firstItemId)
+  /// A private playlist owned by the user, seeded with its first items.
+  public async Task<string> CreatePlaylist(string userId, string name, string[] itemIds)
   {
-    var res = await http.PostAsJsonAsync("Playlists", new { Name = name, Ids = new[] { firstItemId }, UserId = userId, IsPublic = false });
+    var res = await http.PostAsJsonAsync("Playlists", new { Name = name, Ids = itemIds, UserId = userId, IsPublic = false });
     res.EnsureSuccessStatusCode();
     var body = await res.Content.ReadFromJsonAsync<JsonObject>();
     return Ids.Norm((string?)body?["Id"]);
@@ -408,11 +463,11 @@ sealed class Jellyfin(HttpClient http)
   /// Retried, because Jellyfin answers 500 (duplicate key) when an add lands
   /// while it is still refreshing the playlist, as it does right after creating
   /// one. Adding twice is harmless: Jellyfin skips titles already in it.
-  public async Task AddToPlaylist(string userId, string playlistId, string itemId)
+  public async Task AddToPlaylist(string userId, string playlistId, string[] itemIds)
   {
     for (var attempt = 1; ; attempt++)
     {
-      using var res = await http.PostAsync($"Playlists/{playlistId}/Items?ids={itemId}&userId={userId}", null);
+      using var res = await http.PostAsync($"Playlists/{playlistId}/Items?ids={string.Join(',', itemIds)}&userId={userId}", null);
       if ((int)res.StatusCode < 500 || attempt == 4) { res.EnsureSuccessStatusCode(); return; }
       await Task.Delay(TimeSpan.FromSeconds(attempt));
     }
@@ -486,36 +541,102 @@ sealed class LeavingSoon(AppConfig config, Jellyfin jf, Maintainerr mt, Cache ca
     cache.Drop($"{kind}:all");
   }
 
-  /// One write at a time per playlist: two quick first adds would each find no
-  /// playlist and create one.
-  static readonly ConcurrentDictionary<string, SemaphoreSlim> Writes = new();
+  /// One queue per playlist: two quick first adds would each find no playlist
+  /// and create one.
+  static readonly ConcurrentDictionary<string, Lane> Lanes = new();
 
-  async Task Write(string kind, JellyfinUser me, Func<Task> change)
+  Task Change(string kind, string playlistName, JellyfinUser me, string id, bool add) =>
+    Lanes.GetOrAdd($"{kind}:{me.Id}", _ => new Lane())
+      .Run(id, add, (adding, ids) => Apply(kind, playlistName, me, adding, ids));
+
+  /// Returns the titles that did not change. Throws when that is unknown.
+  async Task<Dictionary<string, Exception>> Apply(string kind, string playlistName, JellyfinUser me, bool add, string[] ids)
   {
-    var gate = Writes.GetOrAdd($"{kind}:{me.Id}", _ => new SemaphoreSlim(1, 1));
-    await gate.WaitAsync();
-    try { await change(); }
-    finally { DropList(kind, me); gate.Release(); }
+    try
+    {
+      DropList(kind, me);
+      var list = await MyList(kind, playlistName, me);
+      var playlistId = list.PlaylistId;
+      var todo = ids.Where(id => list.Ids.Contains(id) != add).ToArray();
+      if (todo.Length == 0) return [];
+      HttpRequestException? refused = null;
+      try
+      {
+        if (!add)
+          await jf.RemoveFromPlaylist(playlistId!, list.Entries
+            .Where(e => todo.Contains(e.ItemId) || (e.SeriesId is not null && todo.Contains(e.SeriesId)))
+            .Select(e => e.EntryId));
+        else if (playlistId is not null) await jf.AddToPlaylist(me.Id, playlistId, todo);
+        else playlistId = await CreateWith(playlistName, me, todo);
+      }
+      // Jellyfin answered, so what it did can be read back. A timeout is not caught.
+      catch (HttpRequestException e) when (e.StatusCode is not null) { refused = e; }
+
+      // Success means the playlist says so, not only that Jellyfin answered.
+      playlistId ??= await jf.FindPlaylist(me.Id, playlistName); // a refused create may still have made it
+      var now = playlistId is null ? [] : new TitleList(playlistId, await jf.PlaylistEntries(me.Id, playlistId)).Ids;
+      return todo.Where(id => now.Contains(id) != add).ToDictionary(id => id,
+        Exception (id) => new HttpRequestException($"Jellyfin did not apply the change to {playlistName} for {id}", refused));
+    }
+    finally { DropList(kind, me); }
   }
 
-  Task Add(string kind, string playlistName, JellyfinUser me, string id) => Write(kind, me, async () =>
+  /// Jellyfin skips a title it does not know when adding to a playlist, but
+  /// refuses to create one with it. Then the first title it takes seeds it.
+  async Task<string> CreateWith(string playlistName, JellyfinUser me, string[] ids)
   {
-    var list = await MyList(kind, playlistName, me);
-    if (list.Ids.Contains(id)) return;
-    if (list.PlaylistId is null) await jf.CreatePlaylist(me.Id, playlistName, id);
-    else await jf.AddToPlaylist(me.Id, list.PlaylistId, id);
-  });
+    try { return await jf.CreatePlaylist(me.Id, playlistName, ids); }
+    catch (HttpRequestException e) when (Rejected(e) && ids.Length > 1) { }
+    for (var i = 0; ; i++)
+    {
+      string playlistId;
+      try { playlistId = await jf.CreatePlaylist(me.Id, playlistName, [ids[i]]); }
+      catch (HttpRequestException e) when (Rejected(e) && i < ids.Length - 1) { continue; }
+      if (i < ids.Length - 1) await jf.AddToPlaylist(me.Id, playlistId, ids[(i + 1)..]);
+      return playlistId;
+    }
+    static bool Rejected(HttpRequestException e) => (int?)e.StatusCode is >= 400 and < 500;
+  }
 
-  Task Remove(string kind, string playlistName, JellyfinUser me, string id) => Write(kind, me, async () =>
+  /// Writes received but not yet in a Lane: still finding the caller, or
+  /// checking the title is leaving.
+  static readonly ConcurrentDictionary<Arrival, Task> Arriving = new();
+
+  public static Arrival Arrive()
   {
-    DropList(kind, me);
-    var (playlistId, entries) = await MyList(kind, playlistName, me);
-    if (playlistId is null) return;
-    await jf.RemoveFromPlaylist(playlistId, entries.Where(e => e.ItemId == id || e.SeriesId == id).Select(e => e.EntryId));
-  });
+    var arrival = new Arrival();
+    Arriving[arrival] = arrival.Over;
+    return arrival;
+  }
+
+  public sealed class Arrival : IDisposable
+  {
+    readonly TaskCompletionSource _over = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task Over => _over.Task;
+    public void Dispose() { Arriving.TryRemove(this, out _); _over.SetResult(); }
+  }
+
+  static readonly TimeSpan SettleLimit = TimeSpan.FromSeconds(90);
+
+  /// A page reloaded mid-swipe must not be offered what it has just dealt with,
+  /// so reads wait for every write already received: first until each is in its
+  /// Lane, then for the Lanes. A failed one is not an error here: its title
+  /// simply still shows. Call it holding nothing, as the writes need the Cache.
+  static async Task Settle(JellyfinUser me)
+  {
+    async Task Written()
+    {
+      await Task.WhenAll(Arriving.Values);
+      await Task.WhenAll(Lanes.Where(l => l.Key.StartsWith("saved:") || l.Key == $"ignored:{me.Id}").Select(l => l.Value.Queued))
+        .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+    try { await Written().WaitAsync(SettleLimit); }
+    catch (TimeoutException e) { throw new HttpRequestException("writes still pending; not answering with a stale list", e); }
+  }
 
   public async Task<object> Queue(JellyfinUser me)
   {
+    await Settle(me);
     var leaving = await Leaving();
     var saved = await AnyonesSaved();
     var ignored = (await MyIgnored(me)).Ids;
@@ -567,15 +688,16 @@ sealed class LeavingSoon(AppConfig config, Jellyfin jf, Maintainerr mt, Cache ca
     };
   }
 
-  public Task Save(JellyfinUser me, string id) => Add("saved", config.SavedPlaylistName, me, id);
-  public Task Unsave(JellyfinUser me, string id) => Remove("saved", config.SavedPlaylistName, me, id);
-  public Task Ignore(JellyfinUser me, string id) => Add("ignored", config.IgnoredPlaylistName, me, id);
-  public Task Unignore(JellyfinUser me, string id) => Remove("ignored", config.IgnoredPlaylistName, me, id);
+  public Task Save(JellyfinUser me, string id) => Change("saved", config.SavedPlaylistName, me, id, add: true);
+  public Task Unsave(JellyfinUser me, string id) => Change("saved", config.SavedPlaylistName, me, id, add: false);
+  public Task Ignore(JellyfinUser me, string id) => Change("ignored", config.IgnoredPlaylistName, me, id, add: true);
+  public Task Unignore(JellyfinUser me, string id) => Change("ignored", config.IgnoredPlaylistName, me, id, add: false);
 
   /// The caller's saves and ignores that are still in Leaving Soon. A save
   /// drops out of this list once Maintainerr's next rule run removes it.
   public async Task<object> Picks(JellyfinUser me)
   {
+    await Settle(me);
     var leaving = await Leaving();
     var saved = (await MySaved(me)).Ids;
     var ignored = (await MyIgnored(me)).Ids;
