@@ -1,0 +1,87 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: "Squad State"
+
+# The scripts that share Squad's state (docs/agents/squad-state.md): their
+# tests, and the check that the state is not tracked in this public repository.
+# The tests use a local bare repository as the forge: no network, no secrets.
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Ungated: any pull request can add one of these files.
+  tracked:
+    name: Squad State Not Tracked
+    runs-on: ubuntu-latest
+    env:
+      # The switch. The migration pull request, which untracks the state, sets "true".
+      SQUAD_STATE_TRACKED_ENFORCE: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check
+        run: scripts/squad-state-tracked-check
+
+  pre-job:
+    name: Pre-Job
+    runs-on: ubuntu-latest
+    outputs:
+      any_changed: ${{ steps.changed-files.outputs.any_changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Get Changed Files
+        id: changed-files
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+        with:
+          files: |
+            scripts/squad-*
+            scripts/squad-state.test.ts
+            scripts/lib/squad-state.sh
+            scripts/private-domain-guard
+            scripts/private-name
+            .github/workflows/squad-state.yaml
+
+  # macOS as well: its /bin/bash is 3.2 and it has no `timeout`, which is what a
+  # laptop runs these with.
+  test:
+    name: Test (${{ matrix.os }})
+    needs: pre-job
+    if: ${{ needs.pre-job.outputs.any_changed == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bash: bash
+          - os: macos-latest
+            bash: /bin/bash
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Same major as .config/mise.toml: the tests run TypeScript by type stripping.
+          node-version: "26"
+
+      - name: Run squad-state tests
+        env:
+          SQUAD_TEST_BASH: ${{ matrix.bash }}
+        run: |
+          "$SQUAD_TEST_BASH" --version | head -n 1
+          git --version
+          node --test scripts/squad-state.test.ts

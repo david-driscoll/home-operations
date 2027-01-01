@@ -2185,6 +2185,20 @@
       automerge: false,
     },
     {
+      // SQUAD NEVER MERGES ITSELF. A new CLI or plugin can change how state is
+      // stored and synced, and `squad upgrade` has to be run by hand through
+      // scripts/squad-upgrade (docs/agents/squad-state.md). The regex covers
+      // the mise pin (`github:github/squad`), the apm plugin
+      // (`github/squad/plugins/squad`) and the npm package.
+      description: "Squad CLI and plugin: never automerge",
+      matchPackageNames: [
+        "/(^|[:/])github/squad($|[/#])/",
+        "@bradygaster/squad-cli",
+        "@bradygaster/squad-sdk"
+      ],
+      automerge: false,
+    },
+    {
       // ...and nothing the gate itself is built from, whatever its name:
       // actions/checkout in the scan workflow, crane in the pins file.
       description: "Security scanners: never automerge (by file)",

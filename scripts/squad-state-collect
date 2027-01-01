@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#
+# squad-state-collect: list Squad state that exists only as files, in every
+# worktree of this clone: uncommitted, ignored, and decision-inbox items.
+# Read-only. Run it before removing a worktree, and before the migration.
+#
+# Output: <worktree> TAB <modified|untracked|ignored|inbox> TAB <path>
+# Exit codes: 0 none, 1 some found (or a worktree could not be read).
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/squad-state.sh
+source "$here/lib/squad-state.sh"
+trap 'rc=$?; ((rc <= 1)) || exit 1' EXIT
+
+found=0
+worktrees="$(git worktree list --porcelain | sed -n 's/^worktree //p')" || { echo "squad-state-collect: not inside a git checkout" >&2; exit 1; }
+
+report() {
+  printf '%s\t%s\t%s\n' "$1" "$2" "$3"
+  found=1
+}
+
+while IFS= read -r wt; do
+  [[ -d "$wt" ]] || continue
+  [[ "$(git -C "$wt" rev-parse --is-inside-work-tree 2>/dev/null)" == true ]] || continue
+  # GIT_OPTIONAL_LOCKS=0: status must not rewrite another session's index.
+  if ! status="$(GIT_OPTIONAL_LOCKS=0 git -C "$wt" -c core.quotePath=false status --porcelain --no-renames --ignored --untracked-files=all -- "${SQUAD_STATE_PATHS[@]}" "${SQUAD_STATE_EXTRA_PATHS[@]}")"; then
+    echo "squad-state-collect: cannot read $wt" >&2
+    found=1
+    continue
+  fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    case "${line:0:2}" in
+      '??') report "$wt" untracked "${line:3}" ;;
+      '!!') report "$wt" ignored "${line:3}" ;;
+      *) report "$wt" modified "${line:3}" ;;
+    esac
+  done <<<"$status"
+  # A committed inbox item shows no status, but is still waiting to be merged.
+  while IFS= read -r path; do
+    [[ -n "$path" && -f "$wt/$path" ]] || continue
+    if GIT_OPTIONAL_LOCKS=0 git -C "$wt" diff --quiet HEAD -- "$path"; then report "$wt" inbox "$path"; fi
+  done < <(git -C "$wt" -c core.quotePath=false ls-files -- .squad/decisions/inbox)
+done <<<"$worktrees"
+
+exit "$found"

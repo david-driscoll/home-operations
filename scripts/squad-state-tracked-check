@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+#
+# squad-state-tracked-check: fail if Squad's mutable state, or a workflow that
+# `squad upgrade` adds, is tracked in git. CI runs it
+# (.github/workflows/squad-state.yaml).
+#
+# It only reports until SQUAD_STATE_TRACKED_ENFORCE=true: the state is still
+# tracked until the migration pull request.
+#
+# Exit codes: 0 clean or not enforcing, 1 tracked and enforcing.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/squad-state.sh
+source "$here/lib/squad-state.sh"
+
+cd "$(git rev-parse --show-toplevel)"
+tracked="$(git -c core.quotePath=false ls-files -- "${SQUAD_STATE_PATHS[@]}" ':(glob).github/workflows/squad-*.yml')"
+[[ -n "$tracked" ]] || { echo "squad-state-tracked-check: nothing tracked"; exit 0; }
+
+echo "squad-state-tracked-check: these must not be tracked:"
+while IFS= read -r path; do echo "  $path"; done <<<"$tracked"
+if [[ "${SQUAD_STATE_TRACKED_ENFORCE:-false}" != true ]]; then
+  echo "squad-state-tracked-check: NOT enforced yet (SQUAD_STATE_TRACKED_ENFORCE), passing"
+  exit 0
+fi
+echo "Squad state lives on the squad-state branch: docs/agents/squad-state.md" >&2
+exit 1

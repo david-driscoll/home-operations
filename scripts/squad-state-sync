@@ -1,0 +1,308 @@
+#!/usr/bin/env bash
+#
+# squad-state-sync [--hook start]: make this clone's squad-state branch and the
+# forge's the same, keeping both sides' writes. Never touches the working tree.
+# Needs git >= 2.41 and node. See docs/agents/squad-state.md.
+#
+# Exit codes: 0 in sync, or forge unreachable (state stays local); 1 needs a person.
+#
+# --hook start, for a SessionStart hook: the same work, always exits 0 (an exit
+# of 2 would be a blocking hook error), stops after 25 seconds, and prints at
+# most one line, only when somebody has to act.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/squad-state.sh
+source "$here/lib/squad-state.sh"
+
+REMOTE="$SQUAD_STATE_REMOTE"
+LOCAL="$SQUAD_STATE_BRANCH"
+TRACK="$SQUAD_STATE_TRACK"
+STATIC_REF="${SQUAD_STATE_STATIC_REF:-refs/remotes/origin/main}"
+STATIC_KEYS=(team.md routing.md) # read-only copies: see refresh_static
+ZERO=0000000000000000000000000000000000000000
+OP_TIMEOUT="${SQUAD_STATE_TIMEOUT:-20}"      # one network operation
+HOOK_LIMIT="${SQUAD_STATE_HOOK_LIMIT:-24}" # the whole hook, under its 25 s
+
+say() { echo "squad-state-sync: $*" >&2; }
+
+# ---------------------------------------------------------------- hook mode --
+
+# State files on disk that the branch does not hold as they are.
+stray_count() {
+  local top="$1" n=0 path have
+  while IFS= read -r path; do
+    [[ -f "$top/$path" ]] || continue
+    have="$(git rev-parse -q --verify "$LOCAL:${path#.squad/}" || true)"
+    [[ "$have" == "$(git hash-object --no-filters "$top/$path")" ]] || n=$((n + 1))
+  done < <(git -C "$top" -c core.quotePath=false ls-files --cached --others -- "${SQUAD_STATE_PATHS[@]}")
+  echo "$n"
+}
+
+hook_start() {
+  trap 'exit 0' EXIT
+  local msg top out rc=0 notes="" n
+  if ! msg="$(squad_require_tools)"; then
+    echo "squad-state: team state was not synced: $msg."
+    return
+  fi
+  if ! top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
+    echo "squad-state: team state was not synced: not inside a git checkout."
+    return
+  fi
+  if git remote get-url "$REMOTE" >/dev/null 2>&1; then
+    out="$(SQUAD_STATE_HOOK_INNER=1 with_timeout "$HOOK_LIMIT" bash "$here/squad-state-sync" 2>&1)" || rc=$?
+    # 124: out of time, which is the same as an unreachable forge.
+    if ((rc != 0 && rc != 124)); then
+      msg="$(grep '^squad-state-sync: ' <<<"$out" | tail -n 1 | sed 's/^squad-state-sync: //')"
+      notes="a person is needed: ${msg:-sync failed with exit $rc}"
+    fi
+  fi
+  if [[ -z "$notes" ]] && ! git rev-parse -q --verify "$TRACK" >/dev/null; then
+    notes="this clone was never set up or has never synced, so it may lack the team's state: run scripts/squad-state-setup"
+  fi
+  n="$(stray_count "$top")"
+  if ((n > 0)); then
+    notes="${notes:+$notes; }$n state file(s) under .squad/ are not on the squad-state branch: run scripts/squad-state-collect"
+  fi
+  [[ -z "$notes" ]] || echo "squad-state: $notes."
+}
+
+# ------------------------------------------------------------------ merging --
+
+# One commit replacing files in the state tree. args: parent, message; stdin: "blob<TAB>key"
+commit_files() {
+  local idx="$work/index.refresh" tree blob key
+  GIT_INDEX_FILE="$idx" git read-tree "$1" || return 1
+  while IFS=$'\t' read -r blob key; do
+    GIT_INDEX_FILE="$idx" git update-index --add --cacheinfo "100644,$blob,$key" || return 1
+  done
+  tree="$(GIT_INDEX_FILE="$idx" git write-tree)" || return 1
+  if [[ "$tree" == "$(git rev-parse "$1^{tree}")" ]]; then echo "$1"; else git commit-tree "$tree" -p "$1" -m "$2"; fi
+}
+
+# memory/index.json is a JSON array of entries with an id: merge by id, not by line.
+merge_index() {
+  node -e '
+    const { execFileSync } = require("node:child_process");
+    const load = (rev) => { if (!rev) return []; try { return JSON.parse(execFileSync("git", ["show", rev + ":memory/index.json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch (e) { if (e instanceof SyntaxError) throw e; return []; } };
+    const [base, remote, local] = process.argv.slice(1).map(load).map((list) => new Map(list.map((e) => [e.id, e])));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const out = [];
+    for (const id of new Set([...remote.keys(), ...local.keys()])) {
+      const [b, r, l] = [base.get(id), remote.get(id), local.get(id)];
+      if (b && (!r || !l)) continue; // deleted on one side
+      out.push(!r ? l : !l || same(b, l) ? r : l);
+    }
+    process.stdout.write(JSON.stringify(out, null, 2) + "\n");' -- "$@"
+}
+
+# Conflicts a union merge cannot settle. args: tree, base, remote, local; stdin: conflicted keys.
+settle() {
+  local idx="$work/index.settle" key blob
+  GIT_INDEX_FILE="$idx" git read-tree "$1" || return 1
+  while IFS= read -r key; do
+    [[ -n "$key" ]] || continue
+    if [[ " ${STATIC_KEYS[*]} " == *" $key "* ]]; then # refreshed below
+      blob="$(git rev-parse "$3:$key")" || return 1
+    elif [[ "$key" == memory/index.json ]]; then
+      blob="$(merge_index "$2" "$3" "$4" | git hash-object -w --stdin)" || { say "memory/index.json is not valid JSON on one side, nothing changed"; return 1; }
+    elif ! git cat-file -e "$3:$key" 2>/dev/null || ! git cat-file -e "$4:$key" 2>/dev/null; then
+      continue # deleted on one side, edited on the other: keep the edit
+    else
+      say "conflict git cannot settle, nothing changed: $key"
+      return 1
+    fi
+    GIT_INDEX_FILE="$idx" git update-index --add --cacheinfo "100644,$blob,$key" || return 1
+  done
+  GIT_INDEX_FILE="$idx" git write-tree
+}
+
+# The commit both sides should have. args: local, remote (both exist and differ).
+merged_commit() {
+  local local_="$1" remote="$2" base unrelated="" out tree rc=0
+  if git merge-base --is-ancestor "$local_" "$remote"; then echo "$remote"; return; fi
+  if git merge-base --is-ancestor "$remote" "$local_"; then echo "$local_"; return; fi
+  base="$(git merge-base "$local_" "$remote" || true)"
+  [[ -n "$base" ]] || unrelated=--allow-unrelated-histories
+  # diff3 is load-bearing: with git's default style, a union merge interleaves two
+  # entries that share more than three lines. Published side first.
+  out="$(git -c merge.conflictStyle=diff3 --attr-source="$remote" merge-tree --write-tree --no-messages --name-only ${unrelated:+"$unrelated"} "$remote" "$local_")" || rc=$?
+  case "$rc" in
+    0) tree="$out" ;;
+    1) tree="$(sed 1d <<<"$out" | sort -u | settle "$(head -n 1 <<<"$out")" "$base" "$remote" "$local_")" || return 1 ;;
+    *) say "git merge-tree failed, nothing changed"; return 1 ;;
+  esac
+  # The short host name only: a full one can carry the private domain.
+  git commit-tree "$tree" -p "$remote" -p "$local_" -m "Merge squad-state from $(uname -n | cut -d. -f1)"
+}
+
+# Refresh the read-only copies of main's files, only forwards: when the copy is
+# an older version of main's. A stale clone must not put the old text back.
+refresh_static() {
+  local next="$1" key want have list="$work/static"
+  git rev-parse -q --verify "$STATIC_REF" >/dev/null || { echo "$next"; return; }
+  : >"$list"
+  for key in "${STATIC_KEYS[@]}"; do
+    want="$(git rev-parse -q --verify "$STATIC_REF:.squad/$key")" || continue
+    have="$(git rev-parse -q --verify "$next:$key" || true)"
+    [[ "$want" != "$have" ]] || continue
+    if [[ -n "$have" ]]; then
+      git rev-list --objects "$STATIC_REF" -- ".squad/$key" >"$work/objects"
+      grep -q "^$have " "$work/objects" || continue
+    fi
+    printf '%s\t%s\n' "$want" "$key" >>"$list"
+  done
+  commit_files "$next" "Refresh static copies" <"$list"
+}
+
+# ------------------------------------------------------------------- guard ---
+
+# Runs scripts/private-domain-guard over one stream; 0 means it may be published.
+guard_stdin() {
+  local rc=0
+  bash "$here/private-domain-guard" stdin ${1:+"$1"} 2>"$work/guard.err" || rc=$?
+  if grep -q 'not checked' "$work/guard.err"; then guard_skipped=1; fi
+  return "$rc"
+}
+
+# args: remote commit (may be empty), commit about to be pushed. Called as a
+# condition, where errexit is off, so every read that could leave content
+# unscanned returns 1 by hand.
+guard_allows() {
+  local from="$1" next="$2" key bad=0 rc=0
+  [[ -n "$from" ]] || from="$(git hash-object -t tree /dev/null)"
+  git -c core.quotePath=false diff-tree -r --no-renames --name-only --diff-filter=ACMT "$from" "$next" >"$work/changed" || return 1
+  [[ -s "$work/changed" ]] || return 0
+  # All of it at once first: each call decrypts the names again.
+  : >"$work/outgoing"
+  while IFS= read -r key; do
+    printf '%s\n' "$key" >>"$work/outgoing"
+    git cat-file blob "$next:$key" >>"$work/outgoing" || return 1
+    echo >>"$work/outgoing"
+  done <"$work/changed"
+  guard_skipped=""
+  guard_stdin <"$work/outgoing" || rc=$?
+  if ((rc > 1)); then
+    say "scripts/private-domain-guard could not be run (exit $rc)"
+    return 1
+  fi
+  if ((rc == 1)); then
+    while IFS= read -r key; do
+      if ! printf '%s\n' "$key" | guard_stdin; then
+        say "the private-domain guard matched the NAME of a changed key (not printed)"
+        bad=1
+      elif ! git cat-file blob "$next:$key" | guard_stdin ".squad/$key"; then
+        say "the private-domain guard matched in key: $key"
+        bad=1
+      fi
+    done <"$work/changed"
+  fi
+  [[ -z "$guard_skipped" ]] || say "WARNING: the private-domain guard could not run (no age key, sops or jq); pushing unchecked"
+  return "$bad"
+}
+
+# -------------------------------------------------------------------- sync ---
+
+unreachable() {
+  if git rev-parse -q --verify "$TRACK" >/dev/null; then
+    say "forge unreachable; state is kept locally and will sync later"
+    exit 0
+  fi
+  say "forge unreachable and this clone has never synced: it lacks the team's state. Do not start a Squad session."
+  exit 1
+}
+
+# git's own messages carry the remote's URL, so they are only shown on request.
+debug_log() {
+  [[ -z "${SQUAD_STATE_DEBUG:-}" ]] || cat "$1" >&2
+}
+
+sync_state() {
+  local msg rc refs remote local_ next
+  msg="$(squad_require_tools)" || { say "$msg"; exit 1; }
+  git rev-parse --git-dir >/dev/null 2>&1 || { say "not inside a git checkout"; exit 1; }
+  msg="$(squad_check_remote)" || { say "$msg"; exit 1; }
+  squad_batch_env
+  export LC_ALL=C # the error matching below reads git's English
+
+  work="$(mktemp -d "${TMPDIR:-/tmp}/squad-state.XXXXXX")"
+  trap 'rm -rf "$work"' EXIT
+
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    # 1. Fetch. An unreachable forge is normal on a laptop.
+    rc=0
+    refs="$(with_timeout "$OP_TIMEOUT" git ls-remote "$REMOTE" "$LOCAL" 2>"$work/net.err")" || rc=$?
+    if ((rc != 0)); then
+      debug_log "$work/net.err"
+      if grep -qE 'Permission denied|Authentication failed|Host key verification failed|could not read (Username|Password)|terminal prompts disabled' "$work/net.err"; then
+        say "the forge refused this machine's login or host key; state is kept locally"
+        exit 1
+      fi
+      unreachable
+    fi
+    remote=""
+    if [[ -n "$refs" ]]; then
+      with_timeout "$((OP_TIMEOUT * 3))" git fetch -q --no-tags "$REMOTE" "+$LOCAL:$TRACK" 2>"$work/net.err" || { debug_log "$work/net.err"; unreachable; }
+      remote="$(git rev-parse --verify "$TRACK")"
+    fi
+    local_="$(git rev-parse -q --verify "$LOCAL" || true)"
+    [[ -n "$remote$local_" ]] || { say "no state on either side: the branch has not been seeded"; exit 1; }
+
+    # 2. Work out the commit both sides should have.
+    if [[ -z "$local_" ]]; then
+      next="$remote"
+    elif [[ -z "$remote" || "$remote" == "$local_" ]]; then
+      next="$local_"
+    else
+      next="$(merged_commit "$local_" "$remote")" || exit 1
+    fi
+
+    # 3. Refresh the read-only copies.
+    next="$(refresh_static "$next")" || { say "could not refresh the static copies"; exit 1; }
+
+    # 4. Publish, then move the local branch. Either loses a race safely: go round again.
+    if [[ "$next" != "$remote" ]]; then
+      if ! guard_allows "$remote" "$next"; then
+        # Keep what the forge sent, publish nothing.
+        [[ "$next" == "$local_" ]] || git update-ref -m squad-state-sync "$LOCAL" "$next" "${local_:-$ZERO}" 2>/dev/null || true
+        say "not pushed; state is kept locally. See above: remove the root domain or tailnet name from the named key(s)."
+        exit 1
+      fi
+      rc=0
+      # --no-verify: hk's pre-push checks code, and this branch holds none.
+      with_timeout "$((OP_TIMEOUT * 3))" git push -q --no-verify --no-follow-tags "$REMOTE" "$next:$LOCAL" 2>"$work/net.err" || rc=$?
+      if ((rc != 0)); then
+        debug_log "$work/net.err"
+        ((rc != 124)) || unreachable
+        sleep "0.$((RANDOM % 9 + 1))"
+        continue
+      fi
+      git update-ref "$TRACK" "$next"
+    fi
+    if [[ "$next" != "$local_" ]]; then
+      git update-ref -m squad-state-sync "$LOCAL" "$next" "${local_:-$ZERO}" 2>/dev/null || continue
+    fi
+    say "in sync at $(git rev-parse --short "$next")"
+    exit 0
+  done
+  say "gave up after 10 tries; nothing is lost, run it again (SQUAD_STATE_DEBUG=1 shows git's errors)"
+  exit 1
+}
+
+case "$*" in
+  "--hook start")
+    hook_start
+    ;;
+  "")
+    # Anything unforeseen (git's 128, say) is also "needs a person".
+    trap 'rc=$?; ((rc <= 1)) || exit 1' EXIT
+    sync_state
+    ;;
+  *)
+    say "usage: squad-state-sync [--hook start]"
+    # A hook must never exit 2, whatever it was called with.
+    [[ "${1:-}" == --hook ]] && exit 0
+    exit 1
+    ;;
+esac
