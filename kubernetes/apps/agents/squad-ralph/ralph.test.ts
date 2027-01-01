@@ -171,6 +171,14 @@ describe("prompts and the Paseo client", () => {
     assert.doesNotMatch(text, /git worktree add/);
   });
 
+  it("sends agents to the state tools for the team decisions, not to a file", () => {
+    for (const kind of ["build", "triage"] as const) {
+      const text = promptFor("org/squad#1", 1, "trinity", kind, OWNER, false);
+      assert.match(text, /`squad_state_read decisions\.md`/);
+      assert.doesNotMatch(text, /\.squad\/decisions/);
+    }
+  });
+
   it("refuses to guess between two workspaces", async () => {
     const both = ["a", "b"].map(id => ({ id, name: "squad", workspaceDirectory: `/work/${id}` }));
     const client = paseoClient(daemon(both).connection, "squad");

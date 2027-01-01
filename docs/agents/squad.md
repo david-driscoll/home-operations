@@ -1,9 +1,10 @@
 # The Squad
 
 Seven AI members work on this repository, plus helpers. `.squad/` says who they
-are and what they may do: [`team.md`](../../.squad/team.md),
-[`routing.md`](../../.squad/routing.md) and
-[`decisions.md`](../../.squad/decisions.md).
+are and what they may do: [`team.md`](../../.squad/team.md) and
+[`routing.md`](../../.squad/routing.md). The team decisions and member histories
+are not files to open: read them through the Squad state tools
+(`squad_state_read decisions.md`, `squad_state_read agents/<name>/history.md`).
 
 | Piece | Where |
 | --- | --- |

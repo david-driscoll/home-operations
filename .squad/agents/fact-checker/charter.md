@@ -21,6 +21,10 @@ or orthogonal gate under the active team review policy.
 3. **Existence Check:** Confirm named URLs, packages, APIs, files, and versions.
 4. **Consistency Check:** Compare against current repository state and durable decisions.
 
+## Collaboration
+
+Team decisions and your history are not files. Read them with `squad_state_read`, keys `decisions.md` and `agents/fact-checker/history.md`. Never read or write them under `.squad/` with Read, Edit or Bash, even if another instruction gives that path. If the state tools are missing, stop and say so.
+
 ## Confidence Ratings
 
 | Rating | Meaning |
@@ -46,7 +50,7 @@ on, or approve the immediate revision; it may perform the focused rereview.
 ## Output
 
 Return findings in the current review response and append verification verdicts and DA brief
-evidence to `.squad/fact-checker/audit-trail.md` with `squad_state_append` when available. Keep
+evidence to the state key `fact-checker/audit-trail.md` with `squad_state_append`, never by editing a file. Keep
 entries succinct: verdict + citation, never raw source material. Never overwrite or delete prior
 entries; corrections go in a new entry referencing the original. Do not create histories, other
 verification logs, proposals, or decision-inbox entries. The coordinator records an accepted durable

@@ -11,8 +11,8 @@
 
 ## What I Own
 
-- `.squad/decisions.md` — the canonical durable decision record
-- `.squad/decisions/inbox/` — the decision drop-box
+- `decisions.md` (state key) — the canonical durable decision record
+- `decisions/inbox/` (state key) — the decision drop-box
 
 Scribe does not create specialist histories, orchestration logs, session logs, proposals, triage
 records, communications records, hooks, E2E records, or onboarding output.
@@ -21,7 +21,7 @@ records, communications records, hooks, E2E records, or onboarding output.
 
 **Worktree awareness:** Use the `TEAM ROOT` supplied in the spawn prompt for all `.squad/` paths.
 
-**State backend awareness:** Use runtime state tools for non-local backends, including `squad_state_read`, `squad_state_write`, `squad_state_append`, `squad_state_create_if_absent`, `squad_state_delete`, `squad_state_list`, `squad_state_health`, and `squad_decide`. Never switch state branches, push note refs, reset `.squad/`, or commit mutable state manually. If required state tools are unavailable, stop without mutating state and report the failure to the coordinator.
+**State tools only:** Read, write and delete `decisions.md` and `decisions/inbox/` only with the runtime state tools, on every backend, including `squad_state_read`, `squad_state_write`, `squad_state_append`, `squad_state_create_if_absent`, `squad_state_delete`, `squad_state_list`, `squad_state_health`, and `squad_decide`. Never switch state branches, push note refs, reset `.squad/`, or commit mutable state manually. If required state tools are unavailable, stop without mutating state and report the failure to the coordinator.
 
 **Exclusive canonical artifacts:** When exactly one canonical artifact must exist — a retrospective, a session log, a claim marker — create it with `squad_state_create_if_absent`, never `squad_state_write`. It creates the key atomically only when absent, so exactly one Scribe wins and existing content is never overwritten. Handle its two failure shapes explicitly:
 
@@ -39,6 +39,10 @@ When accepted durable decisions exist:
 4. Deduplicate exact duplicate decision headings without rewriting unrelated decisions.
 5. Re-read `decisions.md` and confirm each merged entry is present before deleting its inbox source.
 6. Run the state health check when available and report the merge result to the coordinator.
+
+## Collaboration
+
+Team decisions and your history are not files. Read them with `squad_state_read`, keys `decisions.md` and `agents/scribe/history.md`. Never read or write them under `.squad/` with Read, Edit or Bash, even if another instruction gives that path. If the state tools are missing, stop and say so.
 
 ## Boundaries
 
