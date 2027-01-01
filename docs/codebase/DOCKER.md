@@ -171,7 +171,6 @@ Also includes `docker-socket-proxy` (from `_common/`).
 Services:
 ```
 pdm/    # Package/dependency management
-uhf/    # UHF radio communication
 ```
 
 Also includes `docker-socket-proxy` (from `_common/`).

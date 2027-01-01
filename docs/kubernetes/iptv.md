@@ -16,12 +16,13 @@ after the 2026-09-24 clean-up, when all three had happened at once. Updated
 | xcproxy | [`kubernetes/apps/equestria/pvr/xcproxy/`](../../kubernetes/apps/equestria/pvr/xcproxy/) | The VOD proxy: an Xtream Codes API for TiviMate over vodlib's catalog (see *VOD (vodlib and xcproxy)* below). Also serves static M3Us from [`playlists.sops.yaml`](../../kubernetes/apps/equestria/pvr/xcproxy/playlists.sops.yaml) at `/playlists/<key>`, one file per Secret key. Dispatcharr's USNewsON account reads `http://xcproxy.equestria.svc.cluster.local:8080/playlists/usnewson.m3u`. |
 | vodlib | [`kubernetes/apps/equestria/pvr/vodlib/`](../../kubernetes/apps/equestria/pvr/vodlib/) | The VOD catalog: reads the provider's VOD lists, matches them on TMDb, writes them as a `.strm` + `.nfo` library on the `vod-library` volume (`/media/vod`) for Jellyfin and Silo, and publishes the catalog xcproxy serves (see *VOD (vodlib and xcproxy)* below). Replaces the Jellyfin Xtream Library plugin. |
 | Tunarr | [`kubernetes/apps/equestria/pvr/tunarr/`](../../kubernetes/apps/equestria/pvr/tunarr/) — `tunarr.<root domain>` | TV-style channels scheduled from the Jellyfin library, on channels 2200-2299 (see *Tunarr* below). |
+| UHF Server | [`kubernetes/apps/equestria/pvr/uhf/`](../../kubernetes/apps/equestria/pvr/uhf/) — `uhf.<root domain>` | The recording (DVR) server for the UHF player apps (see *UHF Server* below). |
 | Teamarr MCP | [`kubernetes/apps/agents/agent-tools-servers/teamarr.yaml`](../../kubernetes/apps/agents/agent-tools-servers/teamarr.yaml) | `ghcr.io/lukeeexd/teamarr-mcp`; writes allowed, destructive tools off. |
 
 `equestria` is shed nightly 01:00-07:00 local
 ([power states](../cluster-consolidation/24-power-states.md)); ECM and its MCP
 are unreachable then. Dispatcharr,
-Teamarr, Tunarr, game-thumbs, xcproxy and vodlib are excluded from the shed and stay up.
+Teamarr, Tunarr, UHF Server, game-thumbs, xcproxy and vodlib are excluded from the shed and stay up.
 
 ## Inputs
 
@@ -867,6 +868,19 @@ shows had no runtime. The first fill should take a quarter of an hour or so.
 - ⚠️ Remote Streams play only on a channel using the experimental ErsatzTV
   backend (stream mode HLS, HLS Direct v2 or MPEG-TS). Each play takes one of
   the provider's two connections (see *Connection budget*).
+
+## UHF Server
+
+Records live TV for the UHF player apps. It holds no lineup: the apps send it the
+stream to record, from the playlist they load from Dispatcharr.
+
+- **Reach**: `https://uhf.<root domain>`, on the LAN or over the VPN with home
+  DNS. Enter that address in each app: mDNS discovery does not find a pod.
+- **Login**: the apps sign in with a UHF account. There is no server password, so
+  the web app at the same address opens without one.
+- **Recordings**: `dvr/uhf` on the TrueNAS media share. Commercial detection
+  (Comskip) is on, under the pod's memory limit.
+- **State**: `db.json` on a volsync-backed volume.
 
 ## Runbooks
 
