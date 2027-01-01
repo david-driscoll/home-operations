@@ -79,8 +79,8 @@ spec:
     - apiVersion: longhorn.io/v1beta2
       kind: Volume
       namespace: longhorn-system
-      description: Wait for degraded Longhorn volumes to finish rebuilding before draining the next node, so its replica isn't the last healthy copy
-      expr: status.robustness != "degraded"
+      description: Wait while any Longhorn volume is degraded or faulted before draining the next node, so its replica isn't the last healthy copy
+      expr: status.robustness != "degraded" && status.robustness != "faulted"
       timeout: 15m
 
   # DISABLED again 2026-08-22 (revert of #1054). Left here, commented, because
@@ -90,7 +90,7 @@ spec:
   # that design kept plex/jellyfin/dispatcharr replicas on fluttershy and
   # kerfuffle while those two nodes powered off nightly, so those volumes read
   # `degraded` 02:00-09:00 every night. The Longhorn health check above is
-  # CLUSTER-WIDE (`status.robustness != "degraded"` names no volume), so a
+  # CLUSTER-WIDE (it names no volume), so a
   # nightly degraded volume would have stalled every node drain for seven hours
   # a night. (It would have WAITED those hours, re-arming the 15m window each
   # time -- not failed or skipped the check; see the health-check note above.)

@@ -2,7 +2,7 @@
 #MISE description="BREAK-GLASS: upgrade Talos on one node to topf.yaml's talosVersion with TOPF, outside tuppr"
 #MISE dir="{{config_root}}/talos"
 #MISE depends=["talos:validate-config"]
-#MISE confirm="tuppr owns Talos upgrades. Suspend the TalosUpgrade first (or confirm it is idle), or two controllers will drain and reboot this node. Continue?"
+#MISE confirm="tuppr owns Talos upgrades. Suspend the TalosUpgrade first (or confirm it is idle), or two controllers will drain and reboot this node. Suspend: kubectl annotate --field-manager=flux-client-side-apply talosupgrade talos tuppr.home-operations.com/suspend=upgrade-node -- resume afterwards: kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend- -- Continue?"
 #USAGE arg "<ip>" help="Node IP address, as it appears in talos/topf.yaml"
 #
 # For one node tuppr cannot finish -- e.g. it stays NotReady past the health
