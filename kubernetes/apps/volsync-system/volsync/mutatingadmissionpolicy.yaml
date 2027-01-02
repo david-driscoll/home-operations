@@ -182,3 +182,61 @@ spec:
               }
             }
           ]
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/admissionregistration.k8s.io/mutatingadmissionpolicybinding_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: volsync-mover-graceful-stop
+spec:
+  policyName: volsync-mover-graceful-stop
+---
+# VolSync deletes a running source mover when its prune falls due mid-run: it
+# re-evaluates `lastPruned + pruneIntervalDays` on every reconcile, the Job's
+# args become `backup prune`, and a Job template is immutable. The mover's PID 1
+# is entry.sh, which ignores SIGTERM, so restic was SIGKILLed and left its lock
+# behind. Every retry then failed until lock-canceller cleared it 6 h later
+# (paseo 2026-12-28, romm 2026-12-08). SIGINT makes restic release the lock.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/admissionregistration.k8s.io/mutatingadmissionpolicy_v1.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: volsync-mover-graceful-stop
+spec:
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        # UPDATE too: VolSync rewrites the containers on every reconcile, and
+        # without the hook re-added the Job would differ and be recreated.
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs"]
+  # Guarded for the reason given on volsync-mover-nfs above.
+  matchConditions:
+    - name: has-volsync-job-name-prefix
+      expression: >
+        has(object.metadata.name) && object.metadata.name.startsWith("volsync-src-")
+    - name: has-volsync-created-by-labels
+      expression: >
+        has(object.metadata.labels)
+        && "app.kubernetes.io/created-by" in object.metadata.labels
+        && object.metadata.labels["app.kubernetes.io/created-by"] == "volsync"
+  # Ignore: a mover without the hook still backs up.
+  failurePolicy: Ignore
+  reinvocationPolicy: IfNeeded
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >
+          [
+            JSONPatch{
+              op: "add", path: "/spec/template/spec/containers/0/lifecycle",
+              value: Object.spec.template.spec.containers.lifecycle{
+                preStop: Object.spec.template.spec.containers.lifecycle.preStop{
+                  exec: Object.spec.template.spec.containers.lifecycle.preStop.exec{
+                    command: ["/bin/bash", "-c", "kill -INT $(grep -lx restic /proc/[0-9]*/comm | cut -d/ -f3)"]
+                  }
+                }
+              }
+            }
+          ]

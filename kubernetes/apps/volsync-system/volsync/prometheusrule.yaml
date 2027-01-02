@@ -40,3 +40,16 @@ spec:
           annotations:
             summary: "VolSync backup of {{ $labels.obj_namespace }}/{{ $labels.obj_name }} is out of sync"
             description: "ReplicationSource {{ $labels.obj_namespace }}/{{ $labels.obj_name }} ({{ $labels.method }}) has not completed a backup within its schedule for an hour. Check its latest mover status and the mover pod's logs."
+
+        - alert: VolSyncMoverFailing
+          # A source mover that fails and retries stays "in sync" until its next
+          # scheduled run, so VolSyncBackupOutOfSync says nothing for a day.
+          # VolSync also deletes the Job at its backoffLimit, which resets the
+          # count and keeps KubeJobFailed quiet; hence max_over_time.
+          expr: max by (namespace, job_name) (max_over_time(kube_job_status_failed{job="kube-state-metrics",job_name=~"volsync-src-.+"}[1h])) >= 3
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "VolSync mover {{ $labels.namespace }}/{{ $labels.job_name }} keeps failing"
+            description: "Job {{ $labels.namespace }}/{{ $labels.job_name }} has had 3 or more failed mover pods in the last hour. Read a failed pod's log soon: Loki keeps only a few days."
