@@ -5,6 +5,7 @@ import { remote } from "@pulumi/command";
 import { all, ComponentResource, type ComponentResourceOptions, type Input, interpolate, jsonStringify, log, type Output, output, type Resource, type Unwrap, type UnwrappedArray } from "@pulumi/pulumi";
 import { addBackupJobs, addUptimeGatus, copyFileToRemote, toGatusKey } from "components/helpers.ts";
 import { NodeSSH } from "node-ssh";
+import * as yaml from "yaml";
 import type { BackupPlanItem, S3PreSyncArgs } from "./BackupPlanOrchestrator.ts";
 import { BACKREST_GARAGE_REPO_ENV, BACKREST_GARAGE_REPO_FLAGS, backrestGarageRepoUri } from "./backrestGarage.ts";
 import { BACKREST_LEDGER_PATH, type BackrestLedger, type LedgerRemovals, parseBackrestLedger, planLedgerRemovals, renderBackrestLedger } from "./backrestLedger.ts";
@@ -68,6 +69,25 @@ export const RETIRED_BACKREST_PLANS: readonly string[] = ["celestia-dockge", "al
  * maxFrequencyDays on purpose: maintenance may drift.
  */
 export const BACKREST_PLAN_SCHEDULE: BackrestPlan["schedule"] = { cron: "0 1 * * *", clock: "CLOCK_LAST_RUN_TIME" };
+
+/**
+ * Where a host's Prometheus reads the rules file below: its compose stack
+ * mounts ./config as /etc/prometheus and loads rules/*.yml.
+ */
+const BACKREST_PLAN_RULES_PATH = "/opt/stacks/prometheus/config/rules/backrest-plans.yml";
+
+/**
+ * The plans the inventory gives a host, as a Prometheus rules file recording
+ * `backrest_plan_configured{plan_id}`. The backup rules in
+ * kubernetes/apps/observability/thanos/resources/ruler.yml use it to tell a
+ * plan removed on purpose from one Backrest has lost, so it comes from the
+ * inventory and never from the host's config.json.
+ */
+export function renderBackrestPlanRules(planIds: readonly string[]): string {
+  const rules = [...planIds].sort().map(id => ({ record: "backrest_plan_configured", expr: "vector(1)", labels: { plan_id: id } }));
+  // Prometheus rejects a group without rules.
+  return yaml.stringify({ groups: rules.length > 0 ? [{ name: "backrest-plans", rules }] : [] });
+}
 
 /**
  * Copy-job schedule, in UTC: NCronJob's default, and the backups container
@@ -198,6 +218,13 @@ export class BackupPlanDirector extends ComponentResource {
 
     const allDeps = all([depends, uptime, ...copyJobs]).apply(d => d.flat());
 
+    this.publishPlanIds(
+      dockgeConnection,
+      cluster,
+      backrestItems.plans.map(p => p.id ?? ""),
+      depends,
+    );
+
     // Only the plans this host actually RUNS need an rclone remote. A
     // destination host copies finished repos over SFTP and never touches the
     // bucket, so shipping it these credentials would be gratuitous spread.
@@ -211,6 +238,28 @@ export class BackupPlanDirector extends ComponentResource {
     const foreign = plans.filter(p => p.source !== clusterKey).map(p => p.name);
 
     return output(this.updateBackrestConfiguration(dockgeConnection, cluster, allDeps, backrestItems, foreign, rcloneConfig));
+  }
+
+  private publishPlanIds(connection: Unwrap<DockgeLxc["remoteConnection"]>, cluster: ClusterDefinition, planIds: string[], depends: Input<Resource[]>) {
+    const content = renderBackrestPlanRules(planIds);
+    const file = copyFileToRemote(`${cluster.key}-backrest-plan-rules.yml`, {
+      content,
+      connection,
+      remotePath: BACKREST_PLAN_RULES_PATH,
+      dependsOn: depends,
+      parent: this,
+    });
+    // The stack's config reloader is not relied on for a subdirectory. A failed
+    // reload only leaves the old list in place, so it does not fail the update.
+    new remote.Command(
+      `${cluster.key}-backrest-plan-rules-reload`,
+      {
+        connection,
+        triggers: [content],
+        create: "docker exec prometheus wget -qO- --post-data= http://localhost:9090/-/reload || echo 'Prometheus not reloaded; it loads the file at its next start'",
+      },
+      { parent: this, dependsOn: [file] },
+    );
   }
 
   private _createSourceBackrestPlan(_detail: Unwrap<DockgeLxc["remoteConnection"]>, cluster: ClusterDefinition, plan: BackupPlanItem, uptimeUrl: string, password: string) {

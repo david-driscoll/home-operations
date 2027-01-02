@@ -295,11 +295,13 @@ groups:
       # deployed.
       #
       # Both windows reach back into history, so a plan removed on purpose
-      # would keep alerting. The last clause drops it: Backrest pre-registers
-      # a series for every configured plan, so a plan with history but no
-      # series now, on a host whose Backrest is being scraped, is gone from
-      # the config. With the scrape down or silent nothing counts as removed,
-      # and the rule behaves as it would without the clause.
+      # would keep alerting. The last clause drops it, and only on evidence of
+      # intent. BackupPlanDirector records the plans the inventory gives each
+      # host as backrest_plan_configured, through that host's Prometheus. A
+      # plan is removed when it is in neither that list nor Backrest. Backrest
+      # alone is not enough: a lost config.json empties it too. A host that
+      # publishes no list, or whose Backrest is not being scraped, has no
+      # removed plans, and the rule behaves as it would without the clause.
       - alert: BackrestBackupMissed
         annotations:
           summary: "{{ $labels.cluster }}: backup plan {{ $labels.plan_id }} has not succeeded in 28 hours."
@@ -321,11 +323,33 @@ groups:
               group by (cluster, plan_id) (
                 last_over_time(backrest_tasks_run_total{job="backrest", task_type="backup", status="success"}[14d])
                   and on (cluster) (up{job="backrest"} == 1)
+                  and on (cluster) backrest_plan_configured
               )
               unless on (cluster, plan_id)
               group by (cluster, plan_id) (backrest_tasks_run_total{job="backrest", task_type="backup", status="success"})
+              unless on (cluster, plan_id)
+              backrest_plan_configured
             )
         for: 15m
+        labels:
+          severity: critical
+          component: backups
+      # The two alerts above lose a plan once its series ages out. This one
+      # names a plan that should exist and does not.
+      - alert: BackrestPlanMissing
+        annotations:
+          summary: "{{ $labels.cluster }}: backup plan {{ $labels.plan_id }} is not in Backrest."
+          description: >-
+            The backup inventory gives plan {{ $labels.plan_id }} to {{ $labels.cluster }}, but
+            Backrest there exports no series for it, so it is not being run. Its config.json has
+            lost the plan. Check /opt/stacks-data/backrest/config/config.json on that host, then run
+            the Pulumi stack that owns the host to write it back.
+        expr: |
+          group by (cluster, plan_id) (backrest_plan_configured)
+            unless on (cluster, plan_id)
+          group by (cluster, plan_id) (backrest_tasks_run_total{job="backrest", task_type="backup", status="success"})
+            and on (cluster) (up{job="backrest"} == 1)
+        for: 1h
         labels:
           severity: critical
           component: backups
@@ -383,10 +407,11 @@ groups:
   #
   # A backrest plan removed on purpose is dropped sooner. Its heartbeats are
   # named after the plan_id, so the daily rule skips a "Backups:" endpoint
-  # whose name backrest recorded in the last 14 days and no host has now,
-  # while the scrape of the host that had it is up. It is an exclusion, not a
-  # join: a scrape that is down, and an endpoint that is not a plan, alert as
-  # before. Other removed endpoints still age out after 7 days.
+  # whose name backrest recorded in the last 14 days and which is now in no
+  # host's Backrest and no host's inventory list (see BackrestBackupMissed).
+  # It is an exclusion, not a join: a scrape that is down, a plan lost from a
+  # config.json, and an endpoint that is not a plan, alert as before. Other
+  # removed endpoints still age out after 7 days.
   #
   # The windows are the heartbeat intervals Gatus is configured with. The
   # daily ones get the extra hours BackrestBackupMissed explains, because the
@@ -413,9 +438,12 @@ groups:
               group by (plan_id) (
                 last_over_time(backrest_tasks_run_total{job="backrest", task_type="backup", status="success"}[14d])
                   and on (cluster) (up{job="backrest"} == 1)
+                  and on (cluster) backrest_plan_configured
               )
               unless on (plan_id)
-              group by (plan_id) (backrest_tasks_run_total{job="backrest", task_type="backup", status="success"}),
+              group by (plan_id) (backrest_tasks_run_total{job="backrest", task_type="backup", status="success"})
+              unless on (plan_id)
+              backrest_plan_configured,
               "name", "$1", "plan_id", "(.+)"
             )
             or
