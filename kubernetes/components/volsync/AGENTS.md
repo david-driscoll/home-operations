@@ -204,6 +204,10 @@ which is until phase 3, step 7 retires them. An app falls back from its `ks.yaml
   `lock-canceller` scans the NFS share. `lock-canceller-garage` lists the Garage bucket with rclone
   and hands repositories with an old lock to restic's own `unlock`. The `unlock` field
   (`VOLSYNC_UNLOCK`) stays the manual override for both.
+- **A prune falling due mid-run kills the mover.** VolSync then deletes and recreates the Job
+  (`Immutable error updating the object` in its log). `volsync-mover-graceful-stop`
+  (`apps/volsync-system/volsync`) has restic release its lock first, and `VolSyncMoverFailing`
+  reports a mover that keeps failing.
 
 ## Substitutions worth pinning in the app's `ks.yaml`
 
