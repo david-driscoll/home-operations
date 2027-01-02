@@ -114,7 +114,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: sync
-              image: ghcr.io/linuxserver/lazylibrarian:latest@sha256:4f5c144354f5f7526c6b802a118c3301837fc9a81f87818ad7846c3413ee8cf6
+              image: ghcr.io/linuxserver/lazylibrarian:latest@sha256:ddb797801036c88bb629d5859bf9bc6cb3c3874a1b0467de5186225bd069be68
               # Not the image's /init (s6, which wants root): just the script.
               command: ["python3", "/scripts/sync_users.py"]
               env:
