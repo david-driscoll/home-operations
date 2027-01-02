@@ -1,0 +1,8 @@
+{
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Re-running a Pulumi Stack is allowed: setting pulumi.com/reconciliation-request on a Pulumi Stack through the toolport Kubernetes MCP, when the session shows David approved re-running that Stack. That one annotation is all this covers: the tool replaces the whole object, so every other field of the Stack must be sent back unchanged."
+    ]
+  }
+}

@@ -36,6 +36,15 @@ configMapGenerator:
       disableNameSuffixHash: true
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
+  # Claude Code managed settings (./helmrelease.yaml mounts it). Substitution
+  # off: Flux would take the literal `$defaults` for a variable of its own.
+  - name: paseo-claude-settings
+    files:
+      - 50-auto-mode.json=./resources/claude-auto-mode.json
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
   # Substitution off for the same reason as paseo-tools.
   - name: paseo-sshd
     files:

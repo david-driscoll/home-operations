@@ -522,6 +522,20 @@ spec:
                 subPath: mise.toml
                 readOnly: true
               - *loginPath
+      # ./resources/claude-auto-mode.json: what auto mode's classifier may let
+      # through. Mounted as managed settings because Claude Code never reads
+      # `autoMode` from a repo's .claude/. A directory mount, so an edit lands
+      # without a restart. Invalid JSON here stops every `claude` in the pod
+      # from starting.
+      claude-settings:
+        type: configMap
+        name: paseo-claude-settings
+        advancedMounts:
+          *app :
+            app: &claudeSettingsMounts
+              - path: /etc/claude-code/managed-settings.d
+                readOnly: true
+            sshd: *claudeSettingsMounts
       # ./resources/sshd.sh and the keys allowed in. Both by subPath:
       # authorized_keys HAS to be -- sshd's StrictModes rejects it under a
       # whole-volume mount's 1777 root, and accepts the root-owned 0755
