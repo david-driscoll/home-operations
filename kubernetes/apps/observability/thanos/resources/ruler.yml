@@ -293,6 +293,13 @@ groups:
       # than a day ago from firing before its first scheduled run. It also
       # holds the rule back for its first 27h after this scrape job is
       # deployed.
+      #
+      # Both windows reach back into history, so a plan removed on purpose
+      # would keep alerting. The last clause drops it: Backrest pre-registers
+      # a series for every configured plan, so a plan with history but no
+      # series now, on a host whose Backrest is being scraped, is gone from
+      # the config. With the scrape down or silent nothing counts as removed,
+      # and the rule behaves as it would without the clause.
       - alert: BackrestBackupMissed
         annotations:
           summary: "{{ $labels.cluster }}: backup plan {{ $labels.plan_id }} has not succeeded in 28 hours."
@@ -310,6 +317,14 @@ groups:
           group by (cluster, plan_id) (
             present_over_time(backrest_tasks_run_total{job="backrest", task_type="backup", status="success"}[1h] offset 27h)
           )
+            unless on (cluster, plan_id) (
+              group by (cluster, plan_id) (
+                last_over_time(backrest_tasks_run_total{job="backrest", task_type="backup", status="success"}[14d])
+                  and on (cluster) (up{job="backrest"} == 1)
+              )
+              unless on (cluster, plan_id)
+              group by (cluster, plan_id) (backrest_tasks_run_total{job="backrest", task_type="backup", status="success"})
+            )
         for: 15m
         labels:
           severity: critical
@@ -366,6 +381,13 @@ groups:
   # 7 days drops out of that set and the alert resolves. It will have fired for
   # 6 days by then.
   #
+  # A backrest plan removed on purpose is dropped sooner. Its heartbeats are
+  # named after the plan_id, so the daily rule skips a "Backups:" endpoint
+  # whose name backrest recorded in the last 14 days and no host has now,
+  # while the scrape of the host that had it is up. It is an exclusion, not a
+  # join: a scrape that is down, and an endpoint that is not a plan, alert as
+  # before. Other removed endpoints still age out after 7 days.
+  #
   # The windows are the heartbeat intervals Gatus is configured with. The
   # daily ones get the extra hours BackrestBackupMissed explains, because the
   # source plans push from the same backrest queue.
@@ -385,6 +407,16 @@ groups:
           (
             group by (key, group, name) (
               last_over_time(gatus_results_total{job="gatus", group=~"Backups: .+|Dockge Postgres Dumps|TrueNAS Garage Copy"}[7d])
+            )
+            unless on (name)
+            label_replace(
+              group by (plan_id) (
+                last_over_time(backrest_tasks_run_total{job="backrest", task_type="backup", status="success"}[14d])
+                  and on (cluster) (up{job="backrest"} == 1)
+              )
+              unless on (plan_id)
+              group by (plan_id) (backrest_tasks_run_total{job="backrest", task_type="backup", status="success"}),
+              "name", "$1", "plan_id", "(.+)"
             )
             or
             group by (key, group, name) (
