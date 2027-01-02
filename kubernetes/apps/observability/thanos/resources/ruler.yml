@@ -410,8 +410,13 @@ groups:
   # whose name backrest recorded in the last 14 days and which is now in no
   # host's Backrest and no host's inventory list (see BackrestBackupMissed).
   # It is an exclusion, not a join: a scrape that is down, a plan lost from a
-  # config.json, and an endpoint that is not a plan, alert as before. Other
-  # removed endpoints still age out after 7 days.
+  # config.json, and an endpoint that is not a plan, alert as before. That
+  # includes a TrueNAS copy or postgres dump that shares a plan's name, such as
+  # pulumi-state. Other removed endpoints still age out after 7 days.
+  #
+  # No plan counts as removed here while any host scraped in the last 14 days
+  # is not reporting: the plan may have moved to that host. An outage there can
+  # therefore bring a removed plan's alert back until the host returns.
   #
   # The windows are the heartbeat intervals Gatus is configured with. The
   # daily ones get the extra hours BackrestBackupMissed explains, because the
@@ -431,7 +436,7 @@ groups:
         expr: |
           (
             group by (key, group, name) (
-              last_over_time(gatus_results_total{job="gatus", group=~"Backups: .+|Dockge Postgres Dumps|TrueNAS Garage Copy"}[7d])
+              last_over_time(gatus_results_total{job="gatus", group=~"Backups: .+"}[7d])
             )
             unless on (name)
             label_replace(
@@ -443,8 +448,16 @@ groups:
               unless on (plan_id)
               group by (plan_id) (backrest_tasks_run_total{job="backrest", task_type="backup", status="success"})
               unless on (plan_id)
-              backrest_plan_configured,
+              backrest_plan_configured
+              unless on () (
+                group by (cluster) (last_over_time(up{job="backrest"}[14d]))
+                  unless on (cluster) (up{job="backrest"} == 1)
+              ),
               "name", "$1", "plan_id", "(.+)"
+            )
+            or
+            group by (key, group, name) (
+              last_over_time(gatus_results_total{job="gatus", group=~"Dockge Postgres Dumps|TrueNAS Garage Copy"}[7d])
             )
             or
             group by (key, group, name) (
